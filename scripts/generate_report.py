@@ -51,7 +51,11 @@ KG_READ_TOOLS: tuple[str, ...] = (
     "get_subnet_members", "get_vlans", "find_interfaces_in_vlan", "get_mac_table", "find_mac",
     "get_mlag", "get_firewall_rules", "get_nat_rules", "list_security_zones",
     "get_zone_interfaces", "check_traffic_allowed", "get_qos_rules",
-    "read_l1", "read_l2", "read_l3", "read_l4", "read_qos", "read_services")
+    "read_l1", "read_l2", "read_l3", "read_l4", "read_qos", "read_services",
+    # KG_sparql (sut/KG_sparql/agent.py): sparql-llm's three tools, on the graph in GraphDB.
+    *("search_sparql_examples", "search_sparql_classes", "execute_sparql_query"))
+#: The tool of KG_sparql that runs a query, whose rows carry the query in `sparql`.
+SPARQL_QUERY_TOOL = "execute_sparql_query"
 KG_WRITE_TOOLS: tuple[str, ...] = (
     "create_node", "update_node", "create_relationship", "delete_node", "edit_predicate",
     "merge_node", "set_node_property",
@@ -128,6 +132,8 @@ def knowledge_graph_calls(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
             "arguments": operation.get("arguments") if "arguments" in operation else None,
             "error": operation.get("error"),
             "transaction_id": operation.get("transaction_id"),
+            # KG_sparql's query, its check and its rows, or the documents a search found.
+            **({"sparql": operation["sparql"]} if isinstance(operation.get("sparql"), Mapping) else {}),
         })
     return calls
 
@@ -192,6 +198,38 @@ def knowledge_graph_digest(payload: Mapping[str, Any]) -> dict[str, Any]:
         "coverage": sut_result.get("graph_coverage"),
         "artifacts": sut_result.get("scenario_graphs"),
     }
+
+
+def sparql_digest(payload: Mapping[str, Any]) -> dict[str, Any] | None:
+    """KG_sparql's half of the report: what was retrieved before the first turn, every query in order, and every load
+    of the graph into GraphDB. None for a subject that makes no SPARQL call and loads nothing, so that the reports of
+    the other subjects do not change."""
+    sut_result = payload.get("sut_result")
+    sut_result = sut_result if isinstance(sut_result, Mapping) else {}
+    execution = sut_result.get("execution") if isinstance(sut_result.get("execution"), Mapping) else {}
+    operations = [item if isinstance(item, Mapping) else {} for item in (sut_result.get("ani_operations") or [])]
+    queries = [{"position": position, "ok": operation.get("ok") is True,
+                "seconds": operation.get("duration_seconds"), "error": operation.get("error"),
+                # A query refused before it ran (past graph_call_limit, after submit_result) has only its arguments.
+                "query": (operation.get("arguments") or {}).get("sparql_query"),
+                **dict(operation["sparql"])}
+               for position, operation in enumerate(operations, start=1)
+               if operation.get("operation") == SPARQL_QUERY_TOOL and isinstance(operation.get("sparql"), Mapping)]
+    loads = []
+    first = execution.get("knowledge_graph_before_first_turn")
+    if isinstance(first, Mapping) and isinstance(first.get("graphdb"), Mapping):
+        loads.append({"role": "before turn 1", **dict(first["graphdb"])})
+    for number, rebuild in enumerate(execution.get("knowledge_graph_after_changes") or [], start=1):
+        if isinstance(rebuild, Mapping) and isinstance(rebuild.get("graphdb"), Mapping):
+            after = ", ".join(str(change.get("operation")) for change in rebuild.get("after") or []
+                              if isinstance(change, Mapping))
+            loads.append({"role": f"after change {number}" + (f" ({after})" if after else ""),
+                          **dict(rebuild["graphdb"])})
+    retrieval = execution.get("retrieval_before_first_turn")
+    if not queries and not loads and not isinstance(retrieval, Mapping):
+        return None
+    return {"retrieval": retrieval if isinstance(retrieval, Mapping) else None, "queries": queries, "loads": loads,
+            "summary": execution.get("sparql"), "store": execution.get("sparql_store")}
 
 
 #: The two device-facing families, named the way `sut/common/ani_report.py` categorises
@@ -545,6 +583,7 @@ def call_step(position: int, operation: Mapping[str, Any]) -> dict[str, Any]:
         "seconds": operation.get("duration_seconds"),
         "arguments": operation.get("arguments") if "arguments" in operation else None,
         "error": operation.get("error"),
+        **({"sparql": operation["sparql"]} if isinstance(operation.get("sparql"), Mapping) else {}),
         # Set on a row a call made on its own behalf (apply_graph_to_network's evidence
         # refresh or compensating rollback): shown where it happened, timed inside the
         # call that made it, and never counted as a call of its own.
@@ -599,6 +638,10 @@ def budget_block(payload: Mapping[str, Any]) -> dict[str, Any]:
 BEFORE_FIRST_TURN = "_before_first_turn"
 
 
+#: The blocks before the first turn that follow the others rather than nest them: their seconds are added.
+AFTER_THE_OTHERS = ("retrieval_before_first_turn",)
+
+
 def before_first_turn(item: Mapping[str, Any]) -> bool:
     """Whether a row was issued by the subject itself before the model's first turn."""
     return str(item.get("source") or "").endswith(BEFORE_FIRST_TURN)
@@ -612,15 +655,19 @@ def before_first_turn_seconds(execution: Mapping[str, Any],
     hold the reads and what was made of them. KG_full_context's graph took 31 s on
     campus_small, of which the read was 16.8 s and the pipeline's stages the rest. The
     largest block, since they nest: KG_subgraph_context's covers its validation and the graph
-    build that its other block reports. Without such a block, the rows' own durations; None
+    build that its other block reports. KG_sparql's retrieval (`AFTER_THE_OTHERS`) is added
+    instead: it follows the build and the load. Without such a block, the rows' own durations; None
     when there is neither. Checked on campaign-test-3-20261119T101006Z: this time is inside
     `elapsed_seconds`, as are the turns and the calls.
     """
     blocks = [float(block["seconds"]) for key, block in execution.items()
-              if str(key).endswith(BEFORE_FIRST_TURN) and isinstance(block, Mapping)
+              if str(key).endswith(BEFORE_FIRST_TURN) and key not in AFTER_THE_OTHERS and isinstance(block, Mapping)
               and isinstance(block.get("seconds"), (int, float))]
-    if blocks:
-        return round(max(blocks), 3)
+    # KG_sparql's retrieval comes after its graph is built and loaded, inside no other block.
+    after = [float(block["seconds"]) for key, block in execution.items()
+             if key in AFTER_THE_OTHERS and isinstance(block, Mapping) and isinstance(block.get("seconds"), (int, float))]
+    if blocks or after:
+        return round(max(blocks, default=0.0) + sum(after), 3)
     rows = [float(item["duration_seconds"]) for item in operations
             if before_first_turn(item) and isinstance(item.get("duration_seconds"), (int, float))]
     return round(sum(rows), 3) if rows else None
@@ -959,6 +1006,7 @@ def report_document(payload: Mapping[str, Any], source_path: Path, source_bytes:
         "phase_durations": payload.get("phase_durations"),
         "timeline": steps,
         "knowledge_graph": digest,
+        "sparql": sparql_digest(payload),
         "provenance": payload.get("provenance"),
         "sut_result": payload.get("sut_result"),
         "convergence_result": payload.get("convergence_result"),
@@ -1582,7 +1630,7 @@ def timeline_html(steps: Mapping[str, Any]) -> str:
                 escaped(step["step"]), "call",
                 f"<code>{escaped(step['tool'])}</code> · {escaped(step.get('graph_kind') or step.get('category'))}",
                 seconds_cell(step.get("seconds")),
-                mark(step["ok"], "ok", "failed") + " " + arguments_cell(step),
+                mark(step["ok"], "ok", "failed") + " " + (sparql_cell(step) or arguments_cell(step)),
                 escaped(step.get("error")),
             ])
     seconds = steps["seconds"]
@@ -1643,7 +1691,8 @@ def knowledge_graph_html(digest: Mapping[str, Any]) -> str:
             ["#", "Tool", "Kind", "Result", "Seconds", "Parameters chosen by the model", "Error"],
             [[escaped(call["position"]), f"<code>{escaped(call['tool'])}</code>",
               escaped(call["kind"].replace("_", " ")), mark(call["ok"], "ok", "failed"),
-              seconds_cell(call["duration_seconds"]), arguments_cell(call), escaped(call["error"])]
+              seconds_cell(call["duration_seconds"]), sparql_cell(call) or arguments_cell(call),
+              escaped(call["error"])]
              for call in digest["calls"]],
         ))
     parts.append("</section>")
@@ -1667,6 +1716,86 @@ def knowledge_graph_html(digest: Mapping[str, Any]) -> str:
         parts.append("<section><h2>Knowledge graph artifacts</h2>"
                      + collected_artifacts_html(digest.get("collected_artifacts"))
                      + json_block(digest.get("artifacts")) + "</section>")
+    return "".join(parts)
+
+
+def sparql_cell(call: Mapping[str, Any]) -> str:
+    """A SPARQL call as its reader wants it: the query in clear rather than escaped JSON, its rows, the check's
+    warnings and the query that ran; a search's terms and the documents it found. Empty for any other call."""
+    details = call.get("sparql")
+    if not isinstance(details, Mapping) or not details:
+        # Not a SPARQL call, or one refused before it ran: its arguments say what was asked.
+        return ""
+    if call.get("tool") == SPARQL_QUERY_TOOL:
+        facts = []
+        if details.get("rows") is not None:
+            shown = details.get("rows_shown")
+            facts.append(f"{details['rows']} rows" + (f", {shown} shown" if shown not in (None, details["rows"]) else ""))
+        if details.get("truncated"):
+            facts.append("truncated")
+        if details.get("graph_version") is not None:
+            facts.append(f"graph version {details['graph_version']}")
+        if details.get("refusal"):
+            facts.append(f"refused: {details['refusal']}")
+        parts = [f'<pre class="sparql">{escaped(details.get("query"))}</pre>']
+        if facts:
+            parts.append(f"<div>{escaped(' · '.join(facts))}</div>")
+        for warning in details.get("validation_errors") or []:
+            parts.append(f'<div class="warn">⚠ {escaped(warning)}</div>')
+        if details.get("fixed_query"):
+            parts.append(f'<details><summary>query run</summary><pre class="sparql">'
+                         f'{escaped(details["fixed_query"])}</pre></details>')
+        return "".join(parts)
+    documents = ", ".join(str(item.get("id")) for item in details.get("documents") or [] if isinstance(item, Mapping))
+    return (f"<div>{escaped('; '.join(str(query) for query in details.get('queries') or []))}</div>"
+            f"<div>found: {escaped(documents or 'nothing')}</div>")
+
+
+def sparql_html(digest: Mapping[str, Any] | None) -> str:
+    """KG_sparql's sections: the retrieval before the first turn, the SPARQL queries, the GraphDB loads."""
+    if not isinstance(digest, Mapping):
+        return ""
+    parts = []
+    retrieval = digest.get("retrieval")
+    if isinstance(retrieval, Mapping):
+        documents = rows_table(["#", "Type", "Document", "Score"], [
+            [escaped(number), escaped(item.get("type")), f"<code>{escaped(item.get('id'))}</code>",
+             escaped(item.get("score"))]
+            for number, item in enumerate(retrieval.get("documents") or [], start=1) if isinstance(item, Mapping)])
+        parts.append("<section><h2>Retrieved before the first turn</h2>" + mapping_table({
+            "result": "ok" if retrieval.get("ok") else f"failed: {retrieval.get('error')}",
+            "embedding model": retrieval.get("model"),
+            "characters handed to the model": retrieval.get("chars"),
+            "seconds": retrieval.get("seconds"),
+        }) + "<h3>Searched with</h3><ol>"
+            + "".join(f"<li>{escaped(query)}</li>" for query in retrieval.get("queries") or [])
+            + "</ol><h3>Documents handed to the model</h3>" + documents + "</section>")
+    queries = digest.get("queries") or []
+    if queries:
+        rows = []
+        for query in queries:
+            fixed = (f'<details><summary>query run</summary><pre class="sparql">{escaped(query["fixed_query"])}'
+                     "</pre></details>") if query.get("fixed_query") else ""
+            rows.append([
+                escaped(query.get("position")), escaped(query.get("graph_version")),
+                f'<pre class="sparql">{escaped(query.get("query"))}</pre>{fixed}',
+                "".join(f'<div class="warn">⚠ {escaped(item)}</div>' for item in query.get("validation_errors") or [])
+                or escaped(query.get("refusal") or ""),
+                mark(query.get("ok") is True, "ok", "failed"),
+                escaped(query.get("rows")) + (" (truncated)" if query.get("truncated") else ""),
+                seconds_cell(query.get("seconds")), escaped(query.get("error")),
+            ])
+        parts.append("<section><h2>SPARQL queries</h2>" + rows_table(
+            ["#", "Graph version", "Query", "Validation", "Result", "Rows", "Seconds", "Error"], rows) + "</section>")
+    loads = digest.get("loads") or []
+    if loads:
+        parts.append("<section><h2>GraphDB loads</h2>" + rows_table(
+            ["Role", "Repository", "Files", "Triples", "Result", "Seconds", "Error"],
+            [[escaped(load.get("role")), escaped(f"{load.get('repository')} at {load.get('url')}"),
+              escaped(len(load.get("files") or [])),
+              escaped(f"{load.get('triples')} of {load.get('triples_expected')}"),
+              mark(load.get("ok") is True, "ok", "failed"), seconds_cell(load.get("seconds")),
+              escaped(load.get("error"))] for load in loads]) + "</section>")
     return "".join(parts)
 
 
@@ -1823,6 +1952,8 @@ STYLE = """    :root { font-family: system-ui, sans-serif; color: #17202a; backg
     h3 { margin: 1.4rem 0 .4rem; font-size: 1rem; color: #3c4a5a; }
     /* A model's arguments can be one word or a full expected_current term list, so the
        cell scrolls rather than pushing the ledger off the page. */
+    pre.sparql { margin: 0; padding: .6rem; max-width: 72ch; max-height: 24rem; font-size: .78rem; white-space: pre-wrap; overflow: auto; }
+    .warn { color: #8a5a00; font-size: .8rem; }
     pre.args { margin: 0; padding: .6rem; max-width: 46ch; max-height: 16rem; font-size: .78rem; white-space: pre-wrap; overflow-wrap: anywhere; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
     header h1 { margin: 0 0 .35rem; } header p { margin: 0; opacity: .8; }
@@ -1874,7 +2005,7 @@ def render_html(document: Mapping[str, Any]) -> str:
     durations = mapping_table({
         key: f"{value:.6f} s" for key, value in (document["phase_durations"] or {}).items()
     })
-    graph = knowledge_graph_html(document["knowledge_graph"])
+    graph = knowledge_graph_html(document["knowledge_graph"]) + sparql_html(document.get("sparql"))
     return f"""<!doctype html>
 <html lang="en">
 <head>

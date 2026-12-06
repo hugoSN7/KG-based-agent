@@ -63,6 +63,11 @@ def build_sut_argv(
         argv += [flag, str(value)]
     if request.enable_thinking is not None:
         argv += ["--enable-thinking", "true" if request.enable_thinking else "false"]
+    # The GraphDB a graph subject loads into: the one `webui/graph_store.py` checked.
+    if architecture.default_graphdb_url:
+        argv += ["--graphdb-url", architecture.default_graphdb_url]
+    if architecture.default_graphdb_repository:
+        argv += ["--graphdb-repository", architecture.default_graphdb_repository]
     if request.dry_run:
         argv.append("--dry-run")
     return argv

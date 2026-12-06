@@ -27,6 +27,7 @@ from webui.config import REPOSITORY, WebUIConfig
 from webui.bundle import compile_bundle
 from webui.form import EpisodeRequest
 from webui.judge_check import check_judge
+from webui.graph_store import check_repositories
 
 from . import history
 from .process import StreamedProcess, release_port
@@ -62,6 +63,8 @@ def validate(request: EpisodeRequest, preset: ExperimentPreset) -> dict[str, Any
     `check_diagnosis_judge`, the judge is asked to score a test pair, and a judge that
     does not is refused here (`webui/judge_check.py`)."""
     config, scenario, oracles = compile_bundle(request, preset)
+    # A subject whose GraphDB repository does not exist could load no graph (webui/graph_store.py).
+    check_repositories([(request, catalog.architecture(request.architecture))])
     judge = diagnosis_judge(request)
     checked = (check_judge(request.diagnosis_judge_model, request.diagnosis_judge_reading, judge)
                if judge is not None and request.check_diagnosis_judge else None)
@@ -118,6 +121,8 @@ async def run_episode(manager: RunManager, config: WebUIConfig, record: RunRecor
         manager.set_state(record, RunState.VALIDATING)
         entry = await asyncio.to_thread(settle, request, preset, run=record.id)
         sink(f"configuration compiles: {request.scenario_id} on {preset.topology}")
+        # Before the lab is deployed: a subject with no repository could load no graph.
+        await asyncio.to_thread(check_repositories, [(request, architecture)])
         sink(f"seed {request.seed}: {_instance(entry)}")
 
         manager.set_state(record, RunState.STARTING_SUT)

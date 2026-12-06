@@ -1,0 +1,41 @@
+# The GraphDB 10 repository KG_sparql loads its graphs into (scripts/graphdb_setup.py sends it to /rest/repositories).
+#
+# - ruleset "empty": no inference. The model reads the triples of the Turtle the pipeline wrote, as the other
+#   subjects read them, and every query is also sent with infer=false (sut/KG_sparql/graphdb.py).
+# - disable-sameAs: no owl:sameAs expansion either.
+# - throw-QueryEvaluationException-on-timeout: a query past its timeout is an error, not a partial answer the model
+#   would read as the whole.
+# The other parameters are GraphDB's defaults for a file repository.
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rep: <http://www.openrdf.org/config/repository#> .
+@prefix sr: <http://www.openrdf.org/config/repository/sail#> .
+@prefix sail: <http://www.openrdf.org/config/sail#> .
+@prefix graphdb: <http://www.ontotext.com/config/graphdb#> .
+
+[] a rep:Repository ;
+    rep:repositoryID "network-kg-sparql" ;
+    rdfs:label "KG_sparql: the lab's knowledge graph, one episode's build at a time" ;
+    rep:repositoryImpl [
+        rep:repositoryType "graphdb:SailRepository" ;
+        sr:sailImpl [
+            sail:sailType "graphdb:Sail" ;
+            graphdb:ruleset "empty" ;
+            graphdb:disable-sameAs "true" ;
+            graphdb:check-for-inconsistencies "false" ;
+            graphdb:base-URL "http://example.org/owlim#" ;
+            graphdb:defaultNS "" ;
+            graphdb:imports "" ;
+            graphdb:repository-type "file-repository" ;
+            graphdb:storage-folder "storage" ;
+            graphdb:entity-index-size "10000000" ;
+            graphdb:entity-id-size "32" ;
+            graphdb:enable-context-index "false" ;
+            graphdb:enablePredicateList "true" ;
+            graphdb:in-memory-literal-properties "true" ;
+            graphdb:enable-literal-index "true" ;
+            graphdb:query-timeout "0" ;
+            graphdb:query-limit-results "0" ;
+            graphdb:throw-QueryEvaluationException-on-timeout "true" ;
+            graphdb:read-only "false"
+        ]
+    ] .

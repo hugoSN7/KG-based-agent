@@ -45,6 +45,7 @@ from .process import StreamedProcess, release_port
 from .readiness import wait_for_runtime_identity
 from .episode_runner import diagnosis_judge
 from webui.judge_check import check_judge
+from webui.graph_store import check_repositories
 from .results import collect, provenance_mismatch, repository_relative, results_of
 from .seed_guard import check, settle
 from .run_state import CellRecord, CampaignRecord, LogSource, RunManager, RunState
@@ -68,11 +69,14 @@ def preflight(request: CampaignRequest, cells: list[Cell],
     Two things are checked, and the deduplication is different for each: the
     configuration and its oracles depend on the scenario, the seed and whether
     the fault is injected, while a flag a subject does not accept depends only on
-    the subject. Checking each distinct case once keeps the wait short.
+    the subject. Checking each distinct case once keeps the wait short. The
+    GraphDB repository a subject loads its graphs into is the one live read:
+    GraphDB is asked whether it holds it (`webui/graph_store.py`).
     """
     if cells:
         # Raises by name when the matrix names a judge no endpoint serves.
         diagnosis_judge(episode(request, cells[0]))
+    stores = []
     for architecture_key in dict.fromkeys(cell.architecture for cell in cells):
         cell = next(item for item in cells if item.architecture == architecture_key)
         # Raises by name when a setting this subject has no flag for is set.
@@ -81,6 +85,9 @@ def preflight(request: CampaignRequest, cells: list[Cell],
             catalog.architecture(architecture_key),
             catalog.preset(cell.selection.experiment),
         )
+        stores.append((episode(request, cell), catalog.architecture(architecture_key)))
+    # Raises naming every subject whose repository GraphDB does not hold.
+    check_repositories(stores)
 
     # One settle per distinct instance. Two cells differing only by subject or
     # model are the same fault on purpose -- that is what makes them comparable

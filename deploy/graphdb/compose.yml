@@ -1,0 +1,29 @@
+# GraphDB for KG_sparql (sut/KG_sparql/): the store each graph the subject builds is loaded into and queried in.
+#
+#   docker compose -f deploy/graphdb/compose.yml up -d
+#   .venv/bin/python scripts/graphdb_setup.py        # creates the repository network-kg-sparql, once
+#
+# The image and port are those of containerlab2kg's DEPLOYMENT.md (section 7.1), which the graph subjects used until
+# they were removed (2026-11-30). GraphDB Free has no authentication: the port is bound to 127.0.0.1 only. The heap is
+# 2 GB: campus_large's graph ran short with the image's default.
+name: kg-sparql-graphdb
+
+services:
+  graphdb:
+    image: ontotext/graphdb:10.6.3
+    container_name: kg-sparql-graphdb
+    ports:
+      - "127.0.0.1:7200:7200"
+    environment:
+      GDB_JAVA_OPTS: "-Xms1g -Xmx2g"
+    volumes:
+      - graphdb-data:/opt/graphdb/home
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:7200/rest/repositories >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  graphdb-data:

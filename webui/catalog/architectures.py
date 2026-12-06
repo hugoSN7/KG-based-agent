@@ -39,6 +39,11 @@ class Architecture:
     default_model: str
     flags: frozenset[str]
     prompt_variants: tuple[str, ...] = field(default_factory=tuple)
+    #: The GraphDB the subject loads its graphs into, passed as `--graphdb-url` and
+    #: `--graphdb-repository`, and asked about before anything runs (`webui/graph_store.py`).
+    #: None for a subject that needs no GraphDB.
+    default_graphdb_url: str | None = None
+    default_graphdb_repository: str | None = None
 
     def accepts(self, flag: str) -> bool:
         return flag in self.flags
@@ -83,6 +88,21 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_port=8020,
         default_model="openai/gpt-4o-mini",
         flags=SHARED_FLAGS | {"max_context_chars"},
+    ),
+    # KG_full_context's graph loaded into GraphDB at each build, read in SPARQL with
+    # sparql-llm's tools, its query examples and class schemas retrieved before the first
+    # turn (sut/KG_sparql/README.md). The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql",
+        label="Step-back: KG SPARQL (sparql-llm)",
+        module="sut.KG_sparql.a2a_server",
+        identity="KG_sparql",
+        env_prefix="KG_SPARQL",
+        default_port=8021,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql",
     ),
 )
 

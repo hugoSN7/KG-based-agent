@@ -311,12 +311,16 @@ server's real argparse by `webui/catalog/tests/`), topologies and testbeds from
 YAMLs filtered through `scenarios/topology_applicability.json`, and prompt
 variants from each subject's `prompts/` directory.
 
-The subjects offered are the three of `sut/`, under "Step-back:": `full_baseline` (port 8017),
-`KG_full_context` (8018) and `KG_simple_context` (8020). Each takes the LangChain v2 base's
-settings (`sut/common/langchain/`) and is started as `python -m sut.<subject>.a2a_server`; the
-two KG subjects build their graph in their own process and need no GraphDB. The GraphDB
-check, the GraphDB settings and the **Graph only** box, which served the graph subjects, were
-removed with them on 2026-11-30; a campaign recorded before keeps them in its request.
+The subjects offered are the four of `sut/`, under "Step-back:": `full_baseline` (port 8017),
+`KG_full_context` (8018), `KG_simple_context` (8020) and `KG_sparql` (8021). Each takes the
+LangChain v2 base's settings (`sut/common/langchain/`) and is started as
+`python -m sut.<subject>.a2a_server`. `KG_full_context` and `KG_simple_context` keep their graph
+in their own process. `KG_sparql` loads it into GraphDB: it is started with the GraphDB of its
+catalog entry (`--graphdb-url`, `--graphdb-repository`), and that repository is asked about before
+an episode is validated or run and before a campaign starts (`webui/graph_store.py`, from
+ibn-agentic-ai-eval), so that a missing repository is refused by name rather than failing every
+load. The GraphDB settings and the **Graph only** box of the graph subjects removed on 2026-11-30
+are not back; a campaign recorded before keeps them in its request.
 
 Every topology in `scenarios/topologies/` can be chosen, in every domain that has a
 scenario applicable to it: the three campus sizes in all six domains, and the SME and

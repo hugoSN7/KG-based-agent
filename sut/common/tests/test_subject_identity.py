@@ -15,6 +15,7 @@ SUBJECTS = (
     "sut/full_baseline/a2a_server.py",
     "sut/KG_full_context/a2a_server.py",
     "sut/KG_simple_context/a2a_server.py",
+    "sut/KG_sparql/a2a_server.py",
 )
 
 

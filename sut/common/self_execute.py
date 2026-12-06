@@ -180,10 +180,14 @@ def _request_diagnosis(runtime: Any,
 #: of its workspace; none of those is replaced whatever the transcript costs.
 _READ_PREFIXES = ("get_", "list_", "lookup_", "query_", "search_", "describe_", "find_",
                   "read_", "show_")
+#: Subject tools that read and whose name says so by no prefix above: KG_sparql's query of
+#: the graph in GraphDB, which refuses any update (`sut/KG_sparql/sparql.py`, `check`).
+_READ_TOOLS = ("execute_sparql_query",)
 
 
 def _is_read_operation(tool_name: str) -> bool:
-    return ani_category(tool_name) == "read" or tool_name.startswith(_READ_PREFIXES)
+    return (ani_category(tool_name) == "read" or tool_name.startswith(_READ_PREFIXES)
+            or tool_name in _READ_TOOLS)
 
 
 #: Reads `keep_recent_reads` and `keep_recent_read_chars` leave whole however old, and
