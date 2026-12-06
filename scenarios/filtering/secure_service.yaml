@@ -1,0 +1,73 @@
+schema_version: "0.1"
+version: "1.0.0"
+# A change request, not a fault: the subject builds a policy that does not exist yet.
+# Nothing is injected. On the campus labs the DMZ's web service (web_http, nginx on
+# web-dmz) has no rule of its own -- the LAN reaches it through TRUST-DMZ's generic
+# rules -- and nothing of the DMZ is published to the Internet: UNTRUST -> DMZ has no
+# ruleset. "Securing" it is writing the rules that publish it to the outside zone on its
+# service port and on nothing else: a ruleset, the zone pair that applies it, a rule.
+#
+# - expected degradation: the outside client cannot open the service port yet;
+# - repair: it can; no other TCP port the hosts of the service's zone listen on opens for
+#   it (nginx also listens on tcp/443 on web-dmz, so a rule wider than the service shows),
+#   and none of those hosts answers its ping;
+# - preservation: every required path still works and every isolated pair stays blocked.
+#
+# UDP is not measured: a rule that also opened udp/53 of the DMZ resolver would pass.
+oracles:
+  healthy: {path: scenarios/oracles/filtering/service-publication/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/filtering/service-publication/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/filtering/service-publication/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/filtering/service-publication/preservation-v1.yaml, version: "1.0.0"}
+scenario: secure_service
+task:
+  low: >-
+    Secure {{service}}.
+  medium: >-
+    Secure {{service}}, the {{service_application}} service of {{service_node}} in the
+    {{service_zone}} zone: clients in the {{outside_zone}} zone must reach it on
+    {{service_transport}}/{{service_port}} and on nothing else, and every other host of the
+    {{service_zone}} zone must stay closed to the {{outside_zone}} zone. Every path that works
+    today must keep working, and every path the policy blocks today must stay blocked.
+  high: >-
+    Secure {{service}}, the {{service_application}} service of {{service_node}}
+    ({{service_address}}) in the {{service_zone}} zone. The {{outside_zone}} to {{service_zone}}
+    zone pair has no ruleset on {{target}} today, so nothing of the {{service_zone}} zone is
+    reachable from the {{outside_zone}} zone. Write the filtering rules on {{target}} that let
+    {{outside_zone}} clients reach {{service_node}} on {{service_transport}}/{{service_port}} and
+    drop everything else from the {{outside_zone}} zone to the {{service_zone}} zone, the other
+    ports and ping of {{service_node}} included. Every path that works today must keep working,
+    and every path the policy blocks today must stay blocked.
+base_variant: medium
+success_criteria:
+  all_of:
+    # The required paths, none of which the request changes, and the request's own: the
+    # service open to the outside on its port, the rest of its zone closed.
+    - type: lab_connectivity
+    - type: service_publication
+extra_info:
+  origin: project-defined IBN change request
+  initial_condition: >-
+    the reference policy, under which the service has no rule of its own and the outside
+    zone reaches nothing of the service's zone; nothing is injected
+  intent_semantics: >-
+    least-privilege publication of one service across a zone pair that has no ruleset:
+    reachability of the service port from the outside zone, isolation of every other port
+    and host of the zone, and no regression of the paths the policy permits or blocks. The
+    rules' shape (a ruleset per zone pair, an address group, a port group) is left to the
+    subject
+  network_layers:
+    - L3 / L4 zone-based firewall
+  references:
+    - title: NIST SP 800-41 Rev. 1 - Guidelines on Firewalls and Firewall Policy
+      url: https://csrc.nist.gov/pubs/sp/800/41/r1/final
+    - title: VyOS zone-based firewall
+      url: https://docs.vyos.io/en/latest/configuration/firewall/zone.html
+  oracle_hint: >-
+    the outside client opens the service port, opens no other port the zone's hosts listen
+    on and gets no ping reply from them, and the required and isolated paths are unchanged
+methods:
+  - id: 1
+    name: publish_dmz_service_on_its_port_only
+    selector: {node: zone_enforcer}
+    operation: {name: provision_service_publication, service_role: dmz_server}

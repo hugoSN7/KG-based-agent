@@ -1,0 +1,1695 @@
+[
+  {
+    "id": "dns-access-4",
+    "type": "Device",
+    "os": {
+      "name": "Ubuntu",
+      "vendor": "ubuntu",
+      "version": "6.8.0-147-generic"
+    },
+    "services": [
+      {
+        "service": "DNS",
+        "label": "DNSService_10.0.3.53"
+      }
+    ],
+    "vrfs": [
+      {
+        "vrf": "default"
+      }
+    ]
+  },
+  {
+    "id": "dns-access-4:eth1",
+    "type": "Interface",
+    "device": "dns-access-4",
+    "name": "eth1",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "10.0.3.53/24"
+    ],
+    "mac": "aa:c1:ab:85:aa:1f",
+    "cabled_to": "switch-access-2:Ethernet5"
+  },
+  {
+    "id": "dns-access-4:route:0.0.0.0/0 via 10.0.3.1",
+    "type": "Route",
+    "device": "dns-access-4",
+    "vrf": "default",
+    "destination": "0.0.0.0/0",
+    "next_hop": "10.0.3.1",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "dns-access-4:route:10.0.3.0/24 via N/A",
+    "type": "Route",
+    "device": "dns-access-4",
+    "vrf": "default",
+    "destination": "10.0.3.0/24",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "dns-dmz",
+    "type": "Device",
+    "os": {
+      "name": "Ubuntu",
+      "vendor": "ubuntu",
+      "version": "6.8.0-147-generic"
+    },
+    "services": [
+      {
+        "service": "DNS",
+        "label": "DNSService_172.16.3.53"
+      }
+    ],
+    "vrfs": [
+      {
+        "vrf": "default"
+      }
+    ]
+  },
+  {
+    "id": "dns-dmz:eth1",
+    "type": "Interface",
+    "device": "dns-dmz",
+    "name": "eth1",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "172.16.3.53/24"
+    ],
+    "mac": "aa:c1:ab:9d:68:af",
+    "cabled_to": "firewall:eth5"
+  },
+  {
+    "id": "dns-dmz:route:0.0.0.0/0 via 172.16.3.254",
+    "type": "Route",
+    "device": "dns-dmz",
+    "vrf": "default",
+    "destination": "0.0.0.0/0",
+    "next_hop": "172.16.3.254",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "dns-dmz:route:172.16.3.0/24 via N/A",
+    "type": "Route",
+    "device": "dns-dmz",
+    "vrf": "default",
+    "destination": "172.16.3.0/24",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "firewall",
+    "type": "Device",
+    "os": {
+      "name": "VyOS",
+      "vendor": "VyOS",
+      "version": "1.5-stream-2025-Q1"
+    },
+    "processes": [
+      "ForwardingL3",
+      "TrafficFiltering"
+    ],
+    "services": [
+      {
+        "service": "DHCP",
+        "label": "DHCPService_firewall",
+        "resolver": "DNSService_10.0.3.53",
+        "pools": [
+          "KG_VLAN_100",
+          "KG_VLAN_110",
+          "KG_VLAN_120",
+          "KG_VLAN_140"
+        ]
+      }
+    ],
+    "vrfs": [
+      {
+        "vrf": "default",
+        "admin_status": "up"
+      }
+    ],
+    "arp_table": [
+      {
+        "ip": "10.0.0.150",
+        "mac": "02:00:0a:00:00:96",
+        "interface": "eth1.100",
+        "type": "dynamique"
+      },
+      {
+        "ip": "10.0.1.150",
+        "mac": "02:00:0a:00:01:96",
+        "interface": "eth1.110",
+        "type": "dynamique"
+      },
+      {
+        "ip": "10.0.2.150",
+        "mac": "02:00:0a:00:02:96",
+        "interface": "eth2.120",
+        "type": "dynamique"
+      },
+      {
+        "ip": "10.0.3.53",
+        "mac": "aa:c1:ab:85:aa:1f",
+        "interface": "eth2.130",
+        "type": "dynamique"
+      },
+      {
+        "ip": "10.0.4.150",
+        "mac": "02:00:0a:00:04:96",
+        "interface": "eth2.140",
+        "type": "dynamique"
+      },
+      {
+        "ip": "10.255.254.1",
+        "mac": "aa:c1:ab:da:d3:45",
+        "interface": "eth7",
+        "type": "dynamique"
+      },
+      {
+        "ip": "172.16.1.10",
+        "mac": "aa:c1:ab:0c:3c:79",
+        "interface": "eth4",
+        "type": "dynamique"
+      },
+      {
+        "ip": "172.16.2.10",
+        "mac": "aa:c1:ab:4e:b5:d8",
+        "interface": "eth3",
+        "type": "dynamique"
+      },
+      {
+        "ip": "172.16.3.53",
+        "mac": "aa:c1:ab:9d:68:af",
+        "interface": "eth5",
+        "type": "dynamique"
+      },
+      {
+        "ip": "192.168.122.1",
+        "mac": "aa:c1:ab:b7:95:6f",
+        "interface": "eth6",
+        "type": "dynamique"
+      }
+    ]
+  },
+  {
+    "id": "firewall:eth1",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth1",
+    "admin_status": "up",
+    "mode": "trunk",
+    "vlans": [
+      100,
+      110
+    ],
+    "shaping_rate": "1gbit",
+    "cabled_to": "switch-access-1:Ethernet1"
+  },
+  {
+    "id": "firewall:eth1.100",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth1.100",
+    "admin_status": "up",
+    "vlan": 100,
+    "bound_to": [
+      "eth1"
+    ],
+    "addresses": [
+      "10.0.0.1/24"
+    ],
+    "zone": "TRUST"
+  },
+  {
+    "id": "firewall:eth1.110",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth1.110",
+    "admin_status": "up",
+    "vlan": 110,
+    "bound_to": [
+      "eth1"
+    ],
+    "addresses": [
+      "10.0.1.1/24"
+    ],
+    "zone": "TRUST"
+  },
+  {
+    "id": "firewall:eth2",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth2",
+    "admin_status": "up",
+    "mode": "trunk",
+    "vlans": [
+      120,
+      130,
+      140
+    ],
+    "shaping_rate": "1gbit",
+    "cabled_to": "switch-access-2:Ethernet1"
+  },
+  {
+    "id": "firewall:eth2.120",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth2.120",
+    "admin_status": "up",
+    "vlan": 120,
+    "bound_to": [
+      "eth2"
+    ],
+    "addresses": [
+      "10.0.2.1/24"
+    ],
+    "zone": "TRUST"
+  },
+  {
+    "id": "firewall:eth2.130",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth2.130",
+    "admin_status": "up",
+    "vlan": 130,
+    "bound_to": [
+      "eth2"
+    ],
+    "addresses": [
+      "10.0.3.1/24"
+    ],
+    "zone": "TRUST"
+  },
+  {
+    "id": "firewall:eth2.140",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth2.140",
+    "admin_status": "up",
+    "vlan": 140,
+    "bound_to": [
+      "eth2"
+    ],
+    "addresses": [
+      "10.0.4.1/24"
+    ],
+    "zone": "TRUST"
+  },
+  {
+    "id": "firewall:eth3",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth3",
+    "admin_status": "up",
+    "addresses": [
+      "172.16.2.254/24"
+    ],
+    "zone": "DMZ",
+    "cabled_to": "web-dmz:eth1"
+  },
+  {
+    "id": "firewall:eth4",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth4",
+    "admin_status": "up",
+    "addresses": [
+      "172.16.1.254/24"
+    ],
+    "zone": "DMZ",
+    "cabled_to": "sftp-dmz:eth1"
+  },
+  {
+    "id": "firewall:eth5",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth5",
+    "admin_status": "up",
+    "addresses": [
+      "172.16.3.254/24"
+    ],
+    "zone": "DMZ",
+    "cabled_to": "dns-dmz:eth1"
+  },
+  {
+    "id": "firewall:eth6",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth6",
+    "admin_status": "up",
+    "addresses": [
+      "192.168.122.202/24"
+    ],
+    "zone": "UNTRUST"
+  },
+  {
+    "id": "firewall:eth7",
+    "type": "Interface",
+    "device": "firewall",
+    "name": "eth7",
+    "admin_status": "up",
+    "addresses": [
+      "10.255.254.0/31"
+    ],
+    "zone": "SITE",
+    "cabled_to": "router-wan:eth1"
+  },
+  {
+    "id": "firewall:zone:DMZ",
+    "type": "Zone",
+    "device": "firewall",
+    "name": "DMZ",
+    "default_action": "drop"
+  },
+  {
+    "id": "firewall:zone:LOCAL",
+    "type": "Zone",
+    "device": "firewall",
+    "name": "LOCAL",
+    "default_action": "drop"
+  },
+  {
+    "id": "firewall:zone:MGMT",
+    "type": "Zone",
+    "device": "firewall",
+    "name": "MGMT",
+    "default_action": "drop"
+  },
+  {
+    "id": "firewall:zone:SITE",
+    "type": "Zone",
+    "device": "firewall",
+    "name": "SITE",
+    "default_action": "drop"
+  },
+  {
+    "id": "firewall:zone:TRUST",
+    "type": "Zone",
+    "device": "firewall",
+    "name": "TRUST",
+    "default_action": "drop"
+  },
+  {
+    "id": "firewall:zone:UNTRUST",
+    "type": "Zone",
+    "device": "firewall",
+    "name": "UNTRUST",
+    "default_action": "drop"
+  },
+  {
+    "id": "firewall:ruleset:DMZ-INTRA",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "DMZ-INTRA",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "DMZ",
+        "to_zone": "DMZ"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "udp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-DNS-DMZ (172.16.3.53)",
+        "destination_port": "53",
+        "label": "DMZ-INTRA-10 (ALLOW-DNS-dmz-udp dst=SRV-DNS-DMZ)"
+      },
+      {
+        "order": 15,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-DNS-DMZ (172.16.3.53)",
+        "destination_port": "53",
+        "label": "DMZ-INTRA-15 (ALLOW-DNS-dmz-tcp dst=SRV-DNS-DMZ)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "DMZ-INTRA-20 (ALLOW-UTILS-junos-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:DMZ-LOCAL",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "DMZ-LOCAL",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "DMZ",
+        "to_zone": "LOCAL"
+      }
+    ],
+    "rules": [
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "DMZ-LOCAL-20 (ALLOW-GATEWAY-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:DMZ-UNTRUST",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "DMZ-UNTRUST",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "DMZ",
+        "to_zone": "UNTRUST"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "80",
+        "label": "DMZ-UNTRUST-10 (ALLOW-HTTP-junos-http)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "443",
+        "label": "DMZ-UNTRUST-20 (ALLOW-HTTP-junos-https)"
+      },
+      {
+        "order": 30,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "8080",
+        "label": "DMZ-UNTRUST-30 (ALLOW-HTTP-junos-http-ext)"
+      },
+      {
+        "order": 40,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "DMZ-UNTRUST-40 (ALLOW-UTILS-junos-ping)"
+      },
+      {
+        "order": 50,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "53",
+        "label": "DMZ-UNTRUST-50 (ALLOW-UTILS-junos-dns-tcp)"
+      },
+      {
+        "order": 60,
+        "action": "accept",
+        "protocol": "udp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "53",
+        "label": "DMZ-UNTRUST-60 (ALLOW-UTILS-junos-dns-udp)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:LOCAL-OUT",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "LOCAL-OUT",
+    "default_action": "accept",
+    "applied": [
+      {
+        "from_zone": "LOCAL",
+        "to_zone": "DMZ"
+      },
+      {
+        "from_zone": "LOCAL",
+        "to_zone": "MGMT"
+      },
+      {
+        "from_zone": "LOCAL",
+        "to_zone": "SITE"
+      },
+      {
+        "from_zone": "LOCAL",
+        "to_zone": "TRUST"
+      },
+      {
+        "from_zone": "LOCAL",
+        "to_zone": "UNTRUST"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:MGMT-LOCAL",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "MGMT-LOCAL",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "MGMT",
+        "to_zone": "LOCAL"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "22",
+        "label": "MGMT-LOCAL-10 (ALLOW-MGMT-ssh)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "443",
+        "label": "MGMT-LOCAL-20 (ALLOW-MGMT-https-api)"
+      },
+      {
+        "order": 30,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "MGMT-LOCAL-30 (ALLOW-MGMT-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:SITE-LOCAL",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "SITE-LOCAL",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "SITE",
+        "to_zone": "LOCAL"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "SITE-LOCAL-10 (ALLOW-SITE-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:TRUST-DMZ",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "TRUST-DMZ",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "TRUST",
+        "to_zone": "DMZ"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-FTP (172.16.1.10)",
+        "destination_port": "21",
+        "label": "TRUST-DMZ-10 (ACCES-FTP-junos-ftp dst=SRV-FTP)"
+      },
+      {
+        "order": 15,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-FTP (172.16.1.10)",
+        "destination_port": "22",
+        "label": "TRUST-DMZ-15 (ACCES-SFTP-ssh dst=SRV-FTP)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-FTP (172.16.1.10)",
+        "destination_port": "0-65535",
+        "label": "TRUST-DMZ-20 (ACCES-FTP-junos-ping dst=SRV-FTP)"
+      },
+      {
+        "order": 30,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "2049",
+        "label": "TRUST-DMZ-30 (ALLOW-NFS-APP-NFSv4)"
+      },
+      {
+        "order": 40,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-DMZ-40 (ALLOW-PING-junos-ping)"
+      },
+      {
+        "order": 50,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "80",
+        "label": "TRUST-DMZ-50 (ALLOW-WEB-junos-http)"
+      },
+      {
+        "order": 60,
+        "action": "accept",
+        "protocol": "udp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-DNS-DMZ (172.16.3.53)",
+        "destination_port": "53",
+        "label": "TRUST-DMZ-60 (ACCES-DNS-udp dst=SRV-DNS-DMZ)"
+      },
+      {
+        "order": 65,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-DNS-DMZ (172.16.3.53)",
+        "destination_port": "53",
+        "label": "TRUST-DMZ-65 (ACCES-DNS-tcp dst=SRV-DNS-DMZ)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:TRUST-INTRA",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "TRUST-INTRA",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "TRUST",
+        "to_zone": "TRUST"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "any",
+        "source": "CORP (10.0.0.0/24)",
+        "destination": "BMS (10.0.2.0/24)",
+        "destination_port": "0-65535",
+        "label": "TRUST-INTRA-10 (ALLOW-CORP-to-BMS)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "any",
+        "source": "CORP (10.0.0.0/24)",
+        "destination": "VOIP (10.0.1.0/24)",
+        "destination_port": "0-65535",
+        "label": "TRUST-INTRA-20 (ALLOW-CORP-to-VOIP)"
+      },
+      {
+        "order": 30,
+        "action": "accept",
+        "protocol": "udp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-DNS (10.0.3.53)",
+        "destination_port": "53",
+        "label": "TRUST-INTRA-30 (ALLOW-DNS-infra-udp dst=SRV-DNS)"
+      },
+      {
+        "order": 35,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "SRV-DNS (10.0.3.53)",
+        "destination_port": "53",
+        "label": "TRUST-INTRA-35 (ALLOW-DNS-infra-tcp dst=SRV-DNS)"
+      },
+      {
+        "order": 40,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-INTRA-40 (ALLOW-UTILS-junos-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:TRUST-LOCAL",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "TRUST-LOCAL",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "TRUST",
+        "to_zone": "LOCAL"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "udp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "67",
+        "label": "TRUST-LOCAL-10 (ALLOW-DHCP-server)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-LOCAL-20 (ALLOW-GATEWAY-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:TRUST-SITE",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "TRUST-SITE",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "TRUST",
+        "to_zone": "SITE"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "any",
+        "source": "CORP (10.0.0.0/24)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-SITE-10 (ALLOW-CORP-to-SITE)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "any",
+        "source": "BMS (10.0.2.0/24)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-SITE-20 (ALLOW-BMS-to-SITE)"
+      },
+      {
+        "order": 40,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-SITE-40 (ALLOW-UTILS-junos-ping)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:ruleset:TRUST-UNTRUST",
+    "type": "Ruleset",
+    "device": "firewall",
+    "name": "TRUST-UNTRUST",
+    "default_action": "drop",
+    "applied": [
+      {
+        "from_zone": "TRUST",
+        "to_zone": "UNTRUST"
+      }
+    ],
+    "rules": [
+      {
+        "order": 10,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "80",
+        "label": "TRUST-UNTRUST-10 (ALLOW-INTERNET-junos-http)"
+      },
+      {
+        "order": 20,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "443",
+        "label": "TRUST-UNTRUST-20 (ALLOW-INTERNET-junos-https)"
+      },
+      {
+        "order": 30,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "8080",
+        "label": "TRUST-UNTRUST-30 (ALLOW-INTERNET-junos-http-ext)"
+      },
+      {
+        "order": 40,
+        "action": "accept",
+        "protocol": "icmp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "0-65535",
+        "label": "TRUST-UNTRUST-40 (ALLOW-UTILS-junos-ping)"
+      },
+      {
+        "order": 50,
+        "action": "accept",
+        "protocol": "tcp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "53",
+        "label": "TRUST-UNTRUST-50 (ALLOW-UTILS-junos-dns-tcp)"
+      },
+      {
+        "order": 60,
+        "action": "accept",
+        "protocol": "udp",
+        "source": "any (0.0.0.0/0)",
+        "destination": "any (0.0.0.0/0)",
+        "destination_port": "53",
+        "label": "TRUST-UNTRUST-60 (ALLOW-UTILS-junos-dns-udp)"
+      }
+    ]
+  },
+  {
+    "id": "firewall:route:0.0.0.0/0 via 192.168.122.1",
+    "type": "Route",
+    "device": "firewall",
+    "vrf": "default",
+    "destination": "0.0.0.0/0",
+    "next_hop": "192.168.122.1",
+    "interface": "eth6",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "firewall:route:10.1.0.0/24 via 10.255.254.1",
+    "type": "Route",
+    "device": "firewall",
+    "vrf": "default",
+    "destination": "10.1.0.0/24",
+    "next_hop": "10.255.254.1",
+    "interface": "eth7",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "firewall:nat:100 (KG NAT MASQ trust->untrust)",
+    "type": "NATRule",
+    "device": "firewall",
+    "name": "100 (KG NAT MASQ trust->untrust)",
+    "nat_type": "source",
+    "rule_set": "source",
+    "protocol": "any",
+    "translation": "masquerade",
+    "source": "10.0.0.0/8",
+    "destination": "any (0.0.0.0/0)",
+    "original_port": "0-65535",
+    "outbound_interface": "eth6"
+  },
+  {
+    "id": "firewall:nat:200 (KG NAT NAT-INTERNET DMZ->untrust)",
+    "type": "NATRule",
+    "device": "firewall",
+    "name": "200 (KG NAT NAT-INTERNET DMZ->untrust)",
+    "nat_type": "source",
+    "rule_set": "source",
+    "protocol": "any",
+    "translation": "masquerade",
+    "source": "172.16.0.0/16",
+    "destination": "any (0.0.0.0/0)",
+    "original_port": "0-65535",
+    "outbound_interface": "eth6"
+  },
+  {
+    "id": "firewall:dhcp:KG_VLAN_100",
+    "type": "DHCPPool",
+    "device": "firewall",
+    "name": "KG_VLAN_100",
+    "subnet": "10.0.0.0/24",
+    "gateway": "10.0.0.1",
+    "dns_servers": [
+      "10.0.3.53"
+    ],
+    "domain_name": "campus.lab",
+    "lease_seconds": 86400,
+    "subnet_id": 100,
+    "static_mappings": [
+      {
+        "name": "host-access-1",
+        "ip": "10.0.0.150",
+        "mac": "02:00:0a:00:00:96"
+      }
+    ]
+  },
+  {
+    "id": "firewall:dhcp:KG_VLAN_110",
+    "type": "DHCPPool",
+    "device": "firewall",
+    "name": "KG_VLAN_110",
+    "subnet": "10.0.1.0/24",
+    "gateway": "10.0.1.1",
+    "dns_servers": [
+      "10.0.3.53"
+    ],
+    "domain_name": "campus.lab",
+    "lease_seconds": 86400,
+    "subnet_id": 110,
+    "static_mappings": [
+      {
+        "name": "host-access-2",
+        "ip": "10.0.1.150",
+        "mac": "02:00:0a:00:01:96"
+      }
+    ]
+  },
+  {
+    "id": "firewall:dhcp:KG_VLAN_120",
+    "type": "DHCPPool",
+    "device": "firewall",
+    "name": "KG_VLAN_120",
+    "subnet": "10.0.2.0/24",
+    "gateway": "10.0.2.1",
+    "dns_servers": [
+      "10.0.3.53"
+    ],
+    "domain_name": "campus.lab",
+    "lease_seconds": 86400,
+    "subnet_id": 120,
+    "static_mappings": [
+      {
+        "name": "host-access-3",
+        "ip": "10.0.2.150",
+        "mac": "02:00:0a:00:02:96"
+      }
+    ]
+  },
+  {
+    "id": "firewall:dhcp:KG_VLAN_140",
+    "type": "DHCPPool",
+    "device": "firewall",
+    "name": "KG_VLAN_140",
+    "subnet": "10.0.4.0/24",
+    "gateway": "10.0.4.1",
+    "dns_servers": [
+      "10.0.3.53"
+    ],
+    "domain_name": "campus.lab",
+    "lease_seconds": 86400,
+    "subnet_id": 140,
+    "static_mappings": [
+      {
+        "name": "host-access-4",
+        "ip": "10.0.4.150",
+        "mac": "02:00:0a:00:04:96"
+      }
+    ]
+  },
+  {
+    "id": "firewall:qos:eth1.100:CORP",
+    "type": "QoSRule",
+    "device": "firewall",
+    "name": "CORP",
+    "interface": "eth1.100",
+    "match": {
+      "name": "CORP-USERS"
+    },
+    "priority": "2",
+    "rate": "50%",
+    "shaping_rate": "1gbit"
+  },
+  {
+    "id": "firewall:qos:eth1.110:VOIP",
+    "type": "QoSRule",
+    "device": "firewall",
+    "name": "VOIP",
+    "interface": "eth1.110",
+    "match": {
+      "name": "VOIP"
+    },
+    "priority": "1",
+    "rate": "15%",
+    "shaping_rate": "1gbit",
+    "class_ceiling": "100%"
+  },
+  {
+    "id": "firewall:qos:eth1:default",
+    "type": "QoSRule",
+    "device": "firewall",
+    "name": "default",
+    "interface": "eth1",
+    "match": {
+      "name": "default"
+    },
+    "priority": "6",
+    "rate": "1%",
+    "shaping_rate": "1gbit"
+  },
+  {
+    "id": "firewall:qos:eth2.120:BMS",
+    "type": "QoSRule",
+    "device": "firewall",
+    "name": "BMS",
+    "interface": "eth2.120",
+    "match": {
+      "name": "BMS-DEVICES"
+    },
+    "priority": "4",
+    "rate": "10%",
+    "shaping_rate": "1gbit"
+  },
+  {
+    "id": "firewall:qos:eth2.140:GUESTS",
+    "type": "QoSRule",
+    "device": "firewall",
+    "name": "GUESTS",
+    "interface": "eth2.140",
+    "match": {
+      "name": "GUESTS"
+    },
+    "priority": "5",
+    "rate": "25%",
+    "shaping_rate": "1gbit"
+  },
+  {
+    "id": "firewall:qos:eth2:default",
+    "type": "QoSRule",
+    "device": "firewall",
+    "name": "default",
+    "interface": "eth2",
+    "match": {
+      "name": "default"
+    },
+    "priority": "6",
+    "rate": "1%",
+    "shaping_rate": "1gbit"
+  },
+  {
+    "id": "router-wan",
+    "type": "Device",
+    "os": {
+      "name": "VyOS",
+      "vendor": "VyOS",
+      "version": "1.5-stream-2025-Q1"
+    },
+    "processes": [
+      "ForwardingL3",
+      "TrafficFiltering"
+    ],
+    "vrfs": [
+      {
+        "vrf": "default",
+        "admin_status": "up"
+      }
+    ],
+    "arp_table": [
+      {
+        "ip": "10.255.254.0",
+        "mac": "aa:c1:ab:79:47:fd",
+        "interface": "eth1",
+        "type": "dynamique"
+      },
+      {
+        "ip": "10.255.254.3",
+        "mac": "aa:c1:ab:1b:e4:a7",
+        "interface": "eth2",
+        "type": "dynamique"
+      }
+    ]
+  },
+  {
+    "id": "router-wan:eth1",
+    "type": "Interface",
+    "device": "router-wan",
+    "name": "eth1",
+    "admin_status": "up",
+    "addresses": [
+      "10.255.254.1/31"
+    ],
+    "cabled_to": "firewall:eth7"
+  },
+  {
+    "id": "router-wan:eth2",
+    "type": "Interface",
+    "device": "router-wan",
+    "name": "eth2",
+    "admin_status": "up",
+    "addresses": [
+      "10.255.254.2/31"
+    ],
+    "cabled_to": "wan-edge:eth1"
+  },
+  {
+    "id": "router-wan:route:10.0.0.0/16 via 10.255.254.0",
+    "type": "Route",
+    "device": "router-wan",
+    "vrf": "default",
+    "destination": "10.0.0.0/16",
+    "next_hop": "10.255.254.0",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "router-wan:route:10.1.0.0/24 via 10.255.254.3",
+    "type": "Route",
+    "device": "router-wan",
+    "vrf": "default",
+    "destination": "10.1.0.0/24",
+    "next_hop": "10.255.254.3",
+    "interface": "eth2",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "sftp-dmz",
+    "type": "Device",
+    "os": {
+      "name": "Alpine Linux",
+      "vendor": "alpine",
+      "version": "6.8.0-147-generic"
+    },
+    "vrfs": [
+      {
+        "vrf": "default"
+      }
+    ]
+  },
+  {
+    "id": "sftp-dmz:eth1",
+    "type": "Interface",
+    "device": "sftp-dmz",
+    "name": "eth1",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "172.16.1.10/24"
+    ],
+    "mac": "aa:c1:ab:0c:3c:79",
+    "cabled_to": "firewall:eth4"
+  },
+  {
+    "id": "sftp-dmz:route:0.0.0.0/0 via 172.16.1.254",
+    "type": "Route",
+    "device": "sftp-dmz",
+    "vrf": "default",
+    "destination": "0.0.0.0/0",
+    "next_hop": "172.16.1.254",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "sftp-dmz:route:172.16.1.0/24 via N/A",
+    "type": "Route",
+    "device": "sftp-dmz",
+    "vrf": "default",
+    "destination": "172.16.1.0/24",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "srv-site",
+    "type": "Device",
+    "os": {
+      "name": "Alpine Linux",
+      "vendor": "alpine",
+      "version": "6.8.0-147-generic"
+    },
+    "vrfs": [
+      {
+        "vrf": "default"
+      }
+    ]
+  },
+  {
+    "id": "srv-site:eth1",
+    "type": "Interface",
+    "device": "srv-site",
+    "name": "eth1",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "10.1.0.10/24"
+    ],
+    "mac": "aa:c1:ab:5a:cc:e7"
+  },
+  {
+    "id": "srv-site:route:0.0.0.0/0 via 10.1.0.1",
+    "type": "Route",
+    "device": "srv-site",
+    "vrf": "default",
+    "destination": "0.0.0.0/0",
+    "next_hop": "10.1.0.1",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "srv-site:route:10.1.0.0/24 via N/A",
+    "type": "Route",
+    "device": "srv-site",
+    "vrf": "default",
+    "destination": "10.1.0.0/24",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "switch-access-1",
+    "type": "Device",
+    "os": {
+      "name": "EOS",
+      "vendor": "Arista",
+      "version": "4.36.1F-48405728.4361F"
+    },
+    "processes": [
+      "ForwardingL2"
+    ],
+    "mac_table": [
+      {
+        "mac": "aa:c1:ab:96:aa:7e",
+        "vlan": 100,
+        "interface": "Ethernet1"
+      },
+      {
+        "mac": "aa:c1:ab:96:aa:7e",
+        "vlan": 110,
+        "interface": "Ethernet1"
+      },
+      {
+        "mac": "02:00:0a:00:00:96",
+        "vlan": 100,
+        "interface": "Ethernet3"
+      },
+      {
+        "mac": "02:00:0a:00:01:96",
+        "vlan": 110,
+        "interface": "Ethernet4"
+      }
+    ]
+  },
+  {
+    "id": "switch-access-1:Ethernet1",
+    "type": "Interface",
+    "device": "switch-access-1",
+    "name": "Ethernet1",
+    "admin_status": "up",
+    "mode": "trunk",
+    "vlans": [
+      100,
+      110
+    ],
+    "mac": "aa:c1:ab:bf:8b:23",
+    "cabled_to": "firewall:eth1"
+  },
+  {
+    "id": "switch-access-1:Ethernet3",
+    "type": "Interface",
+    "device": "switch-access-1",
+    "name": "Ethernet3",
+    "admin_status": "up",
+    "mode": "access",
+    "vlans": [
+      100
+    ],
+    "mac": "aa:c1:ab:2a:cc:c1"
+  },
+  {
+    "id": "switch-access-1:Ethernet4",
+    "type": "Interface",
+    "device": "switch-access-1",
+    "name": "Ethernet4",
+    "admin_status": "up",
+    "mode": "access",
+    "vlans": [
+      110
+    ],
+    "mac": "aa:c1:ab:dc:6d:f9"
+  },
+  {
+    "id": "switch-access-1:Vlan100",
+    "type": "Interface",
+    "device": "switch-access-1",
+    "name": "Vlan100",
+    "vlan": 100,
+    "bound_to": [
+      "Ethernet1",
+      "Ethernet3"
+    ]
+  },
+  {
+    "id": "switch-access-1:Vlan110",
+    "type": "Interface",
+    "device": "switch-access-1",
+    "name": "Vlan110",
+    "vlan": 110,
+    "bound_to": [
+      "Ethernet1",
+      "Ethernet4"
+    ]
+  },
+  {
+    "id": "switch-access-2",
+    "type": "Device",
+    "os": {
+      "name": "EOS",
+      "vendor": "Arista",
+      "version": "4.36.1F-48405728.4361F"
+    },
+    "processes": [
+      "ForwardingL2"
+    ],
+    "mac_table": [
+      {
+        "mac": "aa:c1:ab:ee:0f:ab",
+        "vlan": 120,
+        "interface": "Ethernet1"
+      },
+      {
+        "mac": "aa:c1:ab:ee:0f:ab",
+        "vlan": 130,
+        "interface": "Ethernet1"
+      },
+      {
+        "mac": "aa:c1:ab:ee:0f:ab",
+        "vlan": 140,
+        "interface": "Ethernet1"
+      },
+      {
+        "mac": "02:00:0a:00:02:96",
+        "vlan": 120,
+        "interface": "Ethernet3"
+      },
+      {
+        "mac": "02:00:0a:00:04:96",
+        "vlan": 140,
+        "interface": "Ethernet4"
+      },
+      {
+        "mac": "aa:c1:ab:85:aa:1f",
+        "vlan": 130,
+        "interface": "Ethernet5"
+      }
+    ]
+  },
+  {
+    "id": "switch-access-2:Ethernet1",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Ethernet1",
+    "admin_status": "up",
+    "mode": "trunk",
+    "vlans": [
+      120,
+      130,
+      140
+    ],
+    "mac": "aa:c1:ab:e4:02:c1",
+    "cabled_to": "firewall:eth2"
+  },
+  {
+    "id": "switch-access-2:Ethernet3",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Ethernet3",
+    "admin_status": "up",
+    "mode": "access",
+    "vlans": [
+      120
+    ],
+    "mac": "aa:c1:ab:d1:d0:07"
+  },
+  {
+    "id": "switch-access-2:Ethernet4",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Ethernet4",
+    "admin_status": "up",
+    "mode": "access",
+    "vlans": [
+      140
+    ],
+    "mac": "aa:c1:ab:99:0a:46"
+  },
+  {
+    "id": "switch-access-2:Ethernet5",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Ethernet5",
+    "admin_status": "up",
+    "mode": "access",
+    "vlans": [
+      130
+    ],
+    "mac": "aa:c1:ab:c0:50:d8",
+    "cabled_to": "dns-access-4:eth1"
+  },
+  {
+    "id": "switch-access-2:Vlan120",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Vlan120",
+    "vlan": 120,
+    "bound_to": [
+      "Ethernet1",
+      "Ethernet3"
+    ]
+  },
+  {
+    "id": "switch-access-2:Vlan130",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Vlan130",
+    "vlan": 130,
+    "bound_to": [
+      "Ethernet1",
+      "Ethernet5"
+    ]
+  },
+  {
+    "id": "switch-access-2:Vlan140",
+    "type": "Interface",
+    "device": "switch-access-2",
+    "name": "Vlan140",
+    "vlan": 140,
+    "bound_to": [
+      "Ethernet1",
+      "Ethernet4"
+    ]
+  },
+  {
+    "id": "wan-edge",
+    "type": "Device",
+    "os": {
+      "name": "Alpine Linux",
+      "vendor": "alpine",
+      "version": "6.8.0-147-generic"
+    },
+    "processes": [
+      "ForwardingL3"
+    ],
+    "vrfs": [
+      {
+        "vrf": "default"
+      }
+    ]
+  },
+  {
+    "id": "wan-edge:eth1",
+    "type": "Interface",
+    "device": "wan-edge",
+    "name": "eth1",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "10.255.254.3/31"
+    ],
+    "mac": "aa:c1:ab:1b:e4:a7",
+    "cabled_to": "router-wan:eth2"
+  },
+  {
+    "id": "wan-edge:eth2",
+    "type": "Interface",
+    "device": "wan-edge",
+    "name": "eth2",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "10.1.0.1/24"
+    ],
+    "mac": "aa:c1:ab:26:d0:59",
+    "shaping_rate": "10Mbit"
+  },
+  {
+    "id": "wan-edge:route:10.0.0.0/16 via 10.255.254.2",
+    "type": "Route",
+    "device": "wan-edge",
+    "vrf": "default",
+    "destination": "10.0.0.0/16",
+    "next_hop": "10.255.254.2",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "wan-edge:route:10.1.0.0/24 via N/A",
+    "type": "Route",
+    "device": "wan-edge",
+    "vrf": "default",
+    "destination": "10.1.0.0/24",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "wan-edge:route:10.255.254.2/31 via N/A",
+    "type": "Route",
+    "device": "wan-edge",
+    "vrf": "default",
+    "destination": "10.255.254.2/31",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "wan-edge:qos:eth2:1:10",
+    "type": "QoSRule",
+    "device": "wan-edge",
+    "name": "1:10",
+    "interface": "eth2",
+    "match": {
+      "name": "1:10",
+      "source_prefix": "10.0.0.0/24",
+      "filter_preference": 1
+    },
+    "priority": "1",
+    "rate": "8Mbit",
+    "shaping_rate": "10Mbit",
+    "class_ceiling": "10Mbit",
+    "circuit_ceiling": "10Mbit"
+  },
+  {
+    "id": "wan-edge:qos:eth2:1:20",
+    "type": "QoSRule",
+    "device": "wan-edge",
+    "name": "1:20",
+    "interface": "eth2",
+    "match": {
+      "name": "1:20",
+      "source_prefix": "default"
+    },
+    "priority": "2",
+    "rate": "2Mbit",
+    "shaping_rate": "10Mbit",
+    "class_ceiling": "10Mbit",
+    "circuit_ceiling": "10Mbit"
+  },
+  {
+    "id": "web-dmz",
+    "type": "Device",
+    "os": {
+      "name": "Alpine Linux",
+      "vendor": "alpine",
+      "version": "6.8.0-147-generic"
+    },
+    "vrfs": [
+      {
+        "vrf": "default"
+      }
+    ]
+  },
+  {
+    "id": "web-dmz:eth1",
+    "type": "Interface",
+    "device": "web-dmz",
+    "name": "eth1",
+    "admin_status": "up",
+    "mtu": 1500,
+    "addresses": [
+      "172.16.2.10/24"
+    ],
+    "mac": "aa:c1:ab:4e:b5:d8",
+    "cabled_to": "firewall:eth3"
+  },
+  {
+    "id": "web-dmz:route:0.0.0.0/0 via 172.16.2.254",
+    "type": "Route",
+    "device": "web-dmz",
+    "vrf": "default",
+    "destination": "0.0.0.0/0",
+    "next_hop": "172.16.2.254",
+    "interface": "eth1",
+    "protocol": "static",
+    "discard": false
+  },
+  {
+    "id": "web-dmz:route:172.16.2.0/24 via N/A",
+    "type": "Route",
+    "device": "web-dmz",
+    "vrf": "default",
+    "destination": "172.16.2.0/24",
+    "protocol": "connected",
+    "discard": false
+  },
+  {
+    "id": "AddressObject_firewall_GUESTS",
+    "type": [
+      "AddressObject",
+      "NetworkGroup"
+    ],
+    "name": "GUESTS",
+    "addr_prefix": "10.0.4.0/24"
+  }
+]

@@ -1,0 +1,26 @@
+schema_version: "1.0"
+oracle_id: vlan.isolation_provisioning.expected_degradation
+version: 1.0.0
+description: >-
+  Nothing is injected for a change request. This phase checks instead that the change
+  is not already in place, so that no subject is credited with a network that met the
+  request before it acted: at least one path the new VLAN must close still answers, on
+  the address the descriptor declares.
+domain: vlan
+phase: expected_degradation
+probes:
+  - id: open_paths
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.isolated_paths}"
+    addressing: declared
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: gte, value: 1}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

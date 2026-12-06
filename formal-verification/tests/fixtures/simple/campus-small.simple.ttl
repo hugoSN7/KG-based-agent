@@ -1,0 +1,1361 @@
+@prefix : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#> .
+@prefix d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#> .
+@prefix nm: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+d:AddressObject_firewall_GUESTS a nm:AddressObject,
+        nm:NetworkGroup ;
+    nm:addr_prefix "10.0.4.0/24" ;
+    :id "AddressObject_firewall_GUESTS" ;
+    :name "GUESTS" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-access-4:route:0.0.0.0/0%20via%2010.0.3.1> a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device d:dns-access-4 ;
+    :discard false ;
+    :id "dns-access-4:route:0.0.0.0/0 via 10.0.3.1" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-access-4:eth1> ;
+    :next_hop "10.0.3.1" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-access-4:route:10.0.3.0/24%20via%20N/A> a :Route ;
+    :destination "10.0.3.0/24" ;
+    :device d:dns-access-4 ;
+    :discard false ;
+    :id "dns-access-4:route:10.0.3.0/24 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-dmz:route:0.0.0.0/0%20via%20172.16.3.254> a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device d:dns-dmz ;
+    :discard false ;
+    :id "dns-dmz:route:0.0.0.0/0 via 172.16.3.254" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-dmz:eth1> ;
+    :next_hop "172.16.3.254" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-dmz:route:172.16.3.0/24%20via%20N/A> a :Route ;
+    :destination "172.16.3.0/24" ;
+    :device d:dns-dmz ;
+    :discard false ;
+    :id "dns-dmz:route:172.16.3.0/24 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:DMZ%20%232> a :DHCPPool ;
+    :device d:firewall ;
+    :dns_servers "172.16.3.53" ;
+    :domain_name "dmz.lab" ;
+    :gateway "172.16.2.254" ;
+    :id "firewall:dhcp:DMZ #2" ;
+    :name "DMZ" ;
+    :range_high "172.16.2.199" ;
+    :range_low "172.16.2.150" ;
+    :static_mappings [ a :StaticMapping ;
+            :ip "172.16.2.10" ;
+            :mac "02:00:00:00:02:10" ;
+            :name "web-dmz" ] ;
+    :subnet "172.16.2.0/24" ;
+    :subnet_id 2 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:nat:100%20(KG%20NAT%20MASQ%20trust-%3Euntrust)> a :NATRule ;
+    :destination "any (0.0.0.0/0)" ;
+    :device d:firewall ;
+    :id "firewall:nat:100 (KG NAT MASQ trust->untrust)" ;
+    :name "100 (KG NAT MASQ trust->untrust)" ;
+    :nat_type "source" ;
+    :original_port "0-65535" ;
+    :outbound_interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth6> ;
+    :protocol "any" ;
+    :rule_set "source" ;
+    :source "10.0.0.0/8" ;
+    :translation "masquerade" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:nat:200%20(KG%20NAT%20NAT-INTERNET%20DMZ-%3Euntrust)> a :NATRule ;
+    :destination "any (0.0.0.0/0)" ;
+    :device d:firewall ;
+    :id "firewall:nat:200 (KG NAT NAT-INTERNET DMZ->untrust)" ;
+    :name "200 (KG NAT NAT-INTERNET DMZ->untrust)" ;
+    :nat_type "source" ;
+    :original_port "0-65535" ;
+    :outbound_interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth6> ;
+    :protocol "any" ;
+    :rule_set "source" ;
+    :source "172.16.0.0/16" ;
+    :translation "masquerade" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:qos:eth1.100:CORP> a :QoSRule ;
+    :device d:firewall ;
+    :id "firewall:qos:eth1.100:CORP" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1.100> ;
+    :match [ a :Match ;
+            :name "CORP-USERS" ] ;
+    :name "CORP" ;
+    :priority "2" ;
+    :rate "50%" ;
+    :shaping_rate "1gbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:qos:eth1.110:VOIP> a :QoSRule ;
+    :class_ceiling "100%" ;
+    :device d:firewall ;
+    :id "firewall:qos:eth1.110:VOIP" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1.110> ;
+    :match [ a :Match ;
+            :name "VOIP" ] ;
+    :name "VOIP" ;
+    :priority "1" ;
+    :rate "15%" ;
+    :shaping_rate "1gbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:qos:eth1:default> a :QoSRule ;
+    :device d:firewall ;
+    :id "firewall:qos:eth1:default" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1> ;
+    :match [ a :Match ;
+            :name "default" ] ;
+    :name "default" ;
+    :priority "6" ;
+    :rate "1%" ;
+    :shaping_rate "1gbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:qos:eth2.120:BMS> a :QoSRule ;
+    :device d:firewall ;
+    :id "firewall:qos:eth2.120:BMS" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.120> ;
+    :match [ a :Match ;
+            :name "BMS-DEVICES" ] ;
+    :name "BMS" ;
+    :priority "4" ;
+    :rate "10%" ;
+    :shaping_rate "1gbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:qos:eth2.140:GUESTS> a :QoSRule ;
+    :device d:firewall ;
+    :id "firewall:qos:eth2.140:GUESTS" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.140> ;
+    :match [ a :Match ;
+            :name "GUESTS" ] ;
+    :name "GUESTS" ;
+    :priority "5" ;
+    :rate "25%" ;
+    :shaping_rate "1gbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:qos:eth2:default> a :QoSRule ;
+    :device d:firewall ;
+    :id "firewall:qos:eth2:default" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2> ;
+    :match [ a :Match ;
+            :name "default" ] ;
+    :name "default" ;
+    :priority "6" ;
+    :rate "1%" ;
+    :shaping_rate "1gbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:route:0.0.0.0/0%20via%20192.168.122.1> a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device d:firewall ;
+    :discard false ;
+    :id "firewall:route:0.0.0.0/0 via 192.168.122.1" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth6> ;
+    :next_hop "192.168.122.1" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:route:10.0.0.0/16%20discard> a :Route ;
+    :destination "10.0.0.0/16" ;
+    :device d:firewall ;
+    :discard true ;
+    :id "firewall:route:10.0.0.0/16 discard" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:route:10.1.0.0/24%20via%2010.255.254.1> a :Route ;
+    :destination "10.1.0.0/24" ;
+    :device d:firewall ;
+    :discard false ;
+    :id "firewall:route:10.1.0.0/24 via 10.255.254.1" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth7> ;
+    :next_hop "10.255.254.1" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:DMZ-INTRA> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:DMZ-INTRA" ;
+    :name "DMZ-INTRA" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "DMZ-INTRA-20 (ALLOW-UTILS-junos-ping)" ;
+            :order 20 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-DNS-DMZ (172.16.3.53)" ;
+            :destination_port "53" ;
+            :label "DMZ-INTRA-10 (ALLOW-DNS-dmz-udp dst=SRV-DNS-DMZ)" ;
+            :order 10 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-DNS-DMZ (172.16.3.53)" ;
+            :destination_port "53" ;
+            :label "DMZ-INTRA-15 (ALLOW-DNS-dmz-tcp dst=SRV-DNS-DMZ)" ;
+            :order 15 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:DMZ-LOCAL> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:DMZ-LOCAL" ;
+    :name "DMZ-LOCAL" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "67" ;
+            :label "DMZ-LOCAL-10 (ALLOW-DHCP-server)" ;
+            :order 10 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "DMZ-LOCAL-20 (ALLOW-GATEWAY-ping)" ;
+            :order 20 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:DMZ-UNTRUST> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:UNTRUST> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:DMZ-UNTRUST" ;
+    :name "DMZ-UNTRUST" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "53" ;
+            :label "DMZ-UNTRUST-50 (ALLOW-UTILS-junos-dns-tcp)" ;
+            :order 50 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "53" ;
+            :label "DMZ-UNTRUST-60 (ALLOW-UTILS-junos-dns-udp)" ;
+            :order 60 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "443" ;
+            :label "DMZ-UNTRUST-20 (ALLOW-HTTP-junos-https)" ;
+            :order 20 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "8080" ;
+            :label "DMZ-UNTRUST-30 (ALLOW-HTTP-junos-http-ext)" ;
+            :order 30 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "DMZ-UNTRUST-40 (ALLOW-UTILS-junos-ping)" ;
+            :order 40 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "80" ;
+            :label "DMZ-UNTRUST-10 (ALLOW-HTTP-junos-http)" ;
+            :order 10 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:LOCAL-OUT> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> ],
+        [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ],
+        [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:MGMT> ],
+        [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:SITE> ],
+        [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:UNTRUST> ] ;
+    :default_action "accept" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:LOCAL-OUT" ;
+    :name "LOCAL-OUT" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:MGMT-LOCAL> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:MGMT> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:MGMT-LOCAL" ;
+    :name "MGMT-LOCAL" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "MGMT-LOCAL-30 (ALLOW-MGMT-ping)" ;
+            :order 30 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "443" ;
+            :label "MGMT-LOCAL-20 (ALLOW-MGMT-https-api)" ;
+            :order 20 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "22" ;
+            :label "MGMT-LOCAL-10 (ALLOW-MGMT-ssh)" ;
+            :order 10 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:SITE-LOCAL> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:SITE> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:SITE-LOCAL" ;
+    :name "SITE-LOCAL" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "SITE-LOCAL-10 (ALLOW-SITE-ping)" ;
+            :order 10 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:TRUST-DMZ> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:TRUST-DMZ" ;
+    :name "TRUST-DMZ" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-FTP (172.16.1.10)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-DMZ-20 (ACCES-FTP-junos-ping dst=SRV-FTP)" ;
+            :order 20 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "80" ;
+            :label "TRUST-DMZ-50 (ALLOW-WEB-junos-http)" ;
+            :order 50 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-DMZ-40 (ALLOW-PING-junos-ping)" ;
+            :order 40 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "2049" ;
+            :label "TRUST-DMZ-30 (ALLOW-NFS-APP-NFSv4)" ;
+            :order 30 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-FTP (172.16.1.10)" ;
+            :destination_port "21" ;
+            :label "TRUST-DMZ-10 (ACCES-FTP-junos-ftp dst=SRV-FTP)" ;
+            :order 10 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-FTP (172.16.1.10)" ;
+            :destination_port "22" ;
+            :label "TRUST-DMZ-15 (ACCES-SFTP-ssh dst=SRV-FTP)" ;
+            :order 15 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-DNS-DMZ (172.16.3.53)" ;
+            :destination_port "53" ;
+            :label "TRUST-DMZ-60 (ACCES-DNS-udp dst=SRV-DNS-DMZ)" ;
+            :order 60 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-DNS-DMZ (172.16.3.53)" ;
+            :destination_port "53" ;
+            :label "TRUST-DMZ-65 (ACCES-DNS-tcp dst=SRV-DNS-DMZ)" ;
+            :order 65 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:TRUST-INTRA> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:TRUST-INTRA" ;
+    :name "TRUST-INTRA" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "VOIP (10.0.1.0/24)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-INTRA-20 (ALLOW-CORP-to-VOIP)" ;
+            :order 20 ;
+            :protocol "any" ;
+            :source "CORP (10.0.0.0/24)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-DNS (10.0.3.53)" ;
+            :destination_port "53" ;
+            :label "TRUST-INTRA-30 (ALLOW-DNS-infra-udp dst=SRV-DNS)" ;
+            :order 30 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "SRV-DNS (10.0.3.53)" ;
+            :destination_port "53" ;
+            :label "TRUST-INTRA-35 (ALLOW-DNS-infra-tcp dst=SRV-DNS)" ;
+            :order 35 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "BMS (10.0.2.0/24)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-INTRA-10 (ALLOW-CORP-to-BMS)" ;
+            :order 10 ;
+            :protocol "any" ;
+            :source "CORP (10.0.0.0/24)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-INTRA-40 (ALLOW-UTILS-junos-ping)" ;
+            :order 40 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:TRUST-LOCAL> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:TRUST-LOCAL" ;
+    :name "TRUST-LOCAL" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "67" ;
+            :label "TRUST-LOCAL-10 (ALLOW-DHCP-server)" ;
+            :order 10 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-LOCAL-20 (ALLOW-GATEWAY-ping)" ;
+            :order 20 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:TRUST-SITE> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:SITE> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:TRUST-SITE" ;
+    :name "TRUST-SITE" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-SITE-10 (ALLOW-CORP-to-SITE)" ;
+            :order 10 ;
+            :protocol "any" ;
+            :source "CORP (10.0.0.0/24)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-SITE-20 (ALLOW-BMS-to-SITE)" ;
+            :order 20 ;
+            :protocol "any" ;
+            :source "BMS (10.0.2.0/24)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-SITE-40 (ALLOW-UTILS-junos-ping)" ;
+            :order 40 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:ruleset:TRUST-UNTRUST> a :Ruleset ;
+    :applied [ a :Application ;
+            :from_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> ;
+            :to_zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:UNTRUST> ] ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:ruleset:TRUST-UNTRUST" ;
+    :name "TRUST-UNTRUST" ;
+    :rules [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "8080" ;
+            :label "TRUST-UNTRUST-30 (ALLOW-INTERNET-junos-http-ext)" ;
+            :order 30 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "53" ;
+            :label "TRUST-UNTRUST-60 (ALLOW-UTILS-junos-dns-udp)" ;
+            :order 60 ;
+            :protocol "udp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "80" ;
+            :label "TRUST-UNTRUST-10 (ALLOW-INTERNET-junos-http)" ;
+            :order 10 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "0-65535" ;
+            :label "TRUST-UNTRUST-40 (ALLOW-UTILS-junos-ping)" ;
+            :order 40 ;
+            :protocol "icmp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "443" ;
+            :label "TRUST-UNTRUST-20 (ALLOW-INTERNET-junos-https)" ;
+            :order 20 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ],
+        [ a :Rule ;
+            :action "accept" ;
+            :destination "any (0.0.0.0/0)" ;
+            :destination_port "53" ;
+            :label "TRUST-UNTRUST-50 (ALLOW-UTILS-junos-dns-tcp)" ;
+            :order 50 ;
+            :protocol "tcp" ;
+            :source "any (0.0.0.0/0)" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:route:10.0.0.0/16%20via%2010.255.254.0> a :Route ;
+    :destination "10.0.0.0/16" ;
+    :device d:router-wan ;
+    :discard false ;
+    :id "router-wan:route:10.0.0.0/16 via 10.255.254.0" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth1> ;
+    :next_hop "10.255.254.0" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:route:10.1.0.0/24%20via%2010.255.254.3> a :Route ;
+    :destination "10.1.0.0/24" ;
+    :device d:router-wan ;
+    :discard false ;
+    :id "router-wan:route:10.1.0.0/24 via 10.255.254.3" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth2> ;
+    :next_hop "10.255.254.3" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#sftp-dmz:route:0.0.0.0/0%20via%20172.16.1.254> a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device d:sftp-dmz ;
+    :discard false ;
+    :id "sftp-dmz:route:0.0.0.0/0 via 172.16.1.254" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#sftp-dmz:eth1> ;
+    :next_hop "172.16.1.254" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#sftp-dmz:route:172.16.1.0/24%20via%20N/A> a :Route ;
+    :destination "172.16.1.0/24" ;
+    :device d:sftp-dmz ;
+    :discard false ;
+    :id "sftp-dmz:route:172.16.1.0/24 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#srv-site:route:0.0.0.0/0%20via%2010.1.0.1> a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device d:srv-site ;
+    :discard false ;
+    :id "srv-site:route:0.0.0.0/0 via 10.1.0.1" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#srv-site:eth1> ;
+    :next_hop "10.1.0.1" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#srv-site:route:10.1.0.0/24%20via%20N/A> a :Route ;
+    :destination "10.1.0.0/24" ;
+    :device d:srv-site ;
+    :discard false ;
+    :id "srv-site:route:10.1.0.0/24 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Vlan100> a :Interface ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet1>,
+        <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet3> ;
+    :device d:switch-access-1 ;
+    :id "switch-access-1:Vlan100" ;
+    :name "Vlan100" ;
+    :vlan 100 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Vlan110> a :Interface ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet1>,
+        <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet4> ;
+    :device d:switch-access-1 ;
+    :id "switch-access-1:Vlan110" ;
+    :name "Vlan110" ;
+    :vlan 110 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Vlan120> a :Interface ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1>,
+        <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet3> ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Vlan120" ;
+    :name "Vlan120" ;
+    :vlan 120 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Vlan130> a :Interface ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1>,
+        <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet5> ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Vlan130" ;
+    :name "Vlan130" ;
+    :vlan 130 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Vlan140> a :Interface ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1>,
+        <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet4> ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Vlan140" ;
+    :name "Vlan140" ;
+    :vlan 140 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:qos:eth2:1:10> a :QoSRule ;
+    :circuit_ceiling "10Mbit" ;
+    :class_ceiling "10Mbit" ;
+    :device d:wan-edge ;
+    :id "wan-edge:qos:eth2:1:10" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:eth2> ;
+    :match [ a :Match ;
+            :filter_preference 1 ;
+            :name "1:10" ;
+            :source_prefix "10.0.0.0/24" ] ;
+    :name "1:10" ;
+    :priority "1" ;
+    :rate "8Mbit" ;
+    :shaping_rate "10Mbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:qos:eth2:1:20> a :QoSRule ;
+    :circuit_ceiling "10Mbit" ;
+    :class_ceiling "10Mbit" ;
+    :device d:wan-edge ;
+    :id "wan-edge:qos:eth2:1:20" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:eth2> ;
+    :match [ a :Match ;
+            :name "1:20" ;
+            :source_prefix "default" ] ;
+    :name "1:20" ;
+    :priority "2" ;
+    :rate "2Mbit" ;
+    :shaping_rate "10Mbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:route:10.0.0.0/16%20via%2010.255.254.2> a :Route ;
+    :destination "10.0.0.0/16" ;
+    :device d:wan-edge ;
+    :discard false ;
+    :id "wan-edge:route:10.0.0.0/16 via 10.255.254.2" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:eth1> ;
+    :next_hop "10.255.254.2" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:route:10.1.0.0/24%20via%20N/A> a :Route ;
+    :destination "10.1.0.0/24" ;
+    :device d:wan-edge ;
+    :discard false ;
+    :id "wan-edge:route:10.1.0.0/24 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:route:10.255.254.2/31%20via%20N/A> a :Route ;
+    :destination "10.255.254.2/31" ;
+    :device d:wan-edge ;
+    :discard false ;
+    :id "wan-edge:route:10.255.254.2/31 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#web-dmz:route:0.0.0.0/0%20via%20172.16.2.254> a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device d:web-dmz ;
+    :discard false ;
+    :id "web-dmz:route:0.0.0.0/0 via 172.16.2.254" ;
+    :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#web-dmz:eth1> ;
+    :next_hop "172.16.2.254" ;
+    :protocol "static" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#web-dmz:route:172.16.2.0/24%20via%20N/A> a :Route ;
+    :destination "172.16.2.0/24" ;
+    :device d:web-dmz ;
+    :discard false ;
+    :id "web-dmz:route:172.16.2.0/24 via N/A" ;
+    :protocol "connected" ;
+    :vrf "default" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:DMZ> a :DHCPPool ;
+    :device d:firewall ;
+    :dns_servers "172.16.3.53" ;
+    :domain_name "dmz.lab" ;
+    :gateway "172.16.1.254" ;
+    :id "firewall:dhcp:DMZ" ;
+    :name "DMZ" ;
+    :range_high "172.16.1.199" ;
+    :range_low "172.16.1.150" ;
+    :static_mappings [ a :StaticMapping ;
+            :ip "172.16.1.10" ;
+            :mac "02:00:00:00:01:10" ;
+            :name "sftp-dmz" ] ;
+    :subnet "172.16.1.0/24" ;
+    :subnet_id 1 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_100> a :DHCPPool ;
+    :device d:firewall ;
+    :dns_servers "10.0.3.53" ;
+    :domain_name "campus.lab" ;
+    :gateway "10.0.0.1" ;
+    :id "firewall:dhcp:KG_VLAN_100" ;
+    :lease_seconds 86400 ;
+    :name "KG_VLAN_100" ;
+    :static_mappings [ a :StaticMapping ;
+            :ip "10.0.0.150" ;
+            :mac "02:00:0a:00:00:96" ;
+            :name "host-access-1" ] ;
+    :subnet "10.0.0.0/24" ;
+    :subnet_id 100 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_110> a :DHCPPool ;
+    :device d:firewall ;
+    :dns_servers "10.0.3.53" ;
+    :domain_name "campus.lab" ;
+    :gateway "10.0.1.1" ;
+    :id "firewall:dhcp:KG_VLAN_110" ;
+    :lease_seconds 86400 ;
+    :name "KG_VLAN_110" ;
+    :static_mappings [ a :StaticMapping ;
+            :ip "10.0.1.150" ;
+            :mac "02:00:0a:00:01:96" ;
+            :name "host-access-2" ] ;
+    :subnet "10.0.1.0/24" ;
+    :subnet_id 110 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_120> a :DHCPPool ;
+    :device d:firewall ;
+    :dns_servers "10.0.3.53" ;
+    :domain_name "campus.lab" ;
+    :gateway "10.0.2.1" ;
+    :id "firewall:dhcp:KG_VLAN_120" ;
+    :lease_seconds 86400 ;
+    :name "KG_VLAN_120" ;
+    :static_mappings [ a :StaticMapping ;
+            :ip "10.0.2.150" ;
+            :mac "02:00:0a:00:02:96" ;
+            :name "host-access-3" ] ;
+    :subnet "10.0.2.0/24" ;
+    :subnet_id 120 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_140> a :DHCPPool ;
+    :device d:firewall ;
+    :dns_servers "10.0.3.53" ;
+    :domain_name "campus.lab" ;
+    :gateway "10.0.4.1" ;
+    :id "firewall:dhcp:KG_VLAN_140" ;
+    :lease_seconds 86400 ;
+    :name "KG_VLAN_140" ;
+    :static_mappings [ a :StaticMapping ;
+            :ip "10.0.4.150" ;
+            :mac "02:00:0a:00:04:96" ;
+            :name "host-access-4" ] ;
+    :subnet "10.0.4.0/24" ;
+    :subnet_id 140 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.130> a :Interface ;
+    :addresses "10.0.3.1/24" ;
+    :admin_status "up" ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2> ;
+    :device d:firewall ;
+    :id "firewall:eth2.130" ;
+    :name "eth2.130" ;
+    :vlan 130 ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#srv-site:eth1> a :Interface ;
+    :addresses "10.1.0.10/24" ;
+    :admin_status "up" ;
+    :device d:srv-site ;
+    :id "srv-site:eth1" ;
+    :mac "aa:c1:ab:86:05:7a" ;
+    :mtu 1500 ;
+    :name "eth1" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-access-4:eth1> a :Interface ;
+    :addresses "10.0.3.53/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet5> ;
+    :device d:dns-access-4 ;
+    :id "dns-access-4:eth1" ;
+    :mac "aa:c1:ab:2b:94:ac" ;
+    :mtu 1500 ;
+    :name "eth1" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-dmz:eth1> a :Interface ;
+    :addresses "172.16.3.53/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth5> ;
+    :device d:dns-dmz ;
+    :id "dns-dmz:eth1" ;
+    :mac "aa:c1:ab:81:b7:a1" ;
+    :mtu 1500 ;
+    :name "eth1" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1.100> a :Interface ;
+    :addresses "10.0.0.1/24" ;
+    :admin_status "up" ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1> ;
+    :device d:firewall ;
+    :id "firewall:eth1.100" ;
+    :name "eth1.100" ;
+    :vlan 100 ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1.110> a :Interface ;
+    :addresses "10.0.1.1/24" ;
+    :admin_status "up" ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1> ;
+    :device d:firewall ;
+    :id "firewall:eth1.110" ;
+    :name "eth1.110" ;
+    :vlan 110 ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.120> a :Interface ;
+    :addresses "10.0.2.1/24" ;
+    :admin_status "up" ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2> ;
+    :device d:firewall ;
+    :id "firewall:eth2.120" ;
+    :name "eth2.120" ;
+    :vlan 120 ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.140> a :Interface ;
+    :addresses "10.0.4.1/24" ;
+    :admin_status "up" ;
+    :bound_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2> ;
+    :device d:firewall ;
+    :id "firewall:eth2.140" ;
+    :name "eth2.140" ;
+    :vlan 140 ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth3> a :Interface ;
+    :addresses "172.16.2.254/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#web-dmz:eth1> ;
+    :device d:firewall ;
+    :id "firewall:eth3" ;
+    :name "eth3" ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth4> a :Interface ;
+    :addresses "172.16.1.254/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#sftp-dmz:eth1> ;
+    :device d:firewall ;
+    :id "firewall:eth4" ;
+    :name "eth4" ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth5> a :Interface ;
+    :addresses "172.16.3.254/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-dmz:eth1> ;
+    :device d:firewall ;
+    :id "firewall:eth5" ;
+    :name "eth5" ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:MGMT> a :Zone ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:zone:MGMT" ;
+    :name "MGMT" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#sftp-dmz:eth1> a :Interface ;
+    :addresses "172.16.1.10/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth4> ;
+    :device d:sftp-dmz ;
+    :id "sftp-dmz:eth1" ;
+    :mac "02:00:00:00:01:10" ;
+    :mtu 1500 ;
+    :name "eth1" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet3> a :Interface ;
+    :admin_status "up" ;
+    :device d:switch-access-1 ;
+    :id "switch-access-1:Ethernet3" ;
+    :mac "aa:c1:ab:b3:a8:a7" ;
+    :name "Ethernet3" ;
+    :vlans 100 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet4> a :Interface ;
+    :admin_status "up" ;
+    :device d:switch-access-1 ;
+    :id "switch-access-1:Ethernet4" ;
+    :mac "aa:c1:ab:44:53:3d" ;
+    :name "Ethernet4" ;
+    :vlans 110 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet3> a :Interface ;
+    :admin_status "up" ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Ethernet3" ;
+    :mac "aa:c1:ab:47:7f:85" ;
+    :name "Ethernet3" ;
+    :vlans 120 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet4> a :Interface ;
+    :admin_status "up" ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Ethernet4" ;
+    :mac "aa:c1:ab:17:7b:a2" ;
+    :name "Ethernet4" ;
+    :vlans 140 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:eth1> a :Interface ;
+    :addresses "10.255.254.3/31" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth2> ;
+    :device d:wan-edge ;
+    :id "wan-edge:eth1" ;
+    :mac "aa:c1:ab:ff:ab:c9" ;
+    :mtu 1500 ;
+    :name "eth1" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:eth2> a :Interface ;
+    :addresses "10.1.0.1/24" ;
+    :admin_status "up" ;
+    :device d:wan-edge ;
+    :id "wan-edge:eth2" ;
+    :mac "aa:c1:ab:99:f5:cd" ;
+    :mtu 1500 ;
+    :name "eth2" ;
+    :shaping_rate "10Mbit" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#web-dmz:eth1> a :Interface ;
+    :addresses "172.16.2.10/24" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth3> ;
+    :device d:web-dmz ;
+    :id "web-dmz:eth1" ;
+    :mac "02:00:00:00:02:10" ;
+    :mtu 1500 ;
+    :name "eth1" .
+
+d:dns-access-4 a :Device ;
+    :id "dns-access-4" ;
+    :os [ a :OS ;
+            :name "Ubuntu" ;
+            :vendor "ubuntu" ;
+            :version "6.8.0-124-generic" ] ;
+    :services [ a :Service ;
+            :label "DNSService_10.0.3.53" ;
+            :service "DNS" ] ;
+    :vrfs [ a :VRF ;
+            :vrf "default" ] .
+
+d:dns-dmz a :Device ;
+    :id "dns-dmz" ;
+    :os [ a :OS ;
+            :name "Ubuntu" ;
+            :vendor "ubuntu" ;
+            :version "6.8.0-124-generic" ] ;
+    :services [ a :Service ;
+            :label "DNSService_172.16.3.53" ;
+            :service "DNS" ] ;
+    :vrfs [ a :VRF ;
+            :vrf "default" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth7> a :Interface ;
+    :addresses "10.255.254.0/31" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth1> ;
+    :device d:firewall ;
+    :id "firewall:eth7" ;
+    :name "eth7" ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:SITE> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth1> a :Interface ;
+    :addresses "10.255.254.1/31" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth7> ;
+    :device d:router-wan ;
+    :id "router-wan:eth1" ;
+    :name "eth1" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth2> a :Interface ;
+    :addresses "10.255.254.2/31" ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#wan-edge:eth1> ;
+    :device d:router-wan ;
+    :id "router-wan:eth2" ;
+    :name "eth2" .
+
+d:sftp-dmz a :Device ;
+    :id "sftp-dmz" ;
+    :os [ a :OS ;
+            :name "Alpine Linux" ;
+            :vendor "alpine" ;
+            :version "6.8.0-124-generic" ] ;
+    :vrfs [ a :VRF ;
+            :vrf "default" ] .
+
+d:srv-site a :Device ;
+    :id "srv-site" ;
+    :os [ a :OS ;
+            :name "Alpine Linux" ;
+            :vendor "alpine" ;
+            :version "6.8.0-124-generic" ] ;
+    :vrfs [ a :VRF ;
+            :vrf "default" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet5> a :Interface ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#dns-access-4:eth1> ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Ethernet5" ;
+    :mac "aa:c1:ab:d3:93:68" ;
+    :name "Ethernet5" ;
+    :vlans 130 .
+
+d:web-dmz a :Device ;
+    :id "web-dmz" ;
+    :os [ a :OS ;
+            :name "Alpine Linux" ;
+            :vendor "alpine" ;
+            :version "6.8.0-124-generic" ] ;
+    :vrfs [ a :VRF ;
+            :vrf "default" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1> a :Interface ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet1> ;
+    :device d:firewall ;
+    :id "firewall:eth1" ;
+    :name "eth1" ;
+    :shaping_rate "1gbit" ;
+    :vlans 100,
+        110 .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth6> a :Interface ;
+    :addresses "192.168.122.202/24" ;
+    :admin_status "up" ;
+    :device d:firewall ;
+    :id "firewall:eth6" ;
+    :name "eth6" ;
+    :zone <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:UNTRUST> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:SITE> a :Zone ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:zone:SITE" ;
+    :name "SITE" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:UNTRUST> a :Zone ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:zone:UNTRUST" ;
+    :name "UNTRUST" .
+
+d:router-wan a :Device ;
+    :arp_table [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth2> ;
+            :ip "10.255.254.3" ;
+            :mac "aa:c1:ab:ff:ab:c9" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#router-wan:eth1> ;
+            :ip "10.255.254.0" ;
+            :mac "aa:c1:ab:a5:6c:bd" ] ;
+    :id "router-wan" ;
+    :os [ a :OS ;
+            :name "VyOS" ;
+            :vendor "VyOS" ;
+            :version "1.5-stream-2025-Q1" ] ;
+    :processes "ForwardingL3",
+        "TrafficFiltering" ;
+    :vrfs [ a :VRF ;
+            :admin_status "up" ;
+            :vrf "default" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2> a :Interface ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1> ;
+    :device d:firewall ;
+    :id "firewall:eth2" ;
+    :name "eth2" ;
+    :shaping_rate "1gbit" ;
+    :vlans 120,
+        130,
+        140 .
+
+d:switch-access-1 a :Device ;
+    :id "switch-access-1" ;
+    :mac_table [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet1> ;
+            :mac "aa:c1:ab:20:83:40" ;
+            :vlan 110 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet4> ;
+            :mac "02:00:0a:00:01:96" ;
+            :vlan 110 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet3> ;
+            :mac "02:00:0a:00:00:96" ;
+            :vlan 100 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet1> ;
+            :mac "aa:c1:ab:20:83:40" ;
+            :vlan 100 ] ;
+    :os [ a :OS ;
+            :name "EOS" ;
+            :vendor "Arista" ;
+            :version "4.36.1F-48405728.4361F" ] ;
+    :processes "ForwardingL2" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-1:Ethernet1> a :Interface ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1> ;
+    :device d:switch-access-1 ;
+    :id "switch-access-1:Ethernet1" ;
+    :mac "aa:c1:ab:ae:f6:d6" ;
+    :name "Ethernet1" ;
+    :vlans 100,
+        110 .
+
+d:switch-access-2 a :Device ;
+    :id "switch-access-2" ;
+    :mac_table [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1> ;
+            :mac "aa:c1:ab:ad:67:64" ;
+            :vlan 140 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet4> ;
+            :mac "02:00:0a:00:04:96" ;
+            :vlan 140 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet3> ;
+            :mac "02:00:0a:00:02:96" ;
+            :vlan 120 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1> ;
+            :mac "aa:c1:ab:ad:67:64" ;
+            :vlan 120 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1> ;
+            :mac "aa:c1:ab:ad:67:64" ;
+            :vlan 130 ],
+        [ a :MACEntry ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet5> ;
+            :mac "aa:c1:ab:2b:94:ac" ;
+            :vlan 130 ] ;
+    :os [ a :OS ;
+            :name "EOS" ;
+            :vendor "Arista" ;
+            :version "4.36.1F-48405728.4361F" ] ;
+    :processes "ForwardingL2" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#switch-access-2:Ethernet1> a :Interface ;
+    :admin_status "up" ;
+    :cabled_to <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2> ;
+    :device d:switch-access-2 ;
+    :id "switch-access-2:Ethernet1" ;
+    :mac "aa:c1:ab:bc:70:4c" ;
+    :name "Ethernet1" ;
+    :vlans 120,
+        130,
+        140 .
+
+d:wan-edge a :Device ;
+    :id "wan-edge" ;
+    :os [ a :OS ;
+            :name "Alpine Linux" ;
+            :vendor "alpine" ;
+            :version "6.8.0-124-generic" ] ;
+    :processes "ForwardingL3" ;
+    :vrfs [ a :VRF ;
+            :vrf "default" ] .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:DMZ> a :Zone ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:zone:DMZ" ;
+    :name "DMZ" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:LOCAL> a :Zone ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:zone:LOCAL" ;
+    :name "LOCAL" .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:zone:TRUST> a :Zone ;
+    :default_action "drop" ;
+    :device d:firewall ;
+    :id "firewall:zone:TRUST" ;
+    :name "TRUST" .
+
+d:firewall a :Device ;
+    :arp_table [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth3> ;
+            :ip "172.16.2.10" ;
+            :mac "02:00:00:00:02:10" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.120> ;
+            :ip "10.0.2.150" ;
+            :mac "02:00:0a:00:02:96" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth6> ;
+            :ip "192.168.122.1" ;
+            :mac "aa:c1:ab:d7:b1:c0" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth4> ;
+            :ip "172.16.1.10" ;
+            :mac "02:00:00:00:01:10" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1.100> ;
+            :ip "10.0.0.150" ;
+            :mac "02:00:0a:00:00:96" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth5> ;
+            :ip "172.16.3.53" ;
+            :mac "aa:c1:ab:81:b7:a1" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.130> ;
+            :ip "10.0.3.53" ;
+            :mac "aa:c1:ab:2b:94:ac" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth7> ;
+            :ip "10.255.254.1" ;
+            :mac "aa:c1:ab:4d:6f:d8" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth1.110> ;
+            :ip "10.0.1.150" ;
+            :mac "02:00:0a:00:01:96" ],
+        [ a :ARPEntry ;
+            :arp_type "dynamique" ;
+            :interface <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:eth2.140> ;
+            :ip "10.0.4.150" ;
+            :mac "02:00:0a:00:04:96" ] ;
+    :id "firewall" ;
+    :os [ a :OS ;
+            :name "VyOS" ;
+            :vendor "VyOS" ;
+            :version "1.5-stream-2025-Q1" ] ;
+    :processes "ForwardingL3",
+        "TrafficFiltering" ;
+    :services [ a :Service ;
+            :label "DHCPService_firewall" ;
+            :pools <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:DMZ>,
+                <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_100>,
+                <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_110>,
+                <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_120>,
+                <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#firewall:dhcp:KG_VLAN_140> ;
+            :resolver "DNSService_10.0.3.53",
+                "DNSService_172.16.3.53" ;
+            :service "DHCP" ] ;
+    :vrfs [ a :VRF ;
+            :admin_status "up" ;
+            :vrf "default" ] .
+

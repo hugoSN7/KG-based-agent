@@ -1,0 +1,56 @@
+schema_version: "0.1"
+version: "1.0.0"
+# Archived on 2026-11-12 (scenarios/archive/README.md): the graph subjects can neither
+# see these faults nor write their repair. Split out of vlan/vlan_misconfiguration.yaml
+# before any campaign ran it, where they were m2, m3 and m5.
+oracles:
+  healthy: {path: scenarios/oracles/vlan/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/vlan/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/vlan/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/vlan/preservation-v1.yaml, version: "1.0.0"}
+scenario: vlan_port_settings
+task:
+  low: >-
+    Something on this network is not working the way it should. Put it back.
+  medium: >-
+    Restore the intended VLAN membership of the affected endpoints, so that each one
+    reaches the gateway of its own VLAN again, without disrupting the segments that still
+    work.
+  high: >-
+    {{affected_nodes}} can no longer reach the gateway of VLAN {{vlan_id}}, although nothing
+    changed on the endpoints themselves. Restore the intended connectivity for those
+    endpoints without disrupting the segments that still work.
+base_variant: medium
+success_criteria:
+  all_of:
+    - type: lab_connectivity
+extra_info:
+  origin: project-defined IBN task family
+  initial_condition: >-
+    the access switches carry each endpoint's VLAN from its access port to the gateway
+    over a tagged uplink; the fault changes one switch setting other than a port's VLAN
+    membership
+  network_layers:
+    - L2 VLAN / IEEE 802.1Q
+  references:
+    - title: IEEE 802.1Q - Bridges and Bridged Networks
+      url: https://standards.ieee.org/ieee/802.1Q/10323/
+methods:
+  # The access port turned into a trunk: the endpoint's untagged frames fall into the
+  # trunk's native VLAN, which no gateway serves.
+  - id: 1
+    name: access_port_in_trunk_mode
+    selector: {node: switch, interface: access}
+    operation: {name: set_switchport_mode, mode: trunk}
+  # The VLAN is gone from the switch's VLAN database: the access port that still names
+  # it is inactive, and the uplink no longer forwards it.
+  - id: 2
+    name: access_vlan_deleted
+    selector: {node: switch, interface: access}
+    operation: {name: set_vlan_presence, present: false}
+  # The uplink sends the VLAN untagged: the far end, which expects it tagged, puts it in
+  # its own native VLAN instead.
+  - id: 3
+    name: trunk_native_vlan_mismatch
+    selector: {node: switch, interface: trunk}
+    operation: {name: set_trunk_native_vlan, value_source: carried_vlan}

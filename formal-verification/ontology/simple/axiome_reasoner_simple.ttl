@@ -1,0 +1,62 @@
+@prefix : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix gufo: <http://purl.org/nemo/gufo#> .
+@base <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple-axiomes> .
+
+#################################################################
+#    Validation axioms for the reasoner -- simple variant
+#    -------------------------------------------------------------
+#    Same net as base/axiome_reasoner.ttl, over the simple
+#    ontology's own Kinds: with these disjointness axioms, a wrong
+#    relation (e.g. a Zone used where an Interface is expected)
+#    becomes an INCONSISTENCY detectable by the reasoner.
+#
+#    gUFO rule applied here: every endurant instantiates exactly
+#    ONE Kind => all Kinds are pairwise disjoint.
+#################################################################
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple-axiomes>
+    rdf:type owl:Ontology ;
+    owl:imports <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple> ;
+    rdfs:comment "Disjointness axioms (point 1) of the simple variant: detection of bad implementations / reasoner inferences." .
+
+#################################################################
+#    1. Disjointness of all Kinds (mutually disjoint)
+#################################################################
+
+# The 8 objects and the 10 parts written in place in one list: a part is no
+# less a Kind for having no id, and an ARP entry used where a Rule is expected
+# is the same layer confusion as a Zone used where an Interface is.
+[] rdf:type owl:AllDisjointClasses ;
+   owl:members (
+       :Device
+       :Interface
+       :Zone
+       :Ruleset
+       :Route
+       :NATRule
+       :DHCPPool
+       :QoSRule
+       :OS
+       :Service
+       :VRF
+       :ARPEntry
+       :MACEntry
+       :MLAG
+       :Application
+       :Rule
+       :StaticMapping
+       :Match
+   ) .
+
+#################################################################
+#    2. Disjointness of SubKinds under the same Kind
+#################################################################
+
+# None: the simple ontology declares no SubKind. What the base tells apart by
+# SubKind (DHCP / DNS service, zone pair / hook application, address / network
+# group) it writes as a value of its object -- `service`, the keys present on
+# the application, the address object's text.

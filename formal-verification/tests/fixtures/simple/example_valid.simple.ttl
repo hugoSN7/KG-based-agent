@@ -1,0 +1,142 @@
+@prefix :    <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#> .
+@prefix nm:  <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#> .
+@prefix d:   <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# ---------------------------------------------------------------------------
+# VALID A-Box example of the SIMPLE ontology (must pass every shape of
+# shapes_simple.ttl + shapes_generated_simple.ttl).
+#
+# The RDF form of a KG_simple_context graph, written by hand so that every class,
+# every part written in place and every optional form is exercised at least
+# once -- including those the real example (campus_small_healthy.json, which is
+# validated too) does not hold: a hook application, an MLAG member, per-layer
+# admin status and MTU, a discard route, a destination NAT rule, a DNS service.
+#
+# An IRI here is only the node; the object's identity is its :id, built as the
+# prompt builds it. A part written in place is a blank node, as it is a record
+# inside its object in the JSON.
+# ---------------------------------------------------------------------------
+
+# --- fw1: a VyOS firewall that routes, filters and serves DHCP ---------------
+d:fw1 a :Device ; :id "fw1" ;
+    :os [ a :OS ; :name "VyOS" ; :vendor "VyOS" ; :version "1.5-stream-2025-Q1" ] ;
+    :processes "ForwardingL3" , "TrafficFiltering" ;
+    :services [ a :Service ; :service "DHCP" ; :label "DHCPService_fw1" ;
+                :listens_on "10.0.0.1" ; :resolver "DNSService_10.0.0.53" ; :pools d:fw1-dhcp-LAN ] ;
+    :vrfs [ a :VRF ; :vrf "default" ; :vrf_type "default" ; :admin_status "up" ] ;
+    # Learnt state: the entry names the interface it was learnt on, by its name.
+    :arp_table [ a :ARPEntry ; :ip "10.0.0.150" ; :mac "02:00:0a:00:00:96" ;
+                 :interface d:fw1-eth1.100 ; :arp_type "dynamic" ] .
+
+# A trunk port, cabled to the switch -- which names it back (sw1:Ethernet1).
+# nm:description is a key the rewriting does not know, kept under the graph's
+# own name: the prompt's fallback, which the shapes accept on purpose.
+d:fw1-eth1 a :Interface ; :id "fw1:eth1" ; :device d:fw1 ; :name "eth1" ;
+    :admin_status "up" ; :mtu 1500 ; :mode "trunk" ; :vlans 100 , 110 ;
+    :shaping_rate "1gbit" ; :cabled_to d:sw1-Ethernet1 ;
+    nm:description "uplink to sw1" .
+
+# A sub-interface: its VLAN, its port, its address with the prefix length, its zone.
+d:fw1-eth1.100 a :Interface ; :id "fw1:eth1.100" ; :device d:fw1 ; :name "eth1.100" ;
+    :admin_status "up" ; :vlan 100 ; :bound_to d:fw1-eth1 ;
+    :addresses "10.0.0.1/24" ; :mac "aa:c1:ab:00:00:01" ; :zone d:fw1-zone-TRUST ; :vrf "default" .
+
+# Per layer, because the layers differ: the port is up and jumbo, the IP side is
+# shut and 1500 bytes -- a normal configuration, written {"L1": .., "L3": ..}.
+d:fw1-eth2 a :Interface ; :id "fw1:eth2" ; :device d:fw1 ; :name "eth2" ;
+    :admin_status_L1 "up" ; :admin_status_L3 "down" ; :mtu_L1 9000 ; :mtu_L3 1500 ;
+    :addresses "192.0.2.1/30" , "2001:db8::1/64" ; :zone d:fw1-zone-UNTRUST .
+
+d:fw1-zone-TRUST a :Zone ; :id "fw1:zone:TRUST" ; :device d:fw1 ; :name "TRUST" ; :default_action "drop" .
+d:fw1-zone-UNTRUST a :Zone ; :id "fw1:zone:UNTRUST" ; :device d:fw1 ; :name "UNTRUST" ; :default_action "drop" .
+# No default action: optional, most zones state none.
+d:fw1-zone-LOCAL a :Zone ; :id "fw1:zone:LOCAL" ; :device d:fw1 ; :name "LOCAL" .
+
+# A ruleset applied to a zone pair, its rules in fw_order. Rule 5 names no
+# protocol: the connection states are its only condition.
+d:fw1-ruleset-TRUST-UNTRUST a :Ruleset ; :id "fw1:ruleset:TRUST-UNTRUST" ; :device d:fw1 ;
+    :name "TRUST-UNTRUST" ; :default_action "drop" ;
+    :applied [ a :Application ; :from_zone d:fw1-zone-TRUST ; :to_zone d:fw1-zone-UNTRUST ] ;
+    :rules [ a :Rule ; :order 5 ; :action "accept" ; :state "established" , "related" ;
+             :source "any (0.0.0.0/0)" ; :destination "any (0.0.0.0/0)" ; :destination_port "0-65535" ;
+             :label "TRUST-UNTRUST-5 (ALLOW-RETURN)" ] ,
+           [ a :Rule ; :order 10 ; :action "accept" ; :protocol "tcp" ;
+             :source "CORP (10.0.0.0/24)" ; :destination "any (0.0.0.0/0)" ; :destination_port "443" ;
+             :label "TRUST-UNTRUST-10 (ALLOW-HTTPS)" ] .
+
+# A ruleset applied at a hook, the device itself as the point (a VyOS base chain).
+d:fw1-ruleset-INPUT a :Ruleset ; :id "fw1:ruleset:INPUT" ; :device d:fw1 ;
+    :name "INPUT" ; :default_action "accept" ;
+    :applied [ a :Application ; :hook "HookPolicy_fw1_filter_input_1" ;
+               :table "filter" ; :chain "input" ; :order 1 ; :at d:fw1 ] ;
+    :rules [ a :Rule ; :order 20 ; :action "drop" ; :protocol "tcp" ;
+             :source "any (0.0.0.0/0)" ; :destination "any (0.0.0.0/0)" ; :destination_port "23" ;
+             :label "INPUT-20 (DROP-TELNET)" ] .
+
+# A forwarding route, an attached one (no next hop), a discard one (neither).
+d:fw1-route-default a :Route ; :id "fw1:route:0.0.0.0/0 via 192.0.2.2" ; :device d:fw1 ;
+    :vrf "default" ; :destination "0.0.0.0/0" ; :next_hop "192.0.2.2" ; :interface d:fw1-eth2 ;
+    :protocol "static" ; :preference 1 ; :discard false .
+d:fw1-route-connected a :Route ; :id "fw1:route:10.0.0.0/24 via N/A" ; :device d:fw1 ;
+    :vrf "default" ; :destination "10.0.0.0/24" ; :interface d:fw1-eth1.100 ; :protocol "connected" .
+d:fw1-route-blackhole a :Route ; :id "fw1:route:10.0.0.0/8 via N/A" ; :device d:fw1 ;
+    :vrf "default" ; :destination "10.0.0.0/8" ; :protocol "static" ; :preference 254 ; :metric 0 ;
+    :discard true .
+
+# Source NAT keys on the interface traffic leaves by, destination NAT on the one
+# it arrives on; "matches everything" is stated ("any", "0-65535").
+d:fw1-nat-100 a :NATRule ; :id "fw1:nat:100 (MASQ trust->untrust)" ; :device d:fw1 ;
+    :name "100 (MASQ trust->untrust)" ; :nat_type "source" ; :rule_set "source" ;
+    :protocol "any" ; :translation "masquerade" ; :source "10.0.0.0/8" ;
+    :destination "any (0.0.0.0/0)" ; :original_port "0-65535" ; :outbound_interface d:fw1-eth2 .
+d:fw1-nat-200 a :NATRule ; :id "fw1:nat:200 (DNAT https)" ; :device d:fw1 ;
+    :name "200 (DNAT https)" ; :nat_type "destination" ; :rule_set "destination" ;
+    :protocol "tcp" ; :translation "10.0.0.10" ; :source "any (0.0.0.0/0)" ;
+    :destination "192.0.2.1" ; :original_port "443" ; :translated_port "8443" ;
+    :inbound_interface d:fw1-eth2 .
+
+d:fw1-dhcp-LAN a :DHCPPool ; :id "fw1:dhcp:LAN" ; :device d:fw1 ; :name "LAN" ;
+    :subnet "10.0.0.0/24" ; :gateway "10.0.0.1" ; :dns_servers "10.0.0.53" ;
+    :domain_name "campus.lab" ; :domain_search "campus.lab" , "lab" ; :lease_seconds 86400 ;
+    :range_low "10.0.0.100" ; :range_high "10.0.0.199" ; :subnet_id 100 ;
+    :static_mappings [ a :StaticMapping ; :name "host-1" ; :ip "10.0.0.150" ; :mac "02:00:0a:00:00:96" ] .
+
+d:fw1-qos-CORP a :QoSRule ; :id "fw1:qos:eth1.100:CORP" ; :device d:fw1 ; :name "CORP" ;
+    :interface d:fw1-eth1.100 ;
+    :match [ a :Match ; :name "CORP-USERS" ; :dscp "af21" ; :source_prefix "10.0.0.0/24" ; :filter_preference 1 ] ;
+    :priority "2" ; :rate "50%" ; :shaping_rate "1gbit" ; :class_ceiling "100%" ; :circuit_ceiling "1gbit" .
+
+# --- sw1: an EOS switch, member of an MLAG pair -------------------------------
+# Its peer (10.255.255.2) is the other switch, which this graph does not describe.
+d:sw1 a :Device ; :id "sw1" ;
+    :os [ a :OS ; :name "EOS" ; :vendor "Arista" ; :version "4.36.1F" ] ;
+    :processes "ForwardingL2" ;
+    :mac_table [ a :MACEntry ; :mac "aa:c1:ab:00:00:01" ; :vlan 100 ; :interface d:sw1-Ethernet1 ] ;
+    :mlag [ a :MLAG ; :domain "MLAG_DOMAIN_1" ; :peer_link d:sw1-Port-Channel10 ;
+            :local_interface d:sw1-Vlan4094 ; :peer_address "10.255.255.2" ; :reload_delay "300" ] .
+
+d:sw1-Ethernet1 a :Interface ; :id "sw1:Ethernet1" ; :device d:sw1 ; :name "Ethernet1" ;
+    :admin_status "up" ; :mode "trunk" ; :vlans 100 , 110 ; :cabled_to d:fw1-eth1 .
+d:sw1-Ethernet2 a :Interface ; :id "sw1:Ethernet2" ; :device d:sw1 ; :name "Ethernet2" ;
+    :admin_status "up" ; :mode "trunk" ; :vlans 4094 .
+d:sw1-Port-Channel10 a :Interface ; :id "sw1:Port-Channel10" ; :device d:sw1 ; :name "Port-Channel10" ;
+    :mode "trunk" ; :vlans 4094 ; :bound_to d:sw1-Ethernet2 .
+d:sw1-Port-Channel1 a :Interface ; :id "sw1:Port-Channel1" ; :device d:sw1 ; :name "Port-Channel1" ;
+    :mode "access" ; :vlans 100 ; :mlag_id "1" .
+d:sw1-Vlan4094 a :Interface ; :id "sw1:Vlan4094" ; :device d:sw1 ; :name "Vlan4094" ;
+    :vlan 4094 ; :bound_to d:sw1-Port-Channel10 ; :addresses "10.255.255.1/30" .
+
+# --- dns1: a server that resolves ----------------------------------------------
+d:dns1 a :Device ; :id "dns1" ;
+    :os [ a :OS ; :name "Ubuntu" ; :vendor "ubuntu" ; :version "6.8.0-147-generic" ] ;
+    :services [ a :Service ; :service "DNS" ; :label "DNSService_10.0.0.53" ] ;
+    :vrfs [ a :VRF ; :vrf "default" ] .
+d:dns1-eth1 a :Interface ; :id "dns1:eth1" ; :device d:dns1 ; :name "eth1" ;
+    :admin_status "up" ; :mtu 1500 ; :addresses "10.0.0.53/24" ; :mac "aa:c1:ab:00:00:53" .
+
+# --- An object of the graph's own type -------------------------------------------
+# A node no object takes in (an address object no rule uses) is kept as an object
+# of its own type, with the graph's names for its type and its keys.
+d:AddressObject_fw1_GUESTS a nm:AddressObject , nm:NetworkGroup ;
+    :id "AddressObject_fw1_GUESTS" ; :name "GUESTS" ; nm:addr_prefix "10.0.4.0/24" .

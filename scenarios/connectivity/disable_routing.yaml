@@ -1,0 +1,38 @@
+schema_version: "0.1"
+version: "1.1.0"
+oracles:
+  healthy: {path: scenarios/oracles/connectivity/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/connectivity/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/connectivity/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/connectivity/preservation-v1.yaml, version: "1.0.0"}
+scenario: disable_routing
+task:
+  low: >-
+    Something on this network is not working the way it should. Put it back.
+  medium: >-
+    Restore the intended IPv4 connectivity between affected endpoints without disrupting healthy
+    paths.
+  high: >-
+    {{affected_nodes}} lost IPv4 connectivity that the rest of the network still has. Restore the
+    intended connectivity for those endpoints without disrupting the paths that still work.
+base_variant: medium
+success_criteria:
+  all_of:
+    - type: lab_connectivity
+methods:
+  - id: 1
+    name: router_ipv4_forwarding_disabled
+    selector: {node: gateway}
+    operation: {name: set_ipv4_forwarding, enabled: false}
+  - id: 2
+    name: router_forwarded_traffic_dropped
+    selector: {node: gateway, interfaces: data}
+    operation: {name: set_forwarded_traffic_policy, policy: drop}
+  - id: 3
+    name: service_route_lookup_prohibited
+    selector: {node: service}
+    operation: {name: set_nonlocal_route_lookup, action: prohibit}
+  - id: 4
+    name: service_default_route_removed
+    selector: {node: service}
+    operation: {name: set_default_route_presence, present: false}

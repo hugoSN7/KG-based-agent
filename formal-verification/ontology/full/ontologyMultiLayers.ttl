@@ -1,0 +1,798 @@
+@prefix : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix gufo: <http://purl.org/nemo/gufo#> .
+@base <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management> .
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management> rdf:type owl:Ontology ;
+    owl:imports <http://purl.org/nemo/gufo#/1.0.0> ;
+    rdfs:comment "Global multi-layer network ontology - Hardware, Virtualization, Virtual Machines, Tables, L2/L3/L4 - control plane only: the dataplane units of traffic (frames, packets, flows and their ports) live in the dataplane_network_management variant" .
+
+#################################################################
+#    Object Properties (Relations)
+#################################################################
+
+### --- LAYER 1 (Physical) ---
+:isWiredTo rdf:type owl:ObjectProperty , owl:SymmetricProperty ; rdfs:domain :L1Interface ; rdfs:range :L1Interface ; rdfs:label "is wired to (Layer 1)"@en .
+:belongsTo rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :L1Interface ; rdfs:range :PhysicalChassis ; rdfs:label "belongs to (Layer 1)"@en .
+
+### --- VIRTUALIZATION & VM MANAGEMENT ---
+:hostedOn rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :PhysicalChassis .
+:runsNetworkProcess rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :NetworkProcess .
+:runsNetworkService rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :NetworkService .
+# The NOS a device runs, as a node rather than a literal. A literal "EOS" on each
+# device would restate "EOS is made by Arista" once per device, as a coincidence of
+# two neighbouring strings, with nothing making it a general truth and nothing
+# catching a stray "arista". The vendor belongs to the OS, not to the device.
+# Functional: a VirtualMachine runs exactly one NOS. Not inverse-functional — one
+# NOS is shared by every device running it, which is the whole point.
+:runsOS rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :VirtualMachine ; rdfs:range :NetworkOS ; rdfs:label "runs OS"@en .
+
+# NOT gufo:inheresIn. That super-property has rdfs:domain gufo:Aspect, while
+# :Routing_Table is a gufo:FunctionalComplex — hence a gufo:Object, disjoint from
+# gufo:Aspect. The pair made the property unusable by construction: any individual
+# using it, whatever its own type, rendered the graph inconsistent. A routing table
+# is a thing, not a property of the device — it is fully describable without naming
+# its bearer, and its parts (:Route) are themselves gufo:FunctionalComplex, which a
+# moment may not have. Aligned instead on :l2ManagedBy / :l3ManagedBy, the two other
+# "artefact → device" relations, which commit to neither parthood nor inherence.
+# owl:FunctionalProperty: a routing table sits on exactly one device. The converse
+# does NOT hold and must not be asserted — VRFs give one device several tables.
+:routingConfiguredOn rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Routing_Table ; rdfs:range :VirtualMachine .
+
+# The device a security zone belongs to. Both firewalls own zones labelled "trust",
+# "untrust", "mgmt" and "local", so the owner used to live only inside the IRI
+# SecurityZone_<device>_<zone> — a string, not a fact (gap C3). Deriving it through
+# the zone's interfaces fails for VyOS's 'local' zone, which denotes traffic to and
+# from the firewall itself and therefore has no member interface at all.
+# Functional: a zone belongs to exactly one device. Aligned on :l2ManagedBy /
+# :l3ManagedBy, the sibling "artefact → device" relations.
+:zoneOnDevice rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :SecurityZone ; rdfs:range :VirtualMachine ; rdfs:label "zone on device"@en .
+:l2ManagedBy rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L2Interface ; rdfs:range :VirtualMachine .
+:l3ManagedBy rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L3Interface ; rdfs:range :VirtualMachine .
+:boundToL2 rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L3Interface ; rdfs:range :L2Interface .
+# The VLAN an L3 interface carries, so that consumers stop reading it out of the
+# name (gap C2). "bond0.110" and "eth0.0" are structurally identical strings and
+# semantically different — the second is a Junos unit number meaning untagged,
+# which a naive parse turns into VLAN 0.
+# Functional but OPTIONAL: a subinterface or SVI maps to exactly one VLAN, while a
+# routed or management interface carries none at all. Do not confuse it with the L2
+# :taggedWith, which runs the other way and is many-valued: a trunk port carries a
+# set of VLANs, an L3 interface sits on one.
+:onVlan rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :L3Interface ; rdfs:range :VLANid ; rdfs:label "on VLAN"@en .
+
+### --- LAYER 2 (Switching) ---
+:logicallyBoundTo rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L2Interface ; rdfs:range :L1Interface .
+:links rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :MLAGDomain .
+:attachTo rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :MACAddress ; rdfs:range :L2Interface .
+:taggedWith rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VLANid ; rdfs:range :L2Interface .
+:interfaceTaggedWithMlag rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L2Interface ; rdfs:range :MlagId .
+:mlagBelongsToDomain rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :MlagId ; rdfs:range :MLAGDomain .
+# MLAG control plane (gap B7), carried by the member device rather than by the
+# domain: that is where EOS puts it — 'mlag configuration' holds peer-link-intf,
+# peer-address and local-intf per switch, while domain-id names the pair, a link
+# :links already carries.
+# All three were derivable before, but by rules true of this lab rather than by
+# construction: the peer-link as "the port-channel with no MlagId" (which any
+# non-MLAG LAG would make ambiguous), the control VLAN as "the VLAN whose SVI
+# addresses are not shared" (which any user VLAN on VRRP rather than an anycast
+# gateway would break). These are read off the device instead.
+:mlagPeerLink rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :VirtualMachine ; rdfs:range :L2Interface ; rdfs:label "MLAG peer-link"@en .
+# Points at the OTHER switch: aggregate-1 carries aggregate-2's address. A pointer
+# to the peer, not a second name for one's own address.
+:mlagPeerAddress rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :VirtualMachine ; rdfs:range :L3Address ; rdfs:label "MLAG peer address"@en .
+# The SVI carrying the peer keepalive. No separate :mlagControlVlan property: the
+# VLAN derives structurally from here via :onVlan, which C2 made available.
+:mlagLocalInterface rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :VirtualMachine ; rdfs:range :L3Interface ; rdfs:label "MLAG keepalive interface"@en .
+:mlagPeerLink rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :L2Interface .
+:hasMACTable rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :MACTable ; rdfs:label "has MAC table"@en .
+:hasMACEntry rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :MACTable ; rdfs:range :MACTableEntry ; rdfs:label "has MAC entry"@en .
+:hasARPTable rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :VirtualMachine ; rdfs:range :ARPTable ; rdfs:label "has ARP table"@en .
+:hasARPEntry rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :ARPTable ; rdfs:range :ARPEntry ; rdfs:label "has ARP entry"@en .
+
+### --- LAYER 3 (Routing & IP) ---
+:ipAttachedTo rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L3Address ; rdfs:range :L3Interface .
+:ipBelongsToSubnet rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :L3Address ; rdfs:range :Subnet .
+:routePartOfTable rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :Route ; rdfs:range :Routing_Table .
+:routeTargetSubnet rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :Route ; rdfs:range :Subnet .
+:routeExitInterface rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :Route ; rdfs:range :L3Interface .
+:routeNextHop rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :Route ; rdfs:range :L3Address .
+:interfacePartOfZone rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :L3Interface ; rdfs:range :SecurityZone .
+# A rule belongs to the ruleset that terminates it: the ruleset's default-action
+# is what happens to a packet matching none of its rules, so a rule read outside
+# its ruleset does not say whether it is an exception to a deny or a redundant
+# permit. Parthood, like :routePartOfTable relates a Route to its table.
+:ruleInRuleset rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :FirewallRule ; rdfs:range :FirewallRuleset .
+# Where a ruleset is applied. Reified because a ruleset serves several zone pairs
+# (VyOS: 'zone <to> from <from> firewall name <ruleset>', repeatable), and two
+# unpaired sets of zones would license pairs the device never configured.
+# from == to is the intra-zone case ('zone <z> intra-zone-filtering'), which VyOS
+# needs to filter between groups inside one zone.
+# Domain is the Kind, not one of its SubKinds: a consumer asking "what applies this
+# ruleset?" must find every form of application in one query. That question is what
+# orders a safe deletion -- a device refuses to drop a ruleset something still names.
+:policyUsesRuleset rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :RulesetApplication ; rdfs:range :FirewallRuleset .
+# Where a :HookPolicy attaches. Deliberately left without an rdfs:range: the two
+# attachment points are pairwise-disjoint Kinds (a chassis for a VyOS base chain, an
+# interface for an SR Linux ACL binding), so any single range would infer a wrong type
+# onto half the instances. Same reasoning as :configures and :hasIntent; the types are
+# constrained in SHACL instead (HookPolicyShape).
+:policyAppliesAt rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:mediates ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :HookPolicy ; rdfs:label "policy applies at"@en .
+# The zone pair of a filtering policy lives HERE and nowhere else. A rule does not
+# own zones: it owns a ruleset (:ruleInRuleset), and it is the ruleset's application
+# that is oriented -- the same ruleset served by two zone pairs has no single pair to
+# name, and a rule reached from a :HookPolicy has none at all. FirewallRule used to
+# carry a :fromZone/:toZone copy of this pair; it was a parser convenience the device
+# never states (VyOS writes `set firewall zone <to> from <from> firewall name <rs>`),
+# it could only ever restate what this policy already says, and keeping the two in
+# step cost a validation contract of its own. Read the pair through
+# :ruleInRuleset -> ^:policyUsesRuleset -> :policyFromZone / :policyToZone.
+:policyFromZone rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:mediates ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :ZonePairPolicy ; rdfs:range :SecurityZone .
+:policyToZone rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:mediates ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :ZonePairPolicy ; rdfs:range :SecurityZone .
+:fwSourceAddress rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :FirewallRule ; rdfs:range :AddressObject .
+:fwDestinationAddress rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :FirewallRule ; rdfs:range :AddressObject .
+# The port side of the matcher, as :fwDestinationAddress is its address side.
+# It replaced a :fw_port literal, removed with it: absent, that literal read the
+# same as a port the parser never extracted, and every consumer had to guess the
+# difference in its own code rather than read it off the graph. PortObject_any
+# states it once, and FirewallRuleShape makes stating it mandatory.
+:fwDestinationPort rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :FirewallRule ; rdfs:range :PortObject .
+:addrBelongsToSubnet rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :AddressObject ; rdfs:range :Subnet .
+# Not a parthood: a NetworkGroup is coextensive with the subnet it designates,
+# it is not a component of it (:addrBelongsToSubnet holds for an AddressGroup,
+# whose host addresses *are* parts of a subnet). Not owl:sameAs either: the
+# group is a configuration object of one firewall, the Subnet is the segment.
+:addrDenotesSubnet rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NetworkGroup ; rdfs:range :Subnet .
+
+### --- LAYER 4 & SERVICES (Transport, Flows, NAT & Services) ---
+:managesPool rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPService ; rdfs:range :DHCPPool .
+:managesSubnet rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPPool ; rdfs:range :Subnet .
+:domainResolutionBy rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPService ; rdfs:range :DNSService .
+:assignsDefaultGateway rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPPool ; rdfs:range :L3Address .
+# The addresses a DHCP server listens on: on VyOS the firewall's end of each
+# fabric link, which is what lets Kea serve subnets that sit behind a relay. An
+# object property because the address is already an :L3Address individual of
+# the interface layer; a literal here would give the same address two spellings.
+:listensOn rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPService ; rdfs:range :L3Address .
+# A reservation belongs to the pool that serves it: outside its pool it names an
+# address no server hands out. Parthood, like :ruleInRuleset relates a rule to
+# the ruleset that terminates it; the two links below say what is reserved and
+# for whom, through the individuals the graph already has for both.
+:mappingInPool rdf:type owl:ObjectProperty ; rdfs:subPropertyOf gufo:isComponentOf ; rdf:type gufo:ComponentParthoodRelationType ; rdfs:domain :DHCPStaticMapping ; rdfs:range :DHCPPool .
+:reservesAddress rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPStaticMapping ; rdfs:range :L3Address .
+:reservesForMac rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :DHCPStaticMapping ; rdfs:range :MACAddress .
+
+# The interface a NAT rule keys on. This is what the device states: VyOS scopes a
+# NAT rule by outbound-interface (source NAT) or inbound-interface (destination
+# NAT) and knows no zone here. The zone stays derivable rather than asserted --
+# ?nat :natOutboundInterface ?i . ?i :interfacePartOfZone ?z -- which also makes
+# 'interface-masquerade' (translate to the outgoing interface's address) express
+# its own subject. Functional like :routeExitInterface: one interface per rule.
+:natOutboundInterface rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :L3Interface .
+:natInboundInterface rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :L3Interface .
+# What a NAT rule matches on is an address matcher, not a segment of the network:
+# a prefix like 10.0.0.0/8 spans every LAN subnet and is the network of no
+# interface, and 'any' is not a subnet at all. Same AddressObject Kind as
+# :fwSourceAddress, so a matcher resolves through :addr_prefix and the global
+# AddressObject_any covers the unconstrained case.
+:natSourceAddress rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :AddressObject .
+:natDestinationAddress rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :AddressObject .
+# Deprecated, kept for vendors whose NAT genuinely carries zones and for subnet
+# matchers (JunOS: 'from zone trust to zone untrust'). VyOS has neither, so a
+# VyOS-sourced NATRule must use :natOutboundInterface / :natSourceAddress above.
+:natFromZone rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :SecurityZone ; owl:deprecated true .
+:natToZone rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :SecurityZone ; owl:deprecated true .
+:natSourceSubnet rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :Subnet ; owl:deprecated true .
+:natDestinationSubnet rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :Subnet ; owl:deprecated true .
+:hasNATAction rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :NATAction .
+:natOriginalPort rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :PortObject .
+:natTranslatedPort rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :NATRule ; rdfs:range :PortObject .
+### --- QoS ---
+:activatedOnL2 rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :L2Interface .
+:activatedOnL3 rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :L3Interface .
+:applyTo rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :Discriminant .
+:setPriority rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :Priority .
+:setTransmitRate rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :TransmitRate .
+:setProtocol rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :QoSProtocol .
+:enforceShapingRate rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :ShapingRate .
+# The two ceilings HTB states, alongside the two rates already modelled. A class
+# ceiling is the maximum that class may reach by borrowing what a sibling is not
+# using; the circuit ceiling is the same quantity one level up, on the root. Both
+# range over :ShapingRate rather than a class of their own, because that is what
+# the term already means -- a maximum bandwidth the shaper enforces -- and the
+# root of an HTB tree carries a `rate` and a `ceil` exactly as its children do.
+# The role is carried by the property, which is what keeps "the link runs at
+# 10Mbit" and "this class may reach 10Mbit" from collapsing into one statement.
+:enforceClassCeiling rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :ShapingRate ; rdfs:label "enforce class ceiling"@en .
+:enforceCircuitCeiling rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :QoSRule ; rdfs:range :ShapingRate ; rdfs:label "enforce circuit ceiling"@en .
+:hasShapingRateL2 rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L2Interface ; rdfs:range :ShapingRate .
+:hasShapingRateL3 rdf:type owl:ObjectProperty ; rdf:type gufo:MaterialRelationshipType ; rdfs:domain :L3Interface ; rdfs:range :ShapingRate .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+# A MAC table entry maps MAC → port, an ARP entry maps IP → MAC: both legitimately
+# carry a MAC address. The domain must be the union of the two. With :MACTableEntry
+# alone, rdfs:domain *inferred* that type onto every ARPEntry — and since the two are
+# disjoint Kinds (axiome_reasoner.ttl), that made the whole graph inconsistent.
+# Note the neighbouring :interface / :interface_l2 pair solves the same overlap the
+# other way, by splitting the property. Kept as a union here so that consumers reading
+# :mac_address keep working on both entry kinds.
+:mac_address rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :MACTableEntry :ARPEntry ) ] ;
+    rdfs:range xsd:string ; rdfs:label "MAC address"@en .
+:vlan rdf:type owl:DatatypeProperty ; rdfs:domain :MACTableEntry ; rdfs:range xsd:string ; rdfs:label "VLAN"@en .
+# What distinguishes two routing tables of the same device. "default" is the main
+# table, which is why this is mandatory rather than reserved for VRF cases: absent,
+# nothing separates the tables of a device that later gains a VRF.
+:vrfName rdf:type owl:DatatypeProperty ; rdfs:domain :Routing_Table ; rdfs:range xsd:string ; rdfs:label "VRF name"@en .
+
+# Whether a routing instance is administratively enabled: on SR Linux the
+# network-instance `admin-state`, on VyOS the absence of `system ip
+# disable-forwarding`. It sits on the table rather than on its routes because
+# that is where the device keeps it: shutting an instance leaves every static
+# route of it configured and removes every active one, so a graph that only knew
+# the routes would see a table that lost its contents and could name neither the
+# cause nor the one-line repair. Configuration, like :interfaceAdminStatus, and a
+# string for the same reason: the vocabulary is "up" | "down", to be closed by
+# SHACL beside InterfaceAdminStatusShape, so a third administrative state is one
+# line there rather than a datatype migration.
+:routingAdminStatus rdf:type owl:DatatypeProperty ; rdfs:domain :Routing_Table ; rdfs:range xsd:string ; rdfs:label "routing administrative status"@en .
+
+# Whether an interface is administratively enabled. "down" here means a configured
+# shutdown (VyOS 'disable', EOS 'shutdown'), NOT a cable that happens to be
+# unplugged: this is configuration, it survives a reboot, and it must be identical
+# across two graphs of the same network — :factKind "configuration". The runtime
+# link state is the other half of the story and is deliberately absent: it is an
+# observed fact, and this ontology keeps observed facts on their own node classes
+# (:MACTableEntry, :ARPEntry) precisely so that a config-to-config diff does not
+# report an interface that was merely down during one capture as a conversion bug.
+# Domain = the UNION of the three interface Kinds, not one of them: they are
+# pairwise disjoint (axiome_reasoner.ttl), so naming a single one would infer that
+# type onto the other two and make any graph using the property inconsistent. Same
+# pattern, and same reason, as :mac_address over (:MACTableEntry :ARPEntry).
+# The three layers carry it independently, which is not redundancy: an SVI can be
+# shut while its physical port is up (EOS 'interface Vlan10 / shutdown'), and
+# disabling a physical port does not rewrite the L3 configuration sitting on it.
+# String rather than boolean: 'isUp false' names the state by its negation and
+# closes the door on the third value the vendors do have (RFC 2863 ifAdminStatus is
+# up/down/testing). The vocabulary is closed by SHACL (sh:in in shapes.ttl), so
+# widening it later is one line there rather than a datatype migration.
+:interfaceAdminStatus rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :L1Interface :L2Interface :L3Interface ) ] ;
+    rdfs:range xsd:string ; rdfs:label "interface administrative status"@en .
+# The largest unit an interface sends without fragmenting, in bytes. Configuration,
+# like :interfaceAdminStatus, and carried by the same three interface Kinds for the
+# same reason: the layers state it independently, and the layer of the subject is
+# what says WHICH MTU the value is --
+#   :L1Interface   the port (media) MTU   SR Linux 'interface <if> mtu', Junos 'interfaces <if> mtu'
+#   :L2Interface   the L2 MTU             SR Linux 'subinterface <n> l2-mtu', EOS 'l2 mtu'
+#   :L3Interface   the IP MTU             SR Linux 'ip-mtu', Junos 'family inet mtu', EOS and VyOS 'mtu'
+# VyOS sits on the L3 line because its 'mtu' is the Linux link MTU, which counts no
+# link-layer header: it is the IP MTU under another name. A jumbo port under a
+# 1500-byte IP interface is a normal configuration, not a contradiction.
+# Only the L3 value compares across vendors. A frame MTU depends on which overhead
+# the vendor counts -- Junos and SR Linux include the 14-byte Ethernet header, so
+# their 1514 is the 1500 of a platform that does not -- and an end-to-end question
+# ("does this path carry a 1500-byte packet unfragmented?") is asked of L3 values.
+# Optional: an interface left at its platform default states none, and the default
+# is a fact of the platform, not of the interface.
+# An integer, not a string: an MTU is only ever used to be compared along a path,
+# and "9000" < "1500" as text. Domain = the union of the three interface Kinds, as
+# for :interfaceAdminStatus: they are pairwise disjoint, so naming one would infer
+# its type onto the other two. Bounds are closed by SHACL (InterfaceMtuShape).
+:interfaceMtu rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :L1Interface :L2Interface :L3Interface ) ] ;
+    rdfs:range xsd:integer ; rdfs:label "interface MTU"@en .
+# On the OS, not on the device: stated once per NOS instead of once per device.
+# Family and vendor coincide for community projects (VyOS/VyOS) and diverge for
+# commercial ones (EOS/Arista) — which is exactly why the two are not one field.
+:osVendor rdf:type owl:DatatypeProperty ; rdfs:domain :NetworkOS ; rdfs:range xsd:string ; rdfs:label "OS vendor"@en .
+# The running software release, normalised to what a container image tag carries:
+# "4.36.1F", not the reported "4.36.1F-48405728.4361F" whose build id no tag repeats.
+# Together with the OS node it is the join key to the deployment profile (gap B12),
+# which maps EOS + 4.36.1F to the image ceos:4.36.1F. The image itself stays out of
+# the ontology: it is a fact about how the lab was instantiated, not network intent,
+# and a container does not know the tag it was launched from.
+:osVersion rdf:type owl:DatatypeProperty ; rdfs:domain :NetworkOS ; rdfs:range xsd:string ; rdfs:label "OS version"@en .
+:interface_l2 rdf:type owl:DatatypeProperty ; rdfs:domain :MACTableEntry ; rdfs:range xsd:string ; rdfs:label "L2 interface"@en .
+:ip_address rdf:type owl:DatatypeProperty ; rdfs:domain :ARPEntry ; rdfs:range xsd:string ; rdfs:label "IP address"@en .
+:interface rdf:type owl:DatatypeProperty ; rdfs:domain :ARPEntry ; rdfs:range xsd:string ; rdfs:label "interface"@en .
+:arp_type rdf:type owl:DatatypeProperty ; rdfs:domain :ARPEntry ; rdfs:range xsd:string ; rdfs:label "ARP entry type"@en .
+:fw_action rdf:type owl:DatatypeProperty ; rdfs:domain :FirewallRule ; rdfs:range xsd:string ; rdfs:label "firewall action"@en .
+:fw_flow rdf:type owl:DatatypeProperty ; rdfs:domain :FirewallRule ; rdfs:range xsd:string ; rdfs:label "firewall flow"@en .
+# The rule's evaluation rank. An integer, not a string: firewalls match first-hit
+# in ascending order, so a consumer must compare ranks, and "100" < "20" as text.
+# The device enforces the type -- the VyOS schema for a rule number reads
+# "u32:1-999999; Number for this firewall rule" and rejects anything else.
+# A route that drops what it matches instead of forwarding it, and therefore has
+# neither a next-hop nor an exit interface. It is how a device that owns an
+# aggregate prefix stops the unassigned parts of it from being bounced back to
+# the neighbour that sent them -- without it, each route stays individually valid
+# while the pair forms a forwarding loop.
+:routeDiscard rdf:type owl:DatatypeProperty ; rdfs:domain :Route ; rdfs:range xsd:boolean ; rdfs:label "route discards traffic"@en .
+# The protocol's own cost for this route. Only comparable among routes learned by
+# the SAME protocol: a metric of 10 in OSPF and a metric of 10 in BGP measure
+# different things. What arbitrates ACROSS protocols is :routePreference, which is
+# why the two are separate properties rather than one "cost".
+:routeMetric rdf:type owl:DatatypeProperty ; rdfs:domain :Route ; rdfs:range xsd:integer ; rdfs:label "route metric"@en .
+# Administrative distance: which route wins when several match the same prefix.
+# One notion under two vendor names -- VyOS states it per route ('protocols static
+# route <CIDR> distance <1-255>'), OpenConfig as 'preference' on the static
+# next-hop -- hence a single property fed by both, rather than one per vendor.
+:routePreference rdf:type owl:DatatypeProperty ; rdfs:domain :Route ; rdfs:range xsd:integer ; rdfs:label "route preference (administrative distance)"@en .
+# How the device came to know the route: static, bgp, local... A literal rather
+# than a node, like :fw_action or :nat_type: the origin is a label read off the
+# route, not an entity the graph has anything else to say about. It is also what
+# makes :routeMetric readable — a metric means nothing without the protocol that
+# produced it.
+:routeProtocol rdf:type owl:DatatypeProperty ; rdfs:domain :Route ; rdfs:range xsd:string ; rdfs:label "route origin protocol"@en .
+
+# Where a fact comes from, so that two graphs of the same network can be compared.
+#   "configuration"      an operator decided it (VLANs, addresses, routes, rules)
+#   "observed"           the device learned it at runtime (MAC and ARP tables)
+#   "deployment-default" a tool invented it because the graph did not say
+# A configuration fact must be identical across two graphs of the same network;
+# an observed one may legitimately differ — a MAC table depends on what traffic
+# happened to pass, an ARP entry on a DHCP lease that expires. Without the
+# marker, a graph-to-graph diff cannot separate an expected difference from a
+# conversion bug, and every discrepancy needs a human to arbitrate it.
+# Deliberately left without rdfs:domain: provenance applies to individuals of
+# many pairwise-disjoint Kinds, so any domain would infer a wrong type.
+:factKind rdf:type owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "fact provenance"@en .
+
+:fw_order rdf:type owl:DatatypeProperty ; rdfs:domain :FirewallRule ; rdfs:range xsd:integer ; rdfs:label "firewall rule order"@en .
+# The connection states a rule matches on. Not an attribute of the rule but a
+# condition on it, and often the ONLY one: a `state established,related` accept
+# names no address, no port and no protocol, so without this it reads as "accept
+# anything from anywhere". Placed first in a ruleset that defaults to drop -- the
+# standard return-traffic idiom -- that reading makes every later rule and the
+# default itself unreachable under first-match, turning a closed firewall into an
+# open one. The three siblings above lose precision when they are missing; this
+# one reverses the rule.
+#
+# Deliberately NOT an owl:FunctionalProperty, unlike :fw_action, :fw_flow and
+# :fw_order: 'established' and 'related' are one condition stated in two values.
+# An absent triple means the rule constrains no state, i.e. matches every state.
+#
+# VyOS only for now, and that is a property of the platforms rather than a gap:
+# SR Linux ACLs are stateless, its model has no connection-tracking node to read.
+:fw_state rdf:type owl:DatatypeProperty ; rdfs:domain :FirewallRule ; rdfs:range xsd:string ; rdfs:label "firewall rule connection state"@en .
+# Which traversal point the hook sits on. The netfilter hook names carry over to
+# SR Linux, whose ACL binding states the same thing as a direction: 'input' there is
+# 'input' here. Constrained to the known set in SHACL rather than by an owl:oneOf, so
+# an unknown value is reported where it is read instead of making the graph inconsistent.
+:hookChain rdf:type owl:DatatypeProperty ; rdfs:domain :HookPolicy ; rdfs:range xsd:string ; rdfs:label "hook chain"@en .
+# The classification space the hook sits in, one level below the chain: the
+# netfilter table on VyOS ('filter', 'raw'), the ACL type on SR Linux ('ipv4',
+# 'mac'). One property for both for the same reason :hookChain is one -- they
+# answer the same question about the same hook -- but unlike :hookChain it gets
+# no closed vocabulary in SHACL: the two platforms do not map onto a shared set
+# of names, and their union would accept 'raw' on an SR Linux ACL binding.
+# Optional: a release that renders no table level states none, which is an absent
+# triple rather than an empty literal.
+#
+# Both parsers have read it since the domain existed; until now it reached the
+# graph only inside the hook's own name, which is an identity, not a format. A
+# consumer that split the label got it right on VyOS by accident and never on SR
+# Linux. Same reasoning as :rateValue one layer up.
+:hookTable rdf:type owl:DatatypeProperty ; rdfs:domain :HookPolicy ; rdfs:range xsd:string ; rdfs:label "hook table"@en .
+# Position of this hook among those on the same chain -- first match wins, so it is
+# policy, not bookkeeping. Distinct from :fw_order, which orders rules INSIDE a
+# ruleset: this one orders the rulesets themselves. Absent where the platform allows
+# a single binding per chain, as SR Linux does per interface and direction.
+:hookOrder rdf:type owl:DatatypeProperty ; rdfs:domain :HookPolicy ; rdfs:range xsd:integer ; rdfs:label "hook order"@en .
+# What happens to a packet matching no rule of the ruleset. Without it a list of
+# 'accept' rules is ambiguous -- a whitelist over a default deny, or redundant
+# permits over a default accept -- and a consumer must assume rather than read.
+# It is also the whole content of a ruleset that has no rule at all.
+:rulesetDefaultAction rdf:type owl:DatatypeProperty ; rdfs:domain :FirewallRuleset ; rdfs:range xsd:string ; rdfs:label "ruleset default action"@en .
+# The bandwidth a rate node stands for, as the device writes it ("8Mbit").
+# Until now the value lived only in rdfs:label, which is a display string: a
+# consumer restoring a policy had to parse a label, and a label is precisely the
+# thing free to be reworded. Deliberately left without rdfs:domain -- it applies
+# to :ShapingRate and :TransmitRate, two disjoint Kinds, and any single domain
+# would infer a wrong type onto half the instances. Same reasoning as :factKind
+# and :policyAppliesAt; the carriers are constrained in SHACL instead.
+:rateValue rdf:type owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "rate value"@en .
+# The zone's own terminal action: what happens to traffic arriving at this zone
+# that no zone pair covers. A different fact from :rulesetDefaultAction, one level
+# up -- that one terminates a ruleset, this one terminates the zone model itself,
+# and a zone whose pairs are all explicit still has to say what it does with the
+# traffic none of them names. Stating only the ruleset's default leaves that
+# silent, and a zone defaulting to drop then reads exactly like one defaulting to
+# accept.
+:zoneDefaultAction rdf:type owl:DatatypeProperty ; rdfs:domain :SecurityZone ; rdfs:range xsd:string ; rdfs:label "zone default action"@en .
+:addr_prefix rdf:type owl:DatatypeProperty ; rdfs:domain :AddressObject ; rdfs:range xsd:string ; rdfs:label "address object prefix"@en .
+# What a :PortObject stands for: "80", or "0-65535" for the unconstrained case.
+# Exactly the role :addr_prefix plays on :AddressObject, and it is on the matcher
+# rather than on a port node for the reason PortRequiredShape states — a port IS
+# its number, like a :VLANid is its id, so it can never denote "every port". A rule
+# matching every port must nevertheless say so: leaving it implicit makes
+# "matches everything" and "the port was never extracted" the same absence, and a
+# misconfiguration then reads exactly like a parsing gap.
+:port_spec rdf:type owl:DatatypeProperty ; rdfs:domain :PortObject ; rdfs:range xsd:string ; rdfs:label "port object spec"@en .
+:nat_type rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ; rdfs:label "NAT type"@en .
+:nat_rule_set rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ; rdfs:label "NAT rule set"@en .
+:nat_action rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ; rdfs:label "NAT action"@en .
+:nat_src_address rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ; rdfs:label "NAT source address"@en .
+:nat_dst_address rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ; rdfs:label "NAT destination address"@en .
+# The protocol a NAT rule matches on, as a literal on the rule — the same shape
+# as :fw_flow on :FirewallRule, and for the same reason. A protocol classifies a
+# flow that exists — which is what :TCPSession / :UDPFlow are for in the
+# dataplane_network_management variant; a rule states which flows it *would*
+# apply to, and minting a session to say so would assert traffic that may never
+# have happened.
+:nat_protocol rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ; rdfs:label "NAT protocol"@en .
+:disc_dscp rdf:type owl:DatatypeProperty ; rdfs:domain :Discriminant ; rdfs:range xsd:string ; rdfs:label "QoS DSCP match"@en .
+:disc_application rdf:type owl:DatatypeProperty ; rdfs:domain :Discriminant ; rdfs:range xsd:string ; rdfs:label "QoS application match"@en .
+:disc_source_prefix rdf:type owl:DatatypeProperty ; rdfs:domain :Discriminant ; rdfs:range xsd:string ; rdfs:label "QoS source prefix match"@en .
+# The tc preference of the u32 filter that feeds this classifier. A filter is
+# deleted by its preference and that deletes the whole band, so an exact rollback
+# of one classifier needs the band it sits in; without it the compiler can only
+# refuse to touch a band it did not create. Not a second spelling of :setPriority,
+# which is the HTB class priority (who gets bandwidth first), while this is the
+# order in which the kernel consults the filters (who gets classified first): two
+# facts that happen to both be small integers. The handle (`fh 800::800`) is
+# reassigned by the kernel and is evidence only, so the graph does not carry it.
+:disc_filter_preference rdf:type owl:DatatypeProperty ; rdfs:domain :Discriminant ; rdfs:range xsd:integer ; rdfs:label "tc filter preference"@en .
+:dhcp_range_low rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ; rdfs:label "DHCP range start"@en .
+:dhcp_range_high rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ; rdfs:label "DHCP range end"@en .
+:dhcp_domain_name rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ; rdfs:label "DHCP domain name"@en .
+:dhcp_dns_server rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ; rdfs:label "DHCP DNS server"@en .
+# The Kea subnet identifier VyOS requires on every subnet (1.4 refuses a subnet
+# without one), and the lease it hands out. Both are written by the operator and
+# lost with the pool, so a pool rebuilt without them either does not commit or
+# leases for a length nobody chose. Integers: they are counted, not named.
+:dhcp_subnet_id rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:integer ; rdfs:label "DHCP subnet identifier"@en .
+:dhcp_lease_seconds rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:integer ; rdfs:label "DHCP lease seconds"@en .
+# The search list a pool hands out, one triple per domain and deliberately not
+# functional: a pool announces several, the order the device lists them in is
+# not a fact the graph keeps, and a joined string would be a value no consumer
+# can key on -- the same reason :fw_state is one triple per state.
+:dhcp_domain_search rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ; rdfs:label "DHCP domain search"@en .
+:mlag_peer_address rdf:type owl:DatatypeProperty ; rdfs:domain :VirtualMachine ; rdfs:range xsd:string ; rdfs:label "MLAG peer address"@en .
+:mlag_heartbeat_address rdf:type owl:DatatypeProperty ; rdfs:domain :VirtualMachine ; rdfs:range xsd:string ; rdfs:label "MLAG heartbeat peer address"@en .
+:mlag_local_interface rdf:type owl:DatatypeProperty ; rdfs:domain :VirtualMachine ; rdfs:range xsd:string ; rdfs:label "MLAG local interface"@en .
+:mlag_dual_primary_action rdf:type owl:DatatypeProperty ; rdfs:domain :VirtualMachine ; rdfs:range xsd:string ; rdfs:label "MLAG dual-primary action"@en .
+:mlag_reload_delay rdf:type owl:DatatypeProperty ; rdfs:domain :VirtualMachine ; rdfs:range xsd:string ; rdfs:label "MLAG reload delay configured"@en .
+
+#################################################################
+#    Classes & Events
+#################################################################
+
+### --- ENDURANTS (Functional Complexes) ---
+:L1Interface rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:PhysicalChassis rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:VirtualMachine rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+# The NOS *product* (EOS, VyOS), not the installation. The installation is the
+# :VirtualMachine that :runsOS it — several devices share one :NetworkOS node.
+# FunctionalComplex/Kind follows the convention already used here for informational
+# artefacts (:Route, :FirewallRule, :NATAction, :SecurityZone are none of them
+# physical objects either). A software product arguably belongs under
+# gufo:AbstractIndividual, but deviating for a single class is how the
+# :Routing_Table / gufo:inheresIn mismatch was born; consistency wins here.
+:NetworkOS rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:L2Interface rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:MACAddress rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:MlagId rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:MLAGDomain rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:L3Interface rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:L3Address rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:Subnet rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:SecurityZone rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:Route rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:FirewallRule rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:FirewallRuleset rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+# A Relator: it exists only by relating a ruleset to the place that applies it, and
+# carries no identity of its own -- the shape of any relator mediating its terms.
+# The Kind is the application itself; how it attaches is what its SubKinds differ on.
+:RulesetApplication rdf:type owl:Class ; rdfs:subClassOf gufo:Relator ; rdf:type gufo:Kind .
+# The zone model's form: a ruleset applied to an ordered pair of zones.
+:ZonePairPolicy rdf:type owl:Class ; rdfs:subClassOf :RulesetApplication ; rdf:type gufo:SubKind .
+# The chain form, one layer below the zone model. A zone pair compiles down to this on
+# the device; the difference is that this one is stated directly, so it can name an
+# attachment the zone model does not cover: a VyOS base chain
+# ('firewall ipv4 forward filter rule N jump-target X') or an SR Linux ACL binding
+# ('acl interface <if> input acl-filter X'). Both are the same fact -- this ruleset is
+# consulted here -- which is why they are one SubKind and not two.
+:HookPolicy rdf:type owl:Class ; rdfs:subClassOf :RulesetApplication ; rdf:type gufo:SubKind .
+:AddressObject rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+# The port side of a rule matcher, as :AddressObject is its address side. Not a
+# port itself: a matcher may denote a span, a port may not.
+:PortObject rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:NATRule rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:NATAction rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+
+:NetworkProcess rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:NetworkService rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:QoSRule rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:MACTableEntry rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+
+### --- gUFO: address object specializations (forced to SubKind) ---
+# Rigid specializations: a group never changes kind. They carry no identity
+# principle of their own, inherited from the :AddressObject Kind.
+# An AddressGroup holds host addresses (VyOS 'address-group'), a NetworkGroup
+# holds prefixes (VyOS 'network-group') -- whence :addrBelongsToSubnet for the
+# former (parthood) and :addrDenotesSubnet for the latter (coextension).
+:AddressGroup rdf:type owl:Class ; rdfs:subClassOf :AddressObject ; rdf:type gufo:SubKind .
+:NetworkGroup rdf:type owl:Class ; rdfs:subClassOf :AddressObject ; rdf:type gufo:SubKind .
+
+### --- gUFO: process & service specializations (forced to SubKind) ---
+:ForwardingL2 rdf:type owl:Class ; rdfs:subClassOf :NetworkProcess ; rdf:type gufo:SubKind .
+:ForwardingL3 rdf:type owl:Class ; rdfs:subClassOf :NetworkProcess ; rdf:type gufo:SubKind .
+:TrafficFiltering rdf:type owl:Class ; rdfs:subClassOf :NetworkProcess ; rdf:type gufo:SubKind .
+:DHCPService rdf:type owl:Class ; rdfs:subClassOf :NetworkService ; rdf:type gufo:SubKind .
+:DNSService rdf:type owl:Class ; rdfs:subClassOf :NetworkService ; rdf:type gufo:SubKind .
+:DHCPPool rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+# A DHCP reservation: one host, one MAC, one address, inside one pool. The lab
+# allocates statically, so the pool-removal fault deletes reservations and a
+# repair has to state them back one by one; a pool that carried them as columns
+# could not be rebuilt reservation by reservation.
+:DHCPStaticMapping rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+
+### --- gUFO: tables (forced to Kind) ---
+:MACTable rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:ARPTable rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:ARPEntry rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:Routing_Table rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+
+### --- gUFO: QoS attributes (forced to Kind) ---
+:VLANid rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:Priority rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:TransmitRate rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:ShapingRate rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:Discriminant rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+:QoSProtocol rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind .
+
+#################################################################
+#    gUFO stereotypes (Punning)
+#################################################################
+
+### --- Endurants Punning ---
+:L1Interface rdf:type owl:NamedIndividual , gufo:Kind .
+:PhysicalChassis rdf:type owl:NamedIndividual , gufo:Kind .
+:VirtualMachine rdf:type owl:NamedIndividual , gufo:Kind .
+:NetworkOS rdf:type owl:NamedIndividual , gufo:Kind .
+:L2Interface rdf:type owl:NamedIndividual , gufo:Kind .
+:MACAddress rdf:type owl:NamedIndividual , gufo:Kind .
+:MlagId rdf:type owl:NamedIndividual , gufo:Kind .
+:MLAGDomain rdf:type owl:NamedIndividual , gufo:Kind .
+:L3Interface rdf:type owl:NamedIndividual , gufo:Kind .
+:L3Address rdf:type owl:NamedIndividual , gufo:Kind .
+:Subnet rdf:type owl:NamedIndividual , gufo:Kind .
+:SecurityZone rdf:type owl:NamedIndividual , gufo:Kind .
+:Route rdf:type owl:NamedIndividual , gufo:Kind .
+:FirewallRule rdf:type owl:NamedIndividual , gufo:Kind .
+:FirewallRuleset rdf:type owl:NamedIndividual , gufo:Kind .
+:RulesetApplication rdf:type owl:NamedIndividual , gufo:Kind .
+:ZonePairPolicy rdf:type owl:NamedIndividual , gufo:SubKind .
+:HookPolicy rdf:type owl:NamedIndividual , gufo:SubKind .
+:AddressObject rdf:type owl:NamedIndividual , gufo:Kind .
+:PortObject rdf:type owl:NamedIndividual , gufo:Kind .
+:AddressGroup rdf:type owl:NamedIndividual , gufo:SubKind .
+:NetworkGroup rdf:type owl:NamedIndividual , gufo:SubKind .
+:NATRule rdf:type owl:NamedIndividual , gufo:Kind .
+:NATAction rdf:type owl:NamedIndividual , gufo:Kind .
+
+:NetworkProcess rdf:type owl:NamedIndividual , gufo:Kind .
+:NetworkService rdf:type owl:NamedIndividual , gufo:Kind .
+:QoSRule rdf:type owl:NamedIndividual , gufo:Kind .
+:MACTableEntry rdf:type owl:NamedIndividual , gufo:Kind .
+:ARPEntry rdf:type owl:NamedIndividual , gufo:Kind .
+
+### --- gUFO: Punning of forced Roles and Aspects ---
+:ForwardingL2 rdf:type owl:NamedIndividual , gufo:SubKind .
+:ForwardingL3 rdf:type owl:NamedIndividual , gufo:SubKind .
+:TrafficFiltering rdf:type owl:NamedIndividual , gufo:SubKind .
+:DHCPService rdf:type owl:NamedIndividual , gufo:SubKind .
+:DHCPPool rdf:type owl:NamedIndividual , gufo:Kind .
+:DHCPStaticMapping rdf:type owl:NamedIndividual , gufo:Kind .
+:DNSService rdf:type owl:NamedIndividual , gufo:SubKind .
+
+:MACTable rdf:type owl:NamedIndividual , gufo:Kind .
+:ARPTable rdf:type owl:NamedIndividual , gufo:Kind .
+:Routing_Table rdf:type owl:NamedIndividual , gufo:Kind .
+
+:VLANid rdf:type owl:NamedIndividual , gufo:Kind .
+:Priority rdf:type owl:NamedIndividual , gufo:Kind .
+:TransmitRate rdf:type owl:NamedIndividual , gufo:Kind .
+:ShapingRate rdf:type owl:NamedIndividual , gufo:Kind .
+:Discriminant rdf:type owl:NamedIndividual , gufo:Kind .
+:QoSProtocol rdf:type owl:NamedIndividual , gufo:Kind .
+
+
+### --- Relations Punning ---
+:isWiredTo rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:belongsTo rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:logicallyBoundTo rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hostedOn rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:runsNetworkProcess rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:runsNetworkService rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:runsOS rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:zoneOnDevice rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:onVlan rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:mlagPeerLink rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:mlagPeerAddress rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:mlagLocalInterface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:l2ManagedBy rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:l3ManagedBy rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:boundToL2 rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:links rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:attachTo rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:taggedWith rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:interfaceTaggedWithMlag rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:mlagBelongsToDomain rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:mlagPeerLink rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hasMACTable rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hasMACEntry rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:hasARPTable rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hasARPEntry rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:ipAttachedTo rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:ipBelongsToSubnet rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:addrBelongsToSubnet rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:addrDenotesSubnet rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:managesPool rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:managesSubnet rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:domainResolutionBy rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:assignsDefaultGateway rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:listensOn rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:mappingInPool rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:reservesAddress rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:reservesForMac rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:interfacePartOfZone rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:ruleInRuleset rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:policyUsesRuleset rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:policyAppliesAt rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:policyFromZone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:policyToZone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:fwSourceAddress rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:fwDestinationAddress rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natOutboundInterface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natInboundInterface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natSourceAddress rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natDestinationAddress rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natFromZone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natToZone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natSourceSubnet rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natDestinationSubnet rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hasNATAction rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natOriginalPort rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:natTranslatedPort rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:routePartOfTable rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:routeTargetSubnet rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:routeExitInterface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:routeNextHop rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:activatedOnL2 rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:activatedOnL3 rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:applyTo rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:setPriority rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:setTransmitRate rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:setProtocol rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:enforceShapingRate rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:enforceClassCeiling rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:enforceCircuitCeiling rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hasShapingRateL2 rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:hasShapingRateL3 rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:fw_action rdf:type owl:NamedIndividual .
+:fw_flow rdf:type owl:NamedIndividual .
+:fw_order rdf:type owl:NamedIndividual .
+:fw_state rdf:type owl:NamedIndividual .
+:zoneDefaultAction rdf:type owl:NamedIndividual .
+:rateValue rdf:type owl:NamedIndividual .
+:hookChain rdf:type owl:NamedIndividual .
+:hookTable rdf:type owl:NamedIndividual .
+:hookOrder rdf:type owl:NamedIndividual .
+:routeDiscard rdf:type owl:NamedIndividual .
+:routeMetric rdf:type owl:NamedIndividual .
+:routePreference rdf:type owl:NamedIndividual .
+:routeProtocol rdf:type owl:NamedIndividual .
+:factKind rdf:type owl:NamedIndividual .
+:interfaceAdminStatus rdf:type owl:NamedIndividual .
+:interfaceMtu rdf:type owl:NamedIndividual .
+:routingAdminStatus rdf:type owl:NamedIndividual .
+:addr_prefix rdf:type owl:NamedIndividual .
+:port_spec rdf:type owl:NamedIndividual .
+:nat_type rdf:type owl:NamedIndividual .
+:nat_rule_set rdf:type owl:NamedIndividual .
+:nat_action rdf:type owl:NamedIndividual .
+:nat_src_address rdf:type owl:NamedIndividual .
+:nat_dst_address rdf:type owl:NamedIndividual .
+:nat_protocol rdf:type owl:NamedIndividual .
+:disc_dscp rdf:type owl:NamedIndividual .
+:disc_application rdf:type owl:NamedIndividual .
+:disc_source_prefix rdf:type owl:NamedIndividual .
+:disc_filter_preference rdf:type owl:NamedIndividual .
+:dhcp_range_low rdf:type owl:NamedIndividual .
+:dhcp_range_high rdf:type owl:NamedIndividual .
+:dhcp_domain_name rdf:type owl:NamedIndividual .
+:dhcp_dns_server rdf:type owl:NamedIndividual .
+:dhcp_subnet_id rdf:type owl:NamedIndividual .
+:dhcp_lease_seconds rdf:type owl:NamedIndividual .
+:dhcp_domain_search rdf:type owl:NamedIndividual .
+:mlag_peer_address rdf:type owl:NamedIndividual .
+:mlag_heartbeat_address rdf:type owl:NamedIndividual .
+:mlag_local_interface rdf:type owl:NamedIndividual .
+:mlag_dual_primary_action rdf:type owl:NamedIndividual .
+:mlag_reload_delay rdf:type owl:NamedIndividual .
+
+#################################################################
+#    VALIDATION AXIOMS FOR THE REASONER (local branch)
+#    Points 2 (property characteristics) and 4 (keys).
+#    NB: the former point 3 (NAT original != translated) was removed
+#    because origin's NAT remodeling replaced natOriginalAddress/
+#    natTranslatedAddress with natSourceSubnet/Destination + NATAction.
+#################################################################
+
+### --- Datatype Properties (required by owl:hasKey + SHACL shapes) ---
+:hasIpValue  rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :L3Address  ; rdfs:range xsd:string  ; rdfs:label "IP value"@en .
+:hasMacValue rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :MACAddress ; rdfs:range xsd:string  ; rdfs:label "MAC value"@en .
+:vlanNumber  rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :VLANid     ; rdfs:range xsd:integer ; rdfs:label "VLAN id"@en .
+
+#################################################################
+#    Point 2: Property characteristics
+#################################################################
+:hostedOn            rdf:type owl:FunctionalProperty .
+:routeExitInterface  rdf:type owl:FunctionalProperty .
+# A route either discards or forwards, and carries one distance. Likewise it comes
+# from one protocol and holds one metric: a second value would not enrich the route,
+# it would mean two routes were merged into one node.
+:routeDiscard        rdf:type owl:FunctionalProperty .
+:routeMetric         rdf:type owl:FunctionalProperty .
+:routePreference     rdf:type owl:FunctionalProperty .
+:routeProtocol       rdf:type owl:FunctionalProperty .
+# One provenance per individual: a fact is configured or observed, never both.
+:factKind            rdf:type owl:FunctionalProperty .
+# One administrative state per interface: "up" and "down" at once is not a
+# richer description, it is two configurations merged into one node.
+:interfaceAdminStatus rdf:type owl:FunctionalProperty .
+# One MTU per interface: the layers already separate the port, L2 and IP values,
+# so two values on one node are two interfaces merged into one.
+:interfaceMtu rdf:type owl:FunctionalProperty .
+# One administrative state per routing instance, as for an interface: a table
+# that is "up" and "down" at once is two configurations merged into one node.
+:routingAdminStatus rdf:type owl:FunctionalProperty .
+# A NAT rule keys on exactly one interface, in one direction (VyOS accepts a
+# single outbound-interface / inbound-interface per rule).
+:natOutboundInterface rdf:type owl:FunctionalProperty .
+:natInboundInterface rdf:type owl:FunctionalProperty .
+# One ruleset per zone pair, and one pair per policy: 'zone <to> from <from>
+# firewall name <ruleset>' names a single ruleset, and a rule lives in one ruleset.
+:ruleInRuleset      rdf:type owl:FunctionalProperty .
+:policyUsesRuleset  rdf:type owl:FunctionalProperty .
+# One hook is one attachment point, one chain and one position in it.
+:policyAppliesAt    rdf:type owl:FunctionalProperty .
+:hookChain          rdf:type owl:FunctionalProperty .
+:hookTable          rdf:type owl:FunctionalProperty .
+:hookOrder          rdf:type owl:FunctionalProperty .
+:policyFromZone     rdf:type owl:FunctionalProperty .
+:policyToZone       rdf:type owl:FunctionalProperty .
+
+:isWiredTo rdf:type owl:IrreflexiveProperty .
+:attachTo  rdf:type owl:InverseFunctionalProperty .
+
+#################################################################
+#    Point 4: Keys (owl:hasKey)
+#################################################################
+:L3Address  owl:hasKey ( :hasIpValue )  .
+:MACAddress owl:hasKey ( :hasMacValue ) .
+:VLANid     owl:hasKey ( :vlanNumber )  .

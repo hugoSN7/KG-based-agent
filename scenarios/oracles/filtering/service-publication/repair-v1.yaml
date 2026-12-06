@@ -1,0 +1,60 @@
+schema_version: "1.0"
+oracle_id: filtering.service_publication.repair
+version: 1.0.0
+description: >-
+  The service is published to the outside zone on its port and on nothing else. Three
+  probes, from the outside client:
+
+  - every connection to the service port opens;
+  - no connection opens on any other TCP port a host of the service's zone listens on when
+    measured: the ports are read on the hosts, since a port nothing listens on is refused
+    whether a rule lets it through or not (nginx also listens on tcp/443 on web-dmz);
+  - no host of the service's zone answers a ping.
+
+  UDP is not measured.
+domain: filtering
+phase: repair
+probes:
+  - id: published_service
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.published_paths}"
+    protocol: tcp
+    port: "${bindings.service_port}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_ports
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.closed_paths}"
+    protocol: tcp
+    ports: listening
+    open_services: "${bindings.open_services}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_pings
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.closed_paths}"
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

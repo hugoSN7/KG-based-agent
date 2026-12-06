@@ -1,0 +1,46 @@
+# Every Python dependency of ibn-agentic-ai-eval, in one file:
+#
+#   .venv/bin/python -m pip install -r requirements.txt
+#
+# The benchmark, the subjects, the web interface, the analyses, formal-verification/ (kgfv)
+# and the tests all run in the repository's virtualenv.
+
+# ── Benchmark and subjects ──────────────────────────────────────────────────────────────
+# Official A2A SDK used by the shared benchmark client and all SUT servers.
+a2a-sdk[http-server]>=1.1.2,<2.0.0
+# HTTP transport used by the official SDK client.
+httpx>=0.28.1
+# ASGI server for local A2A SUTs.
+uvicorn[standard]>=0.40.0
+# Structured application logging.
+loguru>=0.7.3
+# Provider-agnostic LLM calls used by the SUTs.
+litellm>=1.80.0
+langchain>=1.0,<2.0
+langchain-core>=0.3        # @tool and convert_to_openai_tool: the tools' docstrings become their schemas
+langchain-litellm>=0.4,<1.0
+python-dotenv>=1.2.0
+# Generic scenario catalog, abstract topologies, and runtime profiles.
+PyYAML>=6.0,<7.0
+jsonschema>=4.0,<5.0
+
+# ── Knowledge graphs (sut/KG_full_context/graph_management/) ────────────────────────────
+rdflib>=7.0,<8.0           # Turtle and the OWL header. morph-kgc declares rdflib<7.3, which pip
+                           # then holds every other package to
+morph-kgc>=2.6             # RML -> RDF materialization of the instances_*.ttl
+
+# ── Formal verification (formal-verification/, kgfv) ────────────────────────────────────
+z3-solver>=4.12.0          # decides kgfv's first-order rules; also installs the `z3` command
+
+# ── Web interface (webui/) ──────────────────────────────────────────────────────────────
+fastapi>=0.115
+jinja2>=3.1
+python-multipart>=0.0.9
+psutil>=5.9
+
+# ── Analyses (analysis/): their figures and notebooks ───────────────────────────────────
+matplotlib>=3.9,<4
+pandas>=2.2,<4
+
+# ── Tests ───────────────────────────────────────────────────────────────────────────────
+pytest>=8.0

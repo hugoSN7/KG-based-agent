@@ -1,0 +1,26 @@
+# Where kgfv finds the ontologies a KG imports (paths relative to this file).
+#
+# The KG files declare `owl:imports`; kgfv follows the closure of those imports
+# through this catalog instead of the network, like an OWL API / Protégé
+# catalog. An ontology is looked up by its IRI or its versionIRI.
+
+ontologies:
+  # NetworkManagementOntology at 9d33216 (the commit containerlab2kg's nested
+  # submodule was checked out at in kg-network-validation-containerlab), copied
+  # into ontology/: its data/ontology/base/ as full/, external/ as it is
+  # (ontology/README.md). ontology/simple/ is not listed: no KG kgfv verifies
+  # imports it (`kgfv lift-simple` writes the full ontology's terms).
+  "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management": ontology/full/ontologyMultiLayers.ttl
+  "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-axiomes": ontology/full/axiome_reasoner.ttl
+  "http://purl.org/nemo/gufo#": ontology/external/gufo/gufo.ttl
+  "http://purl.org/nemo/gufo#/1.0.0": ontology/external/gufo/gufo.ttl
+
+# Validation axioms of the ontology, loaded in addition to the KG's imports as
+# containerlab2kg/src/validator/reasoner.py does: the disjointness of all gUFO
+# Kinds turns a mistyped triple into a detectable violation.
+validation:
+  - "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-axiomes"
+
+# Imports assumed for a KG that declares none (reported as KG_IMPORT_MISSING).
+default_imports:
+  - "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management"

@@ -1,0 +1,96 @@
+"""The subjects this interface can start, and the flags each one accepts.
+
+The flag sets are declared rather than read from the servers, because reading
+them means importing three agent packages to draw a form. `tests/test_architectures.py`
+holds them to their server's real argparse, so a flag added or dropped there
+fails a test instead of reaching a subject that refuses it.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+#: The model and run settings, and the two limits the ANI and the model caller enforce
+#: whatever the loop. Every subject applies them.
+BASE_FLAGS = frozenset({
+    "model", "api_base", "api_key", "temperature", "max_tokens", "dry_run",
+    "max_execution_seconds", "prompt_variant", "enable_thinking", "debug_trace",
+    "ani_call_limit", "min_retry_tokens",
+})
+
+#: What the LangChain subjects add: limits, bounds, gates and artifacts.
+SHARED_FLAGS = BASE_FLAGS | frozenset({
+    "graph_call_limit", "tool_result_chars", "context_budget_chars", "artifact_directory",
+    "max_consecutive_rejections", "recursion_limit",
+})
+
+@dataclass(frozen=True)
+class Architecture:
+    key: str
+    label: str
+    module: str
+    #: What the subject reports as `sut_identity` in its runtime document.
+    identity: str
+    #: The prefix its `from_env()` reads. Credentials are passed under it rather
+    #: than under the repository-wide `LLM_*`, which it only falls back to: a
+    #: `.env` naming this subject would otherwise win over the chosen endpoint.
+    env_prefix: str
+    default_port: int
+    default_model: str
+    flags: frozenset[str]
+    prompt_variants: tuple[str, ...] = field(default_factory=tuple)
+
+    def accepts(self, flag: str) -> bool:
+        return flag in self.flags
+
+
+ARCHITECTURES: tuple[Architecture, ...] = (
+    # The step-back subjects: the LangChain v2 base (sut/common/langchain) with its reading
+    # taken in hand, each server with v2's flags.
+    # v2 without get_object: whole views only (sut/full_baseline/README.md).
+    Architecture(
+        key="full_baseline",
+        label="Step-back: full baseline",
+        module="sut.full_baseline.a2a_server",
+        identity="full_baseline",
+        env_prefix="FULL_BASELINE",
+        default_port=8017,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars"},
+    ),
+    # The lab's whole knowledge graph as JSON before the first turn, and again after each write,
+    # no read tool. The graph is built in the subject's own process, so it takes no GraphDB
+    # (sut/KG_full_context/README.md).
+    Architecture(
+        key="KG_full_context",
+        label="Step-back: KG full context",
+        module="sut.KG_full_context.a2a_server",
+        identity="KG_full_context",
+        env_prefix="KG_FULL_CONTEXT",
+        default_port=8018,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars"},
+    ),
+    # KG_full_context with its graph said in a smaller ontology: 8 classes (Device, Interface,
+    # Zone, Ruleset, Route, NATRule, DHCPPool, QoSRule), each value written where it is used
+    # (sut/KG_simple_context/README.md).
+    Architecture(
+        key="KG_simple_context",
+        label="Step-back: KG simple context",
+        module="sut.KG_simple_context.a2a_server",
+        identity="KG_simple_context",
+        env_prefix="KG_SIMPLE_CONTEXT",
+        default_port=8020,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars"},
+    ),
+)
+
+BY_KEY = {architecture.key: architecture for architecture in ARCHITECTURES}
+
+
+def architecture(key: str) -> Architecture:
+    try:
+        return BY_KEY[key]
+    except KeyError:
+        raise ValueError(f"unknown subject: {key}") from None

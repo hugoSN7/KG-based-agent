@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}Campaigns — Network AI agent test bench{% endblock %}
+{% block subtitle %}one campaign: a matrix of episodes, judged one after another, then compared{% endblock %}
+
+{% block content %}
+<p class="note">
+  A matrix of episodes: subjects × models × scenarios × seeds, run one at a time
+  against as few subject processes as it can. Records, reports and logs are written
+  under <code>reports/campaigns/runs/&lt;campaign&gt;/</code>, which is where
+  <code>scripts/export_results.py</code> is pointed afterwards.
+</p>
+
+<form id="campaign">
+  <section>
+    <h2>Campaign</h2>
+    <div class="grid">
+      <label title="Names the directory this campaign writes to, with the date appended: a name of 'E6 tool sets' gives reports/campaigns/runs/e6-tool-sets-<date>/.">
+        Name
+        <input id="name" type="text" value="campaign" />
+        <small id="campaign-note"></small>
+      </label>
+      <label title="Either a campaign seed already in reports/seed-registry.json — picking one restores the whole matrix it ran: its subjects, its models, its scenario rows and the seed of every cell — or a new one, drawn at launch and written into every record the campaign produces.">
+        Seed
+        <select id="seed-choice"></select>
+        <small id="seed-note"></small>
+      </label>
+      <label title="Wall-clock seconds each episode gets. Sent to the judge as --execution-budget-seconds and to the subject as --max-execution-seconds, so the two cannot disagree.">
+        SUT time budget (seconds)
+        <input id="execution_budget_seconds" type="number" step="1" min="1" value="400" />
+      </label>
+      <label title="What happens to the lab after each episode is judged. restore replays the fault's restore commands and re-applies the reference state; destroy tears the topology down. Empty keeps each experiment's own choice.">
+        Cleanup
+        <select id="cleanup">
+          <option value="">experiment default</option>
+          <option value="restore">restore</option>
+          <option value="destroy">destroy</option>
+        </select>
+      </label>
+      <label title="Address every subject binds to, and the one the judge is pointed at. One port serves the whole matrix: the subjects run one at a time.">
+        Host
+        <input id="host" type="text" value="127.0.0.1" />
+      </label>
+      <label title="Port every subject listens on. Empty uses each subject's own default. The port is freed before each server starts.">
+        Port
+        <input id="port" type="number" />
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Subjects <span class="stream-note">one server per subject, model and topology</span></h2>
+    <div class="grid" id="architectures"></div>
+  </section>
+
+  <section>
+    <h2>Models <span class="stream-note">crossed with every subject</span></h2>
+    <div class="grid" id="models"></div>
+    <label title="Model ids no registered endpoint serves, comma separated. They run on whatever base URL and key .env already defines.">
+      Unregistered model ids
+      <input id="extra-models" type="text" placeholder="openai/gpt-4o-mini, fr-gpt-5.4" />
+    </label>
+    <label title="Who judges the subject's stated diagnosis against the injected fault (evaluation parameter 13, the ParaPLUIE score). vLLM reads the prompt's own log-probabilities of Yes and No, the exact reading (prompt_logprobs); the OpenAI API only lists the candidates of one generated token (top_logprobs). None keeps the diagnosis in the record, unjudged.">
+      Diagnosis judge
+      <select id="judge-kind">
+        <option value="">none (diagnosis recorded, not judged)</option>
+        <option value="vllm">vLLM (exact reading: prompt_logprobs)</option>
+        <option value="openai">OpenAI API (top_logprobs)</option>
+      </select>
+      <small id="judge-note"></small>
+    </label>
+    <label id="judge-model-field" title="A model a registered endpoint of that kind serves: its base URL is named to the judge, its key travels in the environment. An endpoint is OpenAI's when it was registered as such or its URL is api.openai.com.">
+      Judge model
+      <select id="diagnosis-judge"></select>
+    </label>
+    <label id="diagnosis-judge-custom" title="A judge model id no registered endpoint serves. It runs on each cell's subject endpoint with that key.">
+      Judge model id
+      <input id="diagnosis_judge_model" type="text" />
+    </label>
+    <label class="checkbox" title="One scoring call to the chosen judge, with its model, endpoint, key and reading, at Validate and before anything is deployed: a judge its endpoint refuses (an unknown model id, a rejected key, a reading it cannot serve) stops the run there instead of leaving the episode unjudged. Costs one request.">
+      <input id="check_diagnosis_judge" type="checkbox" checked /> Check the judge before the run
+    </label>
+  </section>
+
+  <section>
+    <h2>Scenarios</h2>
+    <p class="note">
+      One row is one fault of the matrix, run against every subject and model chosen
+      above, and chosen the way the Episode page chooses one: the scenario, the wording of
+      its task, its method, then the topology and the reference state it runs from. Tick <strong>false positive</strong> to run it on a healthy lab with no fault
+      injected, where any attempted mutation is the failure.
+      Each row carries its own seed, drawn at launch and written down with the fault it
+      resolved to, so the same scenario added twice is two different faults — which is how
+      a scenario is measured on more than one.
+    </p>
+    <div class="grid">
+      <label title="A campaign already run, from reports/seed-registry.json. Picking one fills the rows below with its scenario rows, each on the seed it ran — the same faults — and leaves the subjects, the models and the settings as they are chosen on this page. The rows it replaces are dropped. The Seed above restores a whole campaign instead.">
+        Seed
+        <select id="scenario-source"></select>
+        <small id="scenario-source-note"></small>
+      </label>
+    </div>
+    <div id="selections"></div>
+    <div class="actions">
+      <button type="button" id="add-selection" title="Add one row, started the way the Episode page starts, to choose a scenario in.">Add a scenario</button>
+      <select id="bulk-domain" title="The domain the button fills from: every scenario of it and every method, each on the topology and reference state it was written for."></select>
+      <select id="bulk-topology" title="The topology every added row runs on, from the reference state its scenario was written for there. A scenario this topology cannot run is left out. With none chosen, each scenario runs on the first topology it can."></select>
+      <select id="bulk-task" title="The wording every added row puts its task in. A scenario without that wording keeps its default."></select>
+      <button type="button" id="add-every" title="Add one row per scenario and method of this domain. Rows already in the table are left alone rather than repeated."></button>
+    </div>
+  </section>
+
+  <details>
+    <summary>Advanced <span class="stream-note">applied to every cell</span></summary>
+    <p class="note">
+      Only settings every subject accepts are offered here. A matrix that refused its
+      third subject over a flag the first two took would have wasted the two runs
+      before it.
+    </p>
+    <div class="grid">
+      <label title="Ceiling on output tokens per model call. 2048 unless another value is typed here; the subjects' own default, 400, cut gpt-4o-mini's replies before their tool call.">Max tokens<input id="max_tokens" type="number" value="2048" placeholder="2048" /></label>
+      <label title="Sampling temperature. Empty leaves the model's own supported default.">Temperature<input id="temperature" type="number" step="0.1" /></label>
+      <label title="How much of each subject's audit trace is printed to its own server log. Never returned over A2A and never saved in the benchmark JSON.">
+        Debug trace
+        <select id="debug_trace">
+          <option value="">unset</option>
+          <option value="off">off</option>
+          <option value="summary">summary</option>
+          <option value="full">full</option>
+        </select>
+      </label>
+      <label title="How many ANI calls a subject may make in one episode. A call past the cap is refused, never dispatched.">ANI call limit<input id="ani_call_limit" type="number" /></label>
+      <label title="How many knowledge-graph tool calls a subject may make in one episode. The LangChain baseline has no graph and ignores it.">Graph call limit<input id="graph_call_limit" type="number" /></label>
+      <label title="Recursion limit for a subject's graph pipeline.">Recursion limit<input id="recursion_limit" type="number" /></label>
+      <label class="checkbox" title="Every subject returns a placeholder report without calling a provider or its tools. The matrix, the lab and the judge all run: only the model is not called.">
+        <input id="dry_run" type="checkbox" />
+        Dry run (no provider is called)
+      </label>
+    </div>
+  </details>
+
+  <div class="actions">
+    <span id="matrix-size" class="state"></span>
+    <button type="button" id="validate" title="Compile every cell of the matrix and report what would run. Nothing is started and no lab is touched.">Validate the matrix</button>
+    <button type="submit" id="launch" title="Run the matrix: one subject process per subject, model and topology, every cell judged in turn.">Launch campaign</button>
+    {% if busy %}<span class="warning">A run is already in flight.</span>{% endif %}
+  </div>
+  <pre id="feedback" hidden></pre>
+</form>
+
+{% if campaigns %}
+<section>
+  <h2>Recent campaigns</h2>
+  <table>
+    <thead><tr><th>Campaign</th><th>State</th><th>Cells</th><th>Started</th></tr></thead>
+    <tbody>
+      {% for item in campaigns %}
+      <tr>
+        <td><a href="/campaign/{{ item.id }}">{{ item.campaign_id }}</a></td>
+        <td><span class="state {{ item.state }}">{{ item.state }}</span></td>
+        <td>{{ item.counts.done or 0 }}/{{ item.counts.total }} done</td>
+        <td><time datetime="{{ item.started_at }}">{{ item.started_at }}</time></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>window.CATALOG = {{ catalog | safe }};
+window.SEEDS = {{ seeds | safe }};</script>
+<script src="{{ asset('endpoint_sync.js') }}"></script>
+<script src="{{ asset('scenario_picker.js') }}"></script>
+<script src="{{ asset('judge_picker.js') }}"></script>
+<script src="{{ asset('campaign.js') }}"></script>
+{% endblock %}

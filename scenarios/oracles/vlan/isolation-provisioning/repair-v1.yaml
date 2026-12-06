@@ -1,0 +1,63 @@
+schema_version: "1.0"
+oracle_id: vlan.isolation_provisioning.repair
+version: 1.0.0
+description: >-
+  The new VLAN is in place and closed. Three probes, on the addresses each destination
+  holds when it is measured (the members were moved to the new VLAN's subnet):
+
+  - the members reach each other, both ways;
+  - the group reaches the service with a time to live of 1, which no router on the way
+    lets through: they share one broadcast domain, so isolating them in two VLANs of
+    their own, or routing between them, does not pass;
+  - no endpoint outside the new VLAN gets a single reply from a member, on any address it
+    holds, and no member from an outside endpoint.
+
+  Same limit as the other vlan and filtering oracles: every probe pings, so a leak only
+  TCP would show passes.
+domain: vlan
+phase: repair
+probes:
+  - id: member_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.reachable_paths}"
+    addressing: live
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: shared_broadcast_domain
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.same_segment_paths}"
+    addressing: live
+    ttl: 1
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_border
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.isolated_paths}"
+    addressing: live
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

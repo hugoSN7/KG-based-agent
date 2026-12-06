@@ -1,0 +1,62 @@
+# Network AI agent test bench
+This repository evaluates autonomous networking systems against declarative Connectivity, DHCP/DNS, Filtering, QoS, and Security scenarios on Containerlab. The subjects under test are:
+- `sut/full_baseline` — reads the devices through their whole views only (`get_topology_simple`, `get_state`, `get_running_config`), no `get_object`
+- `sut/KG_full_context` — the lab's whole knowledge graph handed as JSON before the first turn and after each change, built in the subject's own process, and no read tool
+- `sut/KG_simple_context` — `sut/KG_full_context` with its graph written in a smaller ontology (8 types of object)
+
+All three are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
+`langchain_agent_v2`) and need no GraphDB. The other subjects were removed on 2026-11-30; their records stay in `reports/`.
+
+The Judge, platform, scenarios, and SUTs are separate. SUTs communicate through the official A2A SDK and operate on the lab through framework-neutral ANI.
+## Architecture
+```text
+benchmarks/core/                    shared lifecycle, A2A, metrics, tracing, results
+benchmarks/domains/                 connectivity, dhcp_dns, filtering, qos, security probes and metrics
+benchmarks/platforms/containerlab/  environment, safety, execution, observation, ANI
+benchmarks/testbeds/containerlab/   physical labs and reference states
+benchmarks/configs/                 benchmark-owned experiments and testbeds
+reports/manual/                     ignored runs launched by hand: one folder per web-interface test
+                                    (<scenario instance>-seed<seed>/<run>/); command-line runs under results/
+reports/campaigns/                  campaign records per model, subject and intent; raw runs under runs/
+formal-verification/                kgfv, the formal verifier of the knowledge graphs analysis/post_repair_kg checks,
+                                    copied from kg-network-validation-containerlab with the ontology it reads
+scenarios/                          scenarios, oracles, schemas, topologies, compiler
+sut/                                the three SUTs, and their shared code (sut/common/: A2A, ANI report, LangChain base)
+webui/                              the test bench's web interface: local pages for one episode, or a campaign of them
+```
+Every run follows one twenty-phase lifecycle from configuration loading through testbed cleanup and result writing.
+## Install
+```bash
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+`requirements.txt` is the only requirements file: the benchmark, the subjects, the web interface, the analyses,
+`formal-verification/` and the tests. Docker and Containerlab are required only for real integration runs.
+## Validate without infrastructure
+```bash
+.venv/bin/python benchmarks/run.py --validate-only -c benchmarks/configs/experiments/connectivity-smoke.toml
+.venv/bin/python benchmarks/run.py --validate-only -c benchmarks/configs/experiments/qos-shaping-repair.toml
+```
+SUT identity and runtime parameters are discovered from its Agent Card and execution report; they are not benchmark configuration.
+## Run
+```bash
+./sut/full_baseline/a2a_server.py --scenario-topology scenarios/topologies/sme_leaf_spine_dmz_small.yaml --healthy-state benchmarks/testbeds/containerlab/sme01-small/states/healthy.json
+.venv/bin/python benchmarks/run.py -c benchmarks/configs/experiments/connectivity-smoke.toml --sut-url http://127.0.0.1:8017
+```
+Each run writes its result under `reports/manual/results/` and the report derived from it in `reports/manual/`;
+`result_dir` and `report_dir` in the experiment TOML, or `--result-dir` and `--report-dir`, send them elsewhere.
+`KG_full_context` and `KG_simple_context` start the same way from their own `a2a_server.py` and listen on ports 8018 and 8020;
+see their READMEs.
+## Run from the web interface
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m webui.main
+```
+`webui/` serves the test bench's web interface on http://127.0.0.1:8080, a local front end for the two commands above. The **Episode** page runs one episode: it starts the subject, proves the process and model answering are the ones it started, runs the judge against it, and stops the subject whatever the outcome. The **Campaign** page runs a matrix of subjects × models × scenarios × seeds, starting each subject once per model and topology, then writes the campaign's comparison page and lays its records out under `reports/campaigns/`. The **Models** page registers the endpoints the models are served from. Same results and reports, same directories. See `webui/README.md`.
+## Tests
+```bash
+.venv/bin/python -m pytest -q
+```
+Validation-only and golden tests do not claim Containerlab integration. A real integration pass needs Docker, images, credentials and a model endpoint.
+## Research attribution
+Some scenario families retain academic inspiration from NetArena, but this repository has no runtime, source, submodule, or client dependency on that project.

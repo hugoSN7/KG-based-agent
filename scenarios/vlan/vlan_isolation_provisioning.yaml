@@ -1,0 +1,77 @@
+schema_version: "0.1"
+version: "1.0.0"
+# A change request, not a fault. Nothing is injected: the subject is handed the
+# reference network, where every endpoint reaches the service, and asked to build a
+# VLAN that closes it to everyone but one group of users. The compiler draws the group
+# and the service on one access switch (a VLAN spread over two leaves would be bridged
+# between them by both spines, a loop no spanning tree breaks on sme01-vlan), and binds
+# the paths the oracles judge the change on:
+#
+# - expected degradation: the change is not already there -- one path it must close
+#   still answers;
+# - repair: the members reach each other on the addresses they now hold, the group
+#   reaches the service without crossing a router (one broadcast domain), and no other
+#   endpoint reaches a member, nor any member another endpoint;
+# - preservation: every required path between the other endpoints still works.
+#
+# Moving hosts into a VLAN of their own moves them to its subnet, so the repair probes
+# read each member's live addresses rather than the ones the descriptor declares. The
+# probes ping, so a leak only TCP would show passes, as in the other vlan oracles.
+oracles:
+  healthy: {path: scenarios/oracles/vlan/isolation-provisioning/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/vlan/isolation-provisioning/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/vlan/isolation-provisioning/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/vlan/isolation-provisioning/preservation-v1.yaml, version: "1.0.0"}
+scenario: vlan_isolation_provisioning
+task:
+  low: >-
+    {{group}} and {{service_node}} should be on a VLAN of their own, cut off from the rest of
+    the network. Set that up.
+  medium: >-
+    Every endpoint of this network can reach {{service_node}}, the {{service_description}},
+    today. Create a new VLAN that isolates the {{group_name}} users ({{group}}) together with
+    {{service_node}}: they must keep reaching each other, no endpoint outside the new VLAN may
+    reach them, and they must not reach any endpoint outside it. Every path between the other
+    endpoints must keep working.
+  high: >-
+    Create VLAN {{vlan_id}} on {{switch}} and move into it the access ports of the {{group_name}}
+    users and of {{service_node}}, the {{service_description}}: {{access_ports}}. Address them in
+    {{vlan_subnet}} ({{address_plan}}), with {{vlan_gateway}} on {{gateway_node}} as their
+    gateway. VLAN {{vlan_id}} must be isolated from every other VLAN in both directions: no other
+    endpoint may reach {{group}} or {{service_node}}, and they must not reach any other endpoint,
+    while they keep reaching each other inside VLAN {{vlan_id}}. Every path between the other
+    endpoints must keep working.
+base_variant: medium
+success_criteria:
+  all_of:
+    # Not lab_connectivity: the request closes required paths of the reference network
+    # on purpose, which that criterion would report as broken. This one measures the
+    # paths of the request itself, as the repair and preservation oracles do.
+    - type: segment_isolation
+extra_info:
+  origin: project-defined IBN change request
+  initial_condition: >-
+    the reference network, where every VLAN is routed to every other one by the gateway,
+    so every endpoint reaches the service; nothing is injected
+  intent_semantics: >-
+    provision a new isolated broadcast domain holding a user group and one service:
+    reachability inside it, isolation in both directions across its border, and no
+    regression elsewhere. The mechanism that keeps it apart (no gateway, a gateway in a
+    routing instance of its own, a filter) is left to the subject
+  network_layers:
+    - L2 VLAN / IEEE 802.1Q
+    - L3 inter-VLAN routing
+  references:
+    - title: IEEE 802.1Q - Bridges and Bridged Networks
+      url: https://standards.ieee.org/ieee/802.1Q/10323/
+    - title: NIST SP 800-215 - Guide to a Secure Enterprise Network Landscape
+      url: https://csrc.nist.gov/pubs/sp/800/215/final
+  oracle_hint: >-
+    the members answer each other with a TTL of 1 on the addresses they hold, nothing
+    outside the new VLAN answers them or is answered by them, the other required paths
+    still answer
+methods:
+  - id: 1
+    name: isolate_user_group_with_application_server
+    selector: {node: switch}
+    operation: {name: provision_isolated_vlan, service_role: application_server}
