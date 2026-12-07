@@ -57,3 +57,13 @@ def test_every_topology_can_be_launched_in_every_domain_it_has_scenarios_for():
         if for_experiment(domain, topology) and (topology, domain) not in offered
     )
     assert not missing, f"no experiment file for {missing}"
+
+
+def test_the_default_topology_is_one_the_files_offer_in_every_domain():
+    from webui import catalog
+    from webui.catalog.experiments import DEFAULT_TOPOLOGY
+
+    assert DEFAULT_TOPOLOGY == "campus_small"
+    assert catalog.document()["default_topology"] == DEFAULT_TOPOLOGY
+    offered = {item.domain for item in catalog.presets() if item.topology == DEFAULT_TOPOLOGY}
+    assert offered == {item.domain for item in catalog.presets()}

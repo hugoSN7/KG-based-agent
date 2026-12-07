@@ -14,22 +14,18 @@ import httpx
 import numpy as np
 import pytest
 import rdflib
-from lancedb.embeddings import TextEmbeddingFunction, get_registry, register
 
 from sut.KG_sparql import index as index_module
 from sut.KG_sparql import sparql
 from sut.KG_sparql.graphdb import GraphDB
 
 
-@register("kg-sparql-words")
-class WordsEmbedding(TextEmbeddingFunction):
+class WordsEmbedding:
     """Each word hashed to one of `dims` dimensions: no model to download, the same vectors every run."""
-    dims: int = 64
+    name = "kg-sparql-words"
+    dims = 64
 
-    def ndims(self) -> int:
-        return self.dims
-
-    def generate_embeddings(self, texts: Any, *args: Any, **kwargs: Any) -> list[np.ndarray]:
+    def generate_embeddings(self, texts: Any) -> list[np.ndarray]:
         vectors = []
         for text in texts:
             vector = np.full(self.dims, 1e-3, dtype=np.float32)
@@ -42,8 +38,7 @@ class WordsEmbedding(TextEmbeddingFunction):
 @pytest.fixture(scope="session")
 def words_index(tmp_path_factory) -> index_module.Index:
     """The retrieval's index of the real documents, embedded by `WordsEmbedding`, built once."""
-    built = index_module.Index(tmp_path_factory.mktemp("lancedb"), "kg-sparql-words",
-                               embedder=get_registry().get("kg-sparql-words").create())
+    built = index_module.Index(tmp_path_factory.mktemp("index"), "kg-sparql-words", embedder=WordsEmbedding())
     built.warm()
     return built
 

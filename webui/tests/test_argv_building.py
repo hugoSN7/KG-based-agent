@@ -90,6 +90,14 @@ def test_thinking_is_sent_as_a_flag_and_its_style_as_the_environment():
     assert build_sut_env(episode(thinking_effort="high")) == {"IBN_SUT_THINKING_EFFORT": "high"}
 
 
+def test_the_trace_directory_travels_in_the_environment_the_servers_read_it_from(tmp_path):
+    # The servers take it from IBN_SUT_TRACE_DIRECTORY only: there is no flag for it.
+    environment = build_sut_env(episode(), LANGCHAIN, trace_directory=tmp_path / "traces")
+    assert environment == {"IBN_SUT_TRACE_DIRECTORY": str(tmp_path / "traces")}
+    assert "--trace-directory" not in build_sut_argv(episode(), LANGCHAIN, SMOKE)
+    assert "IBN_SUT_TRACE_DIRECTORY" not in build_sut_env(episode(), LANGCHAIN)
+
+
 def test_dry_run_is_a_flag_without_a_value():
     argv = build_sut_argv(episode(dry_run=True), LANGCHAIN, SMOKE)
     assert argv[-1] == "--dry-run"

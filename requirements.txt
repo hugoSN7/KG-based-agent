@@ -33,8 +33,10 @@ morph-kgc>=2.6             # RML -> RDF materialization of the instances_*.ttl
 # The parts of sparql-llm (sib-swiss/sparql-llm) the subject runs are copied into
 # sut/KG_sparql/sparql_llm/: the package itself declares rdflib>=7.6, which morph-kgc refuses.
 # GraphDB is reached with httpx (above): no client library.
-lancedb>=0.41              # the embedded index of query examples and class schemas, hybrid search
 fastembed>=0.9             # embeddings computed locally with ONNX, no torch
+py-rust-stemmers>=0.1      # English Snowball stemming of the full-text search (sparql_llm/vectordb.py)
+# No lancedb: its x86-64 binary needs AVX2, and its import kills the process on a CPU without it
+# (2026-12-07, a QEMU VM). sparql_llm/vectordb.py does its hybrid search in numpy.
 curies>=0.11               # prefix compression of IRIs (sparql-llm's validation)
 beautifulsoup4>=4.12       # strips the HTML of example comments (sparql-llm's examples loader)
 

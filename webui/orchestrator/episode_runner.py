@@ -16,6 +16,7 @@ from typing import Any
 
 from webui import catalog, endpoints
 from webui.argv import (
+    TRACES,
     build_benchmark_argv,
     build_benchmark_env,
     build_sut_argv,
@@ -144,7 +145,9 @@ async def run_episode(manager: RunManager, config: WebUIConfig, record: RunRecor
         subject = StreamedProcess(
             "sut", argv,
             cwd=REPOSITORY,
-            env={**os.environ, **build_sut_env(request, architecture, endpoint)},
+            # The trace beside the logs, absolute so the record's trace_ref opens from anywhere.
+            env={**os.environ, **build_sut_env(request, architecture, endpoint,
+                                                trace_directory=logs / TRACES)},
             log_path=logs / "sut.log",
             sink=voice(LogSource.SUT),
         )

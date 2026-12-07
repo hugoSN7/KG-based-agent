@@ -347,7 +347,7 @@ class KGSparqlANIAdapter(KGFullContextANIAdapter):
         event = operation_summary(operation, result, time.monotonic() - started, arguments)
         event["artifact_ref"] = None
         event["sparql"] = details
-        self.trace.operations.append(event)
+        self.trace.record(event)
         if not answer.get("ok"):
             self.trace.failed_operations += 1
         if answer.get("ok") and "text" in answer:

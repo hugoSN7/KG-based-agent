@@ -1,14 +1,17 @@
 // The endpoints page. It never receives a stored key, only whether one is set,
 // so editing an endpoint leaves its key alone unless a new one is typed.
 //
-// An endpoint is of one of two types. OpenAI's own API has a fixed URL, so the
+// An endpoint is of one of three types. OpenAI's own API has a fixed URL, so the
 // form asks for none, and its models are chosen from those the key can use, which
-// the server lists (/api/openai/models) and never answers with the key. Any other
-// OpenAI-compatible endpoint is given by its base URL and its model ids typed.
+// the server lists (/api/openai/models) and never answers with the key. An
+// OpenRouter entry is one model, given by its id and its key alone: the URL and the
+// name are OpenRouter's, and the model is chosen from OpenRouter's list
+// (/api/openrouter/models). Any other OpenAI-compatible endpoint is given by its base
+// URL and its model ids typed.
 
 const $ = (id) => document.getElementById(id);
 const body = document.querySelector("#endpoints tbody");
-const PROVIDER_LABELS = { openai: "OpenAI", custom: "compatible endpoint" };
+const PROVIDER_LABELS = { openai: "OpenAI", openrouter: "OpenRouter", custom: "compatible endpoint" };
 
 function report(message, failed) {
   const feedback = $("feedback");
@@ -17,8 +20,14 @@ function report(message, failed) {
   feedback.textContent = message;
 }
 
-// An OpenAI model is stored as litellm takes it, `openai/<id>`; the form shows the id.
-const bare = (model) => model.replace(/^openai\//, "");
+// An OpenAI or OpenRouter model is stored as litellm takes it, `openai/<id>` or
+// `openrouter/<id>`; the form shows the id. Only the type's own prefix is taken off:
+// `openrouter/openai/gpt-4o-mini` is shown as OpenRouter names it, `openai/gpt-4o-mini`.
+const PREFIXES = { openai: "openai/", openrouter: "openrouter/" };
+const bare = (model, provider = "openai") => {
+  const prefix = PREFIXES[provider];
+  return prefix && model.startsWith(prefix) ? model.slice(prefix.length) : model;
+};
 const typed = () => $("models").value.split(",").map((model) => model.trim()).filter(Boolean);
 
 // --- how each model thinks ----------------------------------------------------
@@ -85,20 +94,99 @@ function thinkingPayload() {
 }
 
 function showProvider() {
-  const openai = $("provider").value === "openai";
-  $("api-base-field").hidden = openai;
-  $("api_base").required = !openai;
-  $("name").required = !openai;
+  const provider = $("provider").value;
+  const openai = provider === "openai";
+  const openrouter = provider === "openrouter";
+  const custom = !openai && !openrouter;
+  $("api-base-field").hidden = !custom;
+  $("api_base").required = custom;
+  // An OpenRouter entry is named after OpenRouter; the model says which one it is.
+  $("name-field").hidden = openrouter;
+  $("name").required = custom;
   $("name").placeholder = openai ? "OpenAI" : "internal LiteLLM proxy";
-  $("models").placeholder = openai ? "gpt-5.4, gpt-4o-mini" : "openai/gpt-5.4, openai/gpt-4o-mini";
+  $("models-label").textContent = openrouter ? "Model" : "Models";
+  $("models").placeholder = openai ? "gpt-5.4, gpt-4o-mini"
+    : openrouter ? "qwen/qwen3.5-27b" : "openai/gpt-5.4, openai/gpt-4o-mini";
   $("models-note").textContent = openai
     ? "OpenAI model ids, comma separated, or ticked below. The launcher offers each as openai/<id>."
-    : "Comma-separated model ids, exactly as litellm takes them.";
+    : openrouter
+      ? "One model id, as openrouter.ai names it (provider/model). The launcher offers it as openrouter/<id>."
+      : "Comma-separated model ids, exactly as litellm takes them.";
   $("openai-choice").hidden = !openai;
+  showOpenRouterFields();
+  if (openrouter) loadOpenRouterModels().then(syncOpenRouterChoice);
+}
+
+// --- OpenRouter: the model chosen from OpenRouter's list ----------------------
+// Asked once per page; it takes no key. The model chosen is written into the Models
+// field, which the thinking table and the save read. That field is shown again, to
+// type the id, only when OpenRouter could not be listed.
+let openRouterListing = null;
+let openRouterFailed = false;
+
+function showOpenRouterFields() {
+  const openrouter = $("provider").value === "openrouter";
+  $("openrouter-model-field").hidden = !openrouter;
+  $("models-field").hidden = openrouter && !openRouterFailed;
+}
+
+const contextLabel = (tokens) => (tokens ? `${Math.round(tokens / 1000)}k context` : "context unknown");
+
+function drawOpenRouterModels(models) {
+  const select = $("openrouter-model");
+  select.replaceChildren(new Option("choose a model…", ""));
+  for (const model of models) {
+    const label = `${model.id} — ${contextLabel(model.context_length)}${model.tools ? "" : " · no tool calls"}`;
+    select.add(new Option(label, model.id));
+  }
+  const note = $("openrouter-note");
+  note.classList.remove("error");
+  note.textContent = models.length
+    ? `${models.length} models OpenRouter lists in the families this bench keeps (for now Qwen). The launcher offers the one chosen as openrouter/<id>.`
+    : "OpenRouter lists no model in the families this bench keeps (for now Qwen).";
+}
+
+function loadOpenRouterModels() {
+  if (openRouterListing) return openRouterListing;
+  const note = $("openrouter-note");
+  note.classList.remove("error");
+  note.textContent = "Asking OpenRouter for its models…";
+  openRouterListing = fetch("/api/openrouter/models")
+    .then(async (response) => {
+      const answer = await response.json();
+      if (!response.ok) throw new Error(`${response.status}: ${answer.detail}`);
+      openRouterFailed = false;
+      drawOpenRouterModels(answer.models);
+    })
+    .catch((error) => {
+      // Asked again the next time the type is chosen; meanwhile the id can be typed.
+      openRouterListing = null;
+      openRouterFailed = true;
+      $("openrouter-model").replaceChildren();
+      note.textContent = `OpenRouter's models could not be listed (${error.message || error}). Type the model id below.`;
+      note.classList.add("error");
+    })
+    .finally(showOpenRouterFields);
+  return openRouterListing;
+}
+
+// Select the model the Models field holds; one OpenRouter no longer lists (an entry
+// being edited) is kept as an option of its own rather than silently changed.
+function syncOpenRouterChoice() {
+  const select = $("openrouter-model");
+  if (openRouterFailed) return;
+  for (const option of select.querySelectorAll("option[data-unlisted]")) option.remove();
+  const current = typed()[0] || "";
+  if (current && ![...select.options].some((option) => option.value === current)) {
+    const option = new Option(`${current} — not in OpenRouter's list today`, current);
+    option.dataset.unlisted = "true";
+    select.add(option, 1);
+  }
+  select.value = current;
 }
 
 function tickTyped() {
-  const chosen = new Set(typed().map(bare));
+  const chosen = new Set(typed().map((model) => bare(model)));
   for (const box of $("openai-models").querySelectorAll("input[type=checkbox]")) {
     box.checked = chosen.has(box.value);
   }
@@ -166,14 +254,14 @@ async function listModels() {
 function edit(endpoint) {
   $("form-title").textContent = `Edit ${endpoint.name}`;
   $("id").value = endpoint.id;
-  $("provider").value = endpoint.provider || "custom";
+  const provider = endpoint.provider || "custom";
+  $("provider").value = provider;
   $("name").value = endpoint.name;
-  $("api_base").value = endpoint.provider === "openai" ? "" : endpoint.api_base;
-  $("models").value = (endpoint.provider === "openai"
-    ? endpoint.models.map(bare) : endpoint.models).join(", ");
-  // Keyed as the field shows the models: an OpenAI model without its openai/ prefix.
+  $("api_base").value = provider === "custom" ? endpoint.api_base : "";
+  $("models").value = endpoint.models.map((model) => bare(model, provider)).join(", ");
+  // Keyed as the field shows the models: without their type's litellm prefix.
   thinkingDraft = Object.fromEntries(Object.entries(endpoint.thinking || {}).map(
-    ([model, settings]) => [endpoint.provider === "openai" ? bare(model) : model, { ...settings }]));
+    ([model, settings]) => [bare(model, provider), { ...settings }]));
   drawThinking();
   $("api_key").value = "";
   $("key-note").textContent = endpoint.has_key
@@ -223,7 +311,8 @@ function row(endpoint) {
   remove.type = "button";
   remove.textContent = "Delete";
   remove.addEventListener("click", async () => {
-    if (!window.confirm(`Delete ${endpoint.name} and its stored key?`)) return;
+    const which = endpoint.provider === "openrouter" ? `${endpoint.name} ${bare(endpoint.models[0] || "", "openrouter")}` : endpoint.name;
+    if (!window.confirm(`Delete ${which} and its stored key?`)) return;
     const response = await fetch(`/api/endpoints/${encodeURIComponent(endpoint.id)}`,
       { method: "DELETE" });
     if (!response.ok) {
@@ -244,8 +333,22 @@ async function refresh() {
   for (const endpoint of document_.endpoints) row(endpoint);
 }
 
-$("reset").addEventListener("click", clearForm);
-$("provider").addEventListener("change", showProvider);
+// Not id="reset": a control of that id inside the form hides the form's own reset(), and
+// clearForm() then threw after every save, before the page said so or listed the entry.
+$("clear-form").addEventListener("click", clearForm);
+$("provider").addEventListener("change", () => {
+  // An OpenRouter entry is one model chosen from OpenRouter's list: the models typed for
+  // another type do not carry over to it.
+  if ($("provider").value === "openrouter") {
+    $("models").value = "";
+    drawThinking();
+  }
+  showProvider();
+});
+$("openrouter-model").addEventListener("change", () => {
+  $("models").value = $("openrouter-model").value;
+  drawThinking();
+});
 $("models").addEventListener("input", () => { tickTyped(); drawThinking(); });
 $("list-models").addEventListener("click", listModels);
 

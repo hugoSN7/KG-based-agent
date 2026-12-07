@@ -124,4 +124,4 @@ the Turtle the pipeline wrote (the pipeline's ontology, not this one).
 ```
 
 It listens on port 8020. Settings come from the command line, then `KG_SIMPLE_CONTEXT_*`, then
-`IBN_SUT_*` and `LLM_*`. The web UI offers it as "Step-back: KG simple context".
+`IBN_SUT_*` and `LLM_*`. The web UI offers it as "KG simple context".

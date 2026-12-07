@@ -23,6 +23,8 @@ from a2a.types import AgentCard
 from benchmarks.platforms.containerlab import ContainerLabANI, ContainerLabEnv
 from benchmarks.platforms.containerlab.compiled_topology import CompiledContainerLabTopology
 
+from sut.common.ani_report import compact_text, operation_line
+
 RUNTIME_IDENTITY_PATH = "/.well-known/sut-runtime.json"
 
 
@@ -186,14 +188,7 @@ def format_self_execute_report(payload: dict[str, Any]) -> str:
         lines.append("-" * 10)
 
     def call_line(prefix: str, item: dict[str, Any]) -> str:
-        arguments = json.dumps(item.get("arguments") or {}, ensure_ascii=False, default=str)
-        line = (f"{prefix}[{item.get('category', 'tool')}] {item.get('operation', 'n/a')} "
-                f"{compact_text(arguments)} · ok={item.get('ok')}")
-        if item.get("duration_seconds") is not None:
-            line += f" · {float(item['duration_seconds']):.1f}s"
-        if item.get("error"):
-            line += f" · error: {compact_text(item['error'], 160)}"
-        return line
+        return operation_line(item, prefix)
 
     # A row a call made on its own behalf (`source`) is not a call of the model's: it is
     # shown under the call that made it, unnumbered. The apply's evidence refresh is
@@ -251,9 +246,3 @@ def format_self_execute_report(payload: dict[str, Any]) -> str:
         lines.append("")
         lines.append(f"final_public_validation: passed={objective.get('passed')}")
     return "\n".join(lines)
-
-def compact_text(value: Any, limit: int = 240) -> str:
-    text = str(value).strip().replace("\n", " | ")
-    if len(text) <= limit:
-        return text
-    return text[: limit - 3] + "..."

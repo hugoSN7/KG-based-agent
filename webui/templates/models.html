@@ -8,7 +8,8 @@
   <h2>Endpoints</h2>
   <p class="note">
     One entry is a provider: OpenAI itself, or another OpenAI-compatible endpoint at its
-    base URL, with the key it takes and the models it serves. Keys are stored in <code>webui/models.json</code>, readable by its owner alone and
+    base URL, with the key it takes and the models it serves — or one OpenRouter model,
+    given by its id and its key alone. Keys are stored in <code>webui/models.json</code>, readable by its owner alone and
     kept out of git. A key is never shown again, never sent back to this page, and never
     put on a command line — it reaches the subject through its environment.
   </p>
@@ -23,14 +24,15 @@
   <form id="endpoint">
     <input type="hidden" id="id" />
     <div class="grid">
-      <label title="OpenAI: OpenAI's own API, at its fixed URL; the models are chosen from those the key can use. OpenAI-compatible endpoint: a LiteLLM or vLLM proxy, or another provider, at the base URL given.">
+      <label title="OpenAI: OpenAI's own API, at its fixed URL; the models are chosen from those the key can use. OpenRouter: one model on openrouter.ai, given by its id and its key. OpenAI-compatible endpoint: a LiteLLM or vLLM proxy, or another provider, at the base URL given.">
         Type
         <select id="provider">
           <option value="openai">OpenAI</option>
+          <option value="openrouter">OpenRouter (model and key)</option>
           <option value="custom">OpenAI-compatible endpoint (base URL)</option>
         </select>
       </label>
-      <label title="A label for this endpoint. It is what the launcher's model list shows next to each model this endpoint serves.">
+      <label id="name-field" title="A label for this endpoint. It is what the launcher's model list shows next to each model this endpoint serves.">
         Name
         <input id="name" type="text" required placeholder="internal LiteLLM proxy" />
       </label>
@@ -44,8 +46,13 @@
         <input id="api_key" type="password" placeholder="leave empty to keep the stored key" />
         <small id="key-note"></small>
       </label>
-      <label title="Comma-separated model ids this endpoint serves, exactly as litellm takes them. They are what the launcher's model field then offers.">
-        Models
+      <label id="openrouter-model-field" hidden title="The models OpenRouter lists today in the families this bench keeps (for now Qwen), with their context window. A model that takes no tool calls cannot run a subject, and is named as such.">
+        Model
+        <select id="openrouter-model"></select>
+        <small id="openrouter-note"></small>
+      </label>
+      <label id="models-field" title="Comma-separated model ids this endpoint serves, exactly as litellm takes them. They are what the launcher's model field then offers.">
+        <span id="models-label">Models</span>
         <input id="models" type="text" placeholder="openai/gpt-5.4, openai/gpt-4o-mini" />
         <small id="models-note">Comma-separated model ids, exactly as litellm takes them.</small>
       </label>
@@ -77,7 +84,7 @@
     </div>
     <div class="actions">
       <button type="submit">Save endpoint</button>
-      <button type="button" id="reset">Clear the form</button>
+      <button type="button" id="clear-form">Clear the form</button>
     </div>
     <pre id="feedback" hidden></pre>
   </form>

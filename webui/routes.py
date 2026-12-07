@@ -108,11 +108,12 @@ class EndpointRequest(BaseModel):
     `api_key` omitted means the stored one stays; an empty one clears it. The
     page cannot send back a key it was never given, so editing a name must not
     be the same thing as deleting a credential. An `openai` endpoint takes no
-    URL: OpenAI's is fixed.
+    URL: OpenAI's is fixed. An `openrouter` one takes no URL and no name either:
+    it is one model and its key.
     """
 
     id: str | None = None
-    provider: Literal["openai", "custom"] = "custom"
+    provider: Literal["openai", "openrouter", "custom"] = "custom"
     name: str = ""
     api_base: str = ""
     models: list[str] = []
@@ -156,19 +157,30 @@ async def put_endpoint(entry: EndpointRequest) -> dict[str, Any]:
         thinking = {model.strip(): endpoints.clean_thinking(settings)
                     for model, settings in entry.thinking.items() if model.strip()}
         for model, settings in thinking.items():
-            # Checked under the name the subject is given: an OpenAI model as openai/<id>.
-            served = (model if entry.provider != "openai" or model.startswith(endpoints.OPENAI_PREFIX)
-                      else endpoints.OPENAI_PREFIX + model)
-            endpoints.check_thinking(served, settings)
+            # Checked under the name the subject is given: an OpenAI model as openai/<id>,
+            # an OpenRouter one as openrouter/<id>.
+            endpoints.check_thinking(endpoints.litellm_name(entry.provider, model), settings)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if entry.provider == "openai":
         name = entry.name.strip() or "OpenAI"
         identifier = entry.id or endpoints.identifier(name)
-        stored_key = next((item.api_key for item in endpoints.load() if item.id == identifier), None)
-        if not (entry.api_key or (entry.api_key is None and stored_key)):
-            raise HTTPException(status_code=400, detail="an OpenAI endpoint needs its API key")
+        _require_key(entry, identifier, "an OpenAI endpoint needs its API key")
         candidate = endpoints.openai_endpoint(identifier, name, models, entry.api_key, thinking)
+    elif entry.provider == "openrouter":
+        if len(models) != 1:
+            raise HTTPException(status_code=400,
+                                detail="an OpenRouter entry is one model: type its id, e.g. anthropic/claude-sonnet-4.5")
+        # The id follows the model, so an entry edited to another model does not keep the
+        # first model's id, which registering the first model again would then overwrite.
+        # The key is the one typed, or the one stored under the entry being edited.
+        identifier = endpoints.openrouter_identifier(models[0])
+        previous = entry.id or identifier
+        key = _require_key(entry, previous, "an OpenRouter model needs its API key")
+        saved = endpoints.put(endpoints.openrouter_endpoint(identifier, models[0], key, thinking))
+        if previous != identifier:
+            endpoints.delete(previous)
+        return saved.public()
     else:
         name = entry.name.strip()
         api_base = entry.api_base.strip()
@@ -178,6 +190,16 @@ async def put_endpoint(entry: EndpointRequest) -> dict[str, Any]:
                              models=models, api_key=entry.api_key,
                              thinking=endpoints.declared_thinking(models, thinking))
     return endpoints.put(candidate).public()
+
+
+def _require_key(entry: EndpointRequest, identifier: str, refusal: str) -> str:
+    """The key the entry runs with: the one typed, else the one stored under `identifier`.
+    Refused when there is neither, or when the typed one is empty (the key cleared)."""
+    stored_key = next((item.api_key for item in endpoints.load() if item.id == identifier), None)
+    key = entry.api_key if entry.api_key is not None else stored_key
+    if not key:
+        raise HTTPException(status_code=400, detail=refusal)
+    return key
 
 
 @router.post("/api/openai/models")
@@ -190,6 +212,16 @@ async def list_openai_models(request: ModelListRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="type the OpenAI API key to list its models")
     try:
         models = await asyncio.to_thread(endpoints.openai_models, key)
+    except endpoints.ModelListUnavailable as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"models": models}
+
+
+@router.get("/api/openrouter/models")
+async def list_openrouter_models() -> dict[str, Any]:
+    """The OpenRouter models the page offers for an entry (`endpoints.openrouter_models`)."""
+    try:
+        models = await asyncio.to_thread(endpoints.openrouter_models)
     except endpoints.ModelListUnavailable as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"models": models}

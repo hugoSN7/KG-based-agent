@@ -2,8 +2,9 @@
 
 The documents are those of sparql-llm's own indexing (`sparql_llm/loaders`): each example of `EXAMPLES_FILE`, its
 question embedded and its query as the answer; each class of the schema (`sparql.base_schema`), its label and its
-comment embedded and its ShEx shape as the answer. They are stored in a LanceDB table, searched by sparql-llm's hybrid
-search (dense vectors and BM25, fused by RRF, `sparql_llm/vectordb.py`), embedded locally by fastembed.
+comment embedded and its ShEx shape as the answer. They are stored in `directory` and searched by sparql-llm's hybrid
+search (dense vectors and BM25, fused by RRF, `sparql_llm/vectordb.py`: LanceDB's, done without LanceDB since
+2026-12-07), embedded locally by fastembed.
 
 The index depends on the ontology, the examples and the model, not on an episode: it is built once, by the server
 before it serves (`warm`), and kept in `directory`. A manifest (`index.json`) names what it was built from; when the
@@ -20,15 +21,15 @@ from pathlib import Path
 from typing import Any
 
 from langchain_core.documents import Document
-from lancedb.embeddings import EmbeddingFunction
 
 from . import sparql
 from .sparql_llm import vectordb
+from .sparql_llm.vectordb import EmbeddingFunction
 from .sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 from .sparql_llm.loaders.sparql_void_shapes_loader import SparqlVoidShapesLoader
 
 DATA = sparql.SUBJECT_DIR / "data"
-DEFAULT_DIRECTORY = DATA / "lancedb"
+DEFAULT_DIRECTORY = DATA / "index"
 #: sparql-llm's default embedding model (`settings.embedding_model`).
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 #: Where fastembed keeps the model it downloads the first time.
@@ -66,7 +67,7 @@ def document_id(doc: dict[str, Any]) -> str:
 
 
 class Index:
-    """The retrieval's documents in LanceDB, under `directory`, embedded with `model` (or `embedder`, a test's)."""
+    """The retrieval's documents under `directory`, embedded with `model` (or `embedder`, a test's)."""
 
     def __init__(self, directory: str | Path = DEFAULT_DIRECTORY, model: str = DEFAULT_MODEL, *,
                  embedder: EmbeddingFunction | None = None, cache_dir: str | Path | None = FASTEMBED_CACHE) -> None:
@@ -139,6 +140,11 @@ class Index:
         RRF score in `_relevance_score`."""
         if self.state is None:
             self.warm()
-        where = f"doc_type = '{doc_type}'" if doc_type == EXAMPLES else f"NOT (doc_type = '{EXAMPLES}')"
-        return vectordb.search_docs([query for query in queries if query.strip()], self.directory,
+        if doc_type == EXAMPLES:
+            def where(row: dict[str, str]) -> bool:
+                return row["doc_type"] == EXAMPLES
+        else:
+            def where(row: dict[str, str]) -> bool:
+                return row["doc_type"] != EXAMPLES
+        return vectordb.search_docs([query for query in queries if query.strip()], self.directory, self.embedder,
                                     where=where, limit=limit)

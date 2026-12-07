@@ -4,7 +4,7 @@ from __future__ import annotations
 from webui import endpoints
 
 from .architectures import ARCHITECTURES, Architecture, architecture
-from .experiments import ExperimentPreset, preset, presets
+from .experiments import DEFAULT_TOPOLOGY, ExperimentPreset, preset, presets
 from .prompts import variants
 from .scenarios import Method, Scenario, for_experiment, scenarios
 
@@ -28,6 +28,7 @@ def document() -> dict[str, object]:
     """The whole catalog, as the browser reads it once on page load."""
     return {
         "endpoints": [item.public() for item in endpoints.load()],
+        "default_topology": DEFAULT_TOPOLOGY,
         "architectures": [
             {
                 "key": item.key,

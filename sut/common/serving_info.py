@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any, Mapping
 from urllib.error import URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 TIMEOUT_SECONDS = 5.0
@@ -39,6 +41,18 @@ _SYSTEM_FIELDS = (
     "torch_version",
     "vllm_version",
 )
+
+
+#: OpenRouter's /models lists every model it routes (464 on 2026-12-07), not the one this
+#: subject runs on, so a record kept the whole catalogue as `served_model_names`. Its list
+#: is narrowed to the families named here: for now Qwen alone. The web interface offers the
+#: same families when an OpenRouter model is registered (`webui.endpoints.openrouter_models`).
+OPENROUTER_FAMILIES = re.compile(r"qwen", re.IGNORECASE)
+
+
+def _is_openrouter(api_base: str) -> bool:
+    host = (urlparse(api_base).hostname or "").lower()
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
 
 
 def _endpoint(api_base: str) -> str:
@@ -110,6 +124,8 @@ def _from_models(api_base: str) -> dict[str, Any]:
     if not isinstance(payload, Mapping):
         return {}
     entries = [item for item in (payload.get("data") or []) if isinstance(item, Mapping)]
+    if _is_openrouter(api_base):
+        entries = [item for item in entries if OPENROUTER_FAMILIES.search(str(item.get("id") or ""))]
     if not entries:
         return {}
     serving: dict[str, Any] = {}

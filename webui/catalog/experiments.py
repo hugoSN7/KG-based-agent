@@ -20,6 +20,11 @@ EXPERIMENTS_DIR = "benchmarks/configs/experiments"
 #: task mode (exploit/detect/correct/prevent) where the others carry a method.
 LAUNCHABLE_DOMAINS = frozenset({"connectivity", "dhcp_dns", "filtering", "qos", "vlan", "combined"})
 
+#: The topology the forms choose when nothing else decides: a scenario that runs on it
+#: is offered there first, and the Campaign page's bulk add puts its rows there. Before
+#: 2026-12-07 the first topology in file order was chosen, which was campus_large.
+DEFAULT_TOPOLOGY = "campus_small"
+
 
 @dataclass(frozen=True)
 class ExperimentPreset:

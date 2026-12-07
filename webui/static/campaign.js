@@ -119,8 +119,8 @@ function rowKey(row) {
 }
 
 // Every scenario and method of one domain, in one click, each on the topology
-// chosen beside the button -- or, with none chosen, on the first one it can run
-// on -- and the reference state it was written for there, in the wording chosen
+// chosen beside the button -- or, with none chosen, on the catalog's default
+// topology (campus_small) when it runs there, else the first one it can run on -- and the reference state it was written for there, in the wording chosen
 // (a scenario without that wording keeps its default). Twenty-one rows for
 // connectivity, and each one is a cell per subject, model and seed -- which is
 // why the matrix size sits next to the launch button.
@@ -138,8 +138,10 @@ function topologies() {
 function bulkFile(scenario) {
   const key = scenarioKey(scenario);
   const files = possibleFiles(key);
-  const topology = $("bulk-topology").value;
-  if (!topology) return files[0];
+  const preferred = catalog.default_topology;
+  const topology = $("bulk-topology").value
+    || (files.some((item) => item.topology === preferred) ? preferred : "");
+  if (!topology) return files[0] || null;
   const there = files.filter((item) => item.topology === topology);
   return there.find((item) => writtenFor(item, key)) || there[0] || null;
 }
@@ -522,7 +524,7 @@ fillModels();
 
 fill($("bulk-domain"), domains().map((domain) => ({ value: domain, label: domain })));
 fill($("bulk-topology"), [
-  { value: "", label: "each scenario on the first topology it runs on" },
+  { value: "", label: `each scenario on ${catalog.default_topology}, or the first topology it runs on` },
   ...topologies().map((name) => ({ value: name, label: `on ${name}` })),
 ]);
 fill($("bulk-task"), [

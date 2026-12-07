@@ -5,14 +5,16 @@
 // reading sent with the request: vLLM gives the prompt's own log-probabilities, the exact
 // reading (`prompt_logprobs`); the OpenAI API only lists the candidates of a generated
 // token (`top_logprobs`). The model list offers the registered models of the kind chosen.
-// An endpoint is OpenAI's when it was registered as such or when its URL is OpenAI's; any
-// other is taken for vLLM.
+// An endpoint is OpenAI's when it was registered as such or when its URL is OpenAI's; an
+// OpenRouter one reads the same way, since OpenRouter answers in the OpenAI API's shape;
+// any other is taken for vLLM.
 
 const JUDGE_OTHER = "\u0000judge-other";
 const JUDGE_READINGS = { vllm: "prompt_logprobs", openai: "top_logprobs" };
 
 function judgeKindOf(endpoint) {
-  return endpoint.provider === "openai" || /^https?:\/\/api\.openai\.com(\/|$)/.test(endpoint.api_base)
+  return endpoint.provider === "openai" || endpoint.provider === "openrouter"
+    || /^https?:\/\/api\.openai\.com(\/|$)/.test(endpoint.api_base)
     ? "openai" : "vllm";
 }
 

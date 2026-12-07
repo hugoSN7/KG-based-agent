@@ -28,6 +28,7 @@ from sut.common.ani_report import (
     SUBMISSION_OPERATION,
     device_changes_from_ani_result,
     objective_from_validation,
+    operation_line,
     operation_summary,
 )
 from sut.common.repeated_requests import REPEATED_REQUEST_KEY, RepeatedRequests
@@ -347,6 +348,24 @@ class ANITrace:
     #: Each reply with neither a tool call nor a conclusion that was sent back to the model
     #: (`agent._nudge_on_no_action`): the operations made before it and the reply's length.
     no_action_nudges: list[dict[str, Any]] = field(default_factory=list)
+    #: The model's own calls recorded so far: the number `record` prints.
+    _calls_printed: int = field(default=0, repr=False)
+
+    def record(self, event: dict[str, Any]) -> None:
+        """File one operation, and print it as soon as it ended.
+
+        The end-of-episode report lists every call, but only once the episode is
+        over; printed here, a run's page shows the subject's actions as it takes
+        them. Numbered as the report numbers them: a call the subject made on its
+        own behalf (`source`) is not one of the model's and carries no number.
+        """
+        self.operations.append(event)
+        if event.get("source"):
+            prefix = f"   ↳ ({event['source']}) "
+        else:
+            self._calls_printed += 1
+            prefix = f"{self._calls_printed}. "
+        print(f"{time.strftime('%H:%M:%S')} action {operation_line(event, prefix)}", flush=True)
 
 
 class LangChainANIAdapter:
@@ -535,7 +554,7 @@ class LangChainANIAdapter:
         ) if value not in (default, None)}
         if paging:
             event["paging"] = paging
-        self.trace.operations.append(event)
+        self.trace.record(event)
         self.trace.device_changes.extend(changes)
         if operation in MUTATIONS:
             # Even refused: an indeterminate write is when an older pass is least safe.

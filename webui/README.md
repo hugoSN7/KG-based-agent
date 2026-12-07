@@ -16,8 +16,9 @@ RUNNING.md §4, in the same order. One episode
 gets a folder of its own, `reports/manual/<scenario instance>-seed<seed>/<run>/`
 (e.g. `connectivity-disable_interface-m1-seed926318096/20261002T095358Z-7d18/`),
 holding everything it wrote: the judge's record and its report, the device
-snapshots, the subject's artifacts, the two process logs and the run's
-`run.json`. The run id keeps a seed run twice from overwriting itself. A campaign
+snapshots, the subject's artifacts, the two process logs, the subject's trace
+(`traces/trace-<model>-<scenario>-<n>.jsonl`, named by the record's `trace_ref`)
+and the run's `run.json`. The run id keeps a seed run twice from overwriting itself. A campaign
 writes a campaign directory
 under `reports/campaigns/runs/`, where the shell script already writes
 its own.
@@ -90,6 +91,7 @@ A campaign writes where the campaign script already writes:
 reports/campaigns/runs/<name>-<date>/            the records
 reports/campaigns/runs/<name>-<date>/reports/    the reports, the campaign's page among them
 reports/campaigns/runs/<name>-<date>/server-logs/    one per subject started
+reports/campaigns/runs/<name>-<date>/traces/<first cell>/    the traces of one subject started, one per cell
 reports/campaigns/runs/<name>-<date>/judge-logs/     one per cell
 reports/campaigns/runs/<name>-<date>/launcher.log    what this tool did between the cells
 reports/campaigns/runs/<name>-<date>/campaign.json   the matrix and its outcomes
@@ -311,7 +313,7 @@ server's real argparse by `webui/catalog/tests/`), topologies and testbeds from
 YAMLs filtered through `scenarios/topology_applicability.json`, and prompt
 variants from each subject's `prompts/` directory.
 
-The subjects offered are the four of `sut/`, under "Step-back:": `full_baseline` (port 8017),
+The subjects offered are the four of `sut/`: `full_baseline` (port 8017),
 `KG_full_context` (8018), `KG_simple_context` (8020) and `KG_sparql` (8021). Each takes the
 LangChain v2 base's settings (`sut/common/langchain/`) and is started as
 `python -m sut.<subject>.a2a_server`. `KG_full_context` and `KG_simple_context` keep their graph
@@ -340,7 +342,11 @@ topologies stay offered: `combined.disable_interface__disable_routing` is the
 default of the SME and clos01 files and still runs on the campus labs. On the
 Campaign page, the topology beside **Add all methods of this domain** puts every
 added row on that topology, leaving out the scenarios it cannot run; with none
-chosen, each scenario goes on the first topology it runs on.
+chosen, each scenario goes on `campus_small` when it runs there, else on the first
+topology it runs on. `campus_small` is also the topology the Episode and Campaign forms
+choose for a scenario when nothing else does (`DEFAULT_TOPOLOGY` in
+`webui/catalog/experiments.py`; it was campus_large, the first in file order, until
+2026-12-07). A recorded seed replayed keeps its own topology.
 
 ## The diagnosis judge
 
@@ -373,7 +379,7 @@ rows say it was not judged.
 
 ## Models and their keys
 
-The **Models** page registers endpoints of two types:
+The **Models** page registers endpoints of three types:
 
 - **OpenAI** — OpenAI's own API. No URL is asked for: it is
   `https://api.openai.com/v1`. Type the key, then **List the models of this key**:
@@ -382,6 +388,18 @@ The **Models** page registers endpoints of two types:
   (embedding, audio, image, moderation and search models are left out). Ticked or
   typed, a model is stored as litellm takes it, `openai/<id>`. An OpenAI endpoint is
   refused without a key.
+- **OpenRouter** — one model on openrouter.ai, given by its id and its key alone (since
+  2026-12-07). The model is chosen in a drop-down list of the models OpenRouter lists
+  today (`GET /api/v1/models`, which takes no key) in the families
+  `sut/common/serving_info.py` keeps of that list (`OPENROUTER_FAMILIES`: for now Qwen
+  alone), each with its context window, and "no tool calls" beside a model that takes
+  none (a subject cannot run on it). When OpenRouter cannot be listed, the id is typed
+  instead. The URL is `https://openrouter.ai/api/v1` and the name `OpenRouter`. The model is stored under LiteLLM's OpenRouter provider,
+  `openrouter/<id>`, which accepts an effort level for any model OpenRouter serves; the
+  model probe and the diagnosis judge are sent `<id>` without that prefix. Each model is
+  its own entry with its own key: registering the same id again replaces its entry. An
+  OpenRouter model is refused without a key, and the diagnosis judge reads it as an
+  OpenAI API model (`top_logprobs`).
 - **OpenAI-compatible endpoint** — a LiteLLM or vLLM proxy, or another provider, at
   the base URL given, with the model ids it serves typed — one entry covers every
   model behind a proxy. Entries stored before the type existed are of this type.

@@ -9,7 +9,10 @@ It can still be kept. With a directory configured, each episode appends JSON
 lines to its own file and the benchmark artifact records only the path, the same
 way a large ANI read is written aside and referenced. That keeps the full
 interaction available for analysis without putting reasoning into the result the
-scorer reads.
+scorer reads. A "full" entry the file holds is then a single line in the server
+log (its title, its turn, the file's name), so the log a run's page streams shows
+the subject's actions rather than a whole prompt each turn; without a file the log
+gets the payload, as before.
 """
 from __future__ import annotations
 
@@ -74,13 +77,22 @@ class Tracer:
             return
         if level == "full" and self.level != "full":
             return
+        if level == "full" and self._write(title, payload):
+            # The file has it whole. The log, which a run's page streams live, keeps
+            # one line: a whole prompt every turn would bury the subject's actions.
+            turn = payload.get("turn") if isinstance(payload, dict) else None
+            where = f" (turn {turn})" if turn is not None else ""
+            logger.info("{}{} · whole in {}", title, where, self._path.name)
+            return
         full = self.level == "full"
         logger.info("{}\n{}", title, format_trace_payload(payload, full=full))
-        self._write(title, payload)
+        if level != "full":
+            self._write(title, payload)
 
-    def _write(self, title: str, payload: Any) -> None:
+    def _write(self, title: str, payload: Any) -> bool:
+        """Append one entry to the episode's file; False when there is none or it failed."""
         if self._path is None:
-            return
+            return False
         # The file gets the payload whole: truncating it here would defeat the
         # reason for writing it down.
         record = {"title": title, "payload": payload}
@@ -95,6 +107,8 @@ class Tracer:
             # A failed write must not end an episode that is otherwise fine.
             logger.warning("trace write failed ({}); continuing without the file", exc)
             self._path = None
+            return False
+        return True
 
 
 def format_trace_payload(payload: Any, *, full: bool) -> str:

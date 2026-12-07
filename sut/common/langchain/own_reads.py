@@ -32,7 +32,7 @@ def read_on_own_behalf(adapter: PlainANIAdapter, operation: str, arguments: dict
         raw = {"ok": False, "operation": operation, "error": str(exc)}
     event = operation_summary(operation, raw, time.monotonic() - started, arguments)
     event.update(category=category, artifact_ref=None, source=source)
-    adapter.trace.operations.append(event)
+    adapter.trace.record(event)
     return raw
 
 

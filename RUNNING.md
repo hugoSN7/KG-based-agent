@@ -82,7 +82,7 @@ interpreter that runs the subjects and the judge. The interface has these pages:
   the outcome.
 - **Campaign** runs a matrix of subjects × models × scenarios × seeds. It starts each subject
   once per model and topology, writes the campaign under `reports/campaigns/runs/<name>-<date>/`
-  (records, `reports/`, `server-logs/`, `judge-logs/`, `launcher.log`, `campaign.json`), and
+  (records, `reports/`, `server-logs/`, `traces/`, `judge-logs/`, `launcher.log`, `campaign.json`), and
   writes its comparison page.
 - **Models** registers the endpoints the models are served from.
 
@@ -121,16 +121,29 @@ For campus_small:
 Every server also takes `--max-tokens`, `--max-execution-seconds`, `--enable-thinking`,
 `--debug-trace {off,summary,full}`, `--ani-call-limit` and more (`--help`).
 
+Each tool call the subject makes is printed to its log as soon as it ends
+(`HH:MM:SS action 4. [tool] execute_sparql_query {…} · ok=True · 0.1s`), so the subject's pane of the
+web interface follows the episode live; the report at the end of the episode lists them again.
+
+The debug trace is `full` by default: every prompt sent to the model and every answer, tool calls
+included. It is what lets a run be analysed afterwards. With `IBN_SUT_TRACE_DIRECTORY` set, the
+server writes each episode's trace whole to `trace-<model>-<scenario>-<n>.jsonl` in that folder, the
+record names the file (`execution.trace_ref`), and the log keeps one line per prompt and per answer.
+The web interface sets it: a run's `traces/`, a campaign's `traces/<first cell>/`;
+`scripts/export_results.py` splits these files by kind. Without it, the whole trace goes to the
+server log, which makes it several MB for a long run. `--debug-trace summary` (or `off`), or
+`<PREFIX>_DEBUG_TRACE` in the environment, turns it down.
+
 The subjects, with the port the web interface gives them. Only KG_sparql needs GraphDB (§1):
 it loads each graph it builds there and answers the model's SPARQL queries from it. The other two
 graph subjects keep their graph in their own process.
 
 | Subject | Module | Port |
 |---|---|---|
-| Step-back: full baseline | `sut.full_baseline.a2a_server` | 8017 |
-| Step-back: KG full context | `sut.KG_full_context.a2a_server` | 8018 |
-| Step-back: KG simple context | `sut.KG_simple_context.a2a_server` | 8020 |
-| Step-back: KG SPARQL (sparql-llm) | `sut.KG_sparql.a2a_server` | 8021 |
+| Full baseline | `sut.full_baseline.a2a_server` | 8017 |
+| KG full context | `sut.KG_full_context.a2a_server` | 8018 |
+| KG simple context | `sut.KG_simple_context.a2a_server` | 8020 |
+| KG SPARQL (sparql-llm) | `sut.KG_sparql.a2a_server` | 8021 |
 
 The ports are those of `webui/catalog/architectures.py`. Each subject's README in
 `sut/<subject>/` describes its own flags. The other subjects were removed on 2026-11-30; their

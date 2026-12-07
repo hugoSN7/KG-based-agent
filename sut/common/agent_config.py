@@ -35,7 +35,10 @@ class ModelAgentConfig:
     dry_run: bool = False
     self_execute: bool = True
     max_execution_seconds: float = 300.0
-    debug_trace: str = "off"
+    #: The audit trace printed to the server log (sut/common/trace.py). "full" by
+    #: default: it is the only level that keeps the prompts and the model's
+    #: answers, without which a run cannot be analysed after the fact.
+    debug_trace: str = "full"
     #: Which system prompt to run with; "default" is the one the subject ships.
     #: Any other name is a file under the subject's prompts/ directory.
     prompt_variant: str = "default"

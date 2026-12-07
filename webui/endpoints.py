@@ -3,8 +3,9 @@
 One entry is a provider -- a base URL and the key it takes -- and the models it
 serves, because a LiteLLM or vLLM proxy serves many models behind one key. Its type
 says which: `openai` is OpenAI's own API, whose URL is fixed (`OPENAI_API_BASE`) and
-whose models are listed from the key (`openai_models`); `custom` is any other
-OpenAI-compatible endpoint, at the URL given.
+whose models are listed from the key (`openai_models`); `openrouter` is one model on
+OpenRouter, given by its id and a key alone (`openrouter_endpoint`); `custom` is any
+other OpenAI-compatible endpoint, at the URL given.
 
 Each model of an endpoint may also carry how it is asked to think (`thinking`:
 `enable_thinking`, `thinking_effort`, `thinking_style`), chosen when the model is
@@ -31,6 +32,7 @@ from typing import Any, Mapping
 
 import httpx
 
+from sut.common.serving_info import OPENROUTER_FAMILIES
 from sut.common.thinking import ThinkingUnsupported, resolve_thinking
 from webui.config import REPOSITORY
 
@@ -40,6 +42,14 @@ STORE = REPOSITORY / "webui" / "models.json"
 OPENAI_API_BASE = "https://api.openai.com/v1"
 #: The prefix a model id takes for LiteLLM's OpenAI provider (`served_name` strips it).
 OPENAI_PREFIX = "openai/"
+#: OpenRouter's API: an `openrouter` endpoint has this URL whatever was typed.
+OPENROUTER_API_BASE = "https://openrouter.ai/api/v1"
+#: The prefix a model id takes for LiteLLM's OpenRouter provider (`served_name` strips it).
+#: That provider, not `openai/`, because it accepts `reasoning_effort` for any model id
+#: OpenRouter serves, where `openai/` judges it by OpenAI's own model families.
+OPENROUTER_PREFIX = "openrouter/"
+#: The prefix each type stores its models under; a `custom` endpoint's are stored as typed.
+PROVIDER_PREFIXES = {"openai": OPENAI_PREFIX, "openrouter": OPENROUTER_PREFIX}
 
 #: How a model is asked to think, as a subject's settings name it.
 THINKING_FIELDS = ("enable_thinking", "thinking_effort", "thinking_style")
@@ -82,7 +92,7 @@ class Endpoint:
     api_base: str
     models: tuple[str, ...] = ()
     api_key: str | None = field(default=None, repr=False)
-    #: `openai` or `custom`; an entry written before the type existed is `custom`.
+    #: `openai`, `openrouter` or `custom`; an entry written before the type existed is `custom`.
     provider: str = "custom"
     #: How each model is asked to think, by model id (`clean_thinking`). A model absent
     #: here is run with its subject's own default.
@@ -101,19 +111,40 @@ class Endpoint:
         }
 
 
-def _prefixed(model: str) -> str:
-    return model if model.startswith(OPENAI_PREFIX) else OPENAI_PREFIX + model
+def litellm_name(provider: str, model: str) -> str:
+    """The model as a subject is given it: under its type's LiteLLM prefix whether or not it
+    was typed with it (`gpt-5` on OpenAI is `openai/gpt-5`), as typed on a `custom` endpoint."""
+    prefix = PROVIDER_PREFIXES.get(provider)
+    if prefix is None or model.startswith(prefix):
+        return model
+    return prefix + model
 
 
 def openai_endpoint(id_: str, name: str, models: tuple[str, ...], api_key: str | None,
                     thinking: Mapping[str, Mapping[str, Any]] | None = None) -> Endpoint:
     """An endpoint of OpenAI's own API: its URL fixed, each model under LiteLLM's `openai/`
-    prefix whether or not it was typed with it (`gpt-5` is `openai/gpt-5`), its thinking
-    settings with it."""
-    named = tuple(dict.fromkeys(_prefixed(model) for model in models))
-    settings = {_prefixed(model): value for model, value in (thinking or {}).items()}
+    prefix, its thinking settings with it."""
+    named = tuple(dict.fromkeys(litellm_name("openai", model) for model in models))
+    settings = {litellm_name("openai", model): value for model, value in (thinking or {}).items()}
     return Endpoint(id=id_, name=name, api_base=OPENAI_API_BASE, models=named, api_key=api_key,
                     provider="openai", thinking=declared_thinking(named, settings))
+
+
+def openrouter_identifier(model: str) -> str:
+    """One entry per OpenRouter model: registering a model again replaces its entry."""
+    return identifier(f"openrouter {model.removeprefix(OPENROUTER_PREFIX)}")
+
+
+def openrouter_endpoint(id_: str, model: str, api_key: str | None,
+                        thinking: Mapping[str, Mapping[str, Any]] | None = None) -> Endpoint:
+    """One model on OpenRouter, given by its id and its key alone: the URL is OpenRouter's,
+    the model under LiteLLM's `openrouter/` prefix (`anthropic/claude-sonnet-4.5` is
+    `openrouter/anthropic/claude-sonnet-4.5`), its thinking settings with it."""
+    named = litellm_name("openrouter", model.strip())
+    settings = {litellm_name("openrouter", key): value for key, value in (thinking or {}).items()}
+    return Endpoint(id=id_, name="OpenRouter", api_base=OPENROUTER_API_BASE, models=(named,),
+                    api_key=api_key, provider="openrouter",
+                    thinking=declared_thinking((named,), settings))
 
 
 def declared_thinking(models: tuple[str, ...], thinking: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
@@ -227,9 +258,13 @@ def served_name(model: str) -> str:
 
     A subject routes a registered endpoint through LiteLLM's `openai/` provider
     (ChatLiteLLM, `sut/common/langchain/baseline_agent.py`), which strips that prefix
-    before the request: `openai/gpt-5.4` asks the endpoint for `gpt-5.4`.
+    before the request: `openai/gpt-5.4` asks the endpoint for `gpt-5.4`. An OpenRouter
+    model goes through LiteLLM's `openrouter/` provider, which strips that prefix alone:
+    `openrouter/openai/gpt-4o-mini` asks OpenRouter for `openai/gpt-4o-mini`.
     """
-    return model.removeprefix("openai/")
+    if model.startswith(OPENROUTER_PREFIX):
+        return model.removeprefix(OPENROUTER_PREFIX)
+    return model.removeprefix(OPENAI_PREFIX)
 
 
 def probe_model(
@@ -288,7 +323,7 @@ _CHAT = re.compile(r"^(gpt-|chatgpt-|o\d)")
 
 
 class ModelListUnavailable(RuntimeError):
-    """OpenAI did not list the models of this key."""
+    """The provider did not list its models: OpenAI those of a key, or OpenRouter its own."""
 
 
 def openai_models(
@@ -315,3 +350,40 @@ def openai_models(
     except (ValueError, KeyError, TypeError) as exc:
         raise ModelListUnavailable("OpenAI's answer is not a model list") from exc
     return sorted(name for name in listed if _CHAT.match(name) and not _NOT_CHAT.search(name))
+
+
+def openrouter_models(
+    *,
+    timeout: float = 30.0,
+    transport: httpx.BaseTransport | None = None,
+) -> list[dict[str, Any]]:
+    """The models the page offers for an OpenRouter entry, sorted by id.
+
+    Those OpenRouter lists today (`GET /models`, which takes no key) in the families a
+    record keeps of OpenRouter's list (`sut.common.serving_info.OPENROUTER_FAMILIES`: for
+    now Qwen alone). Each says its context window and whether it takes tool calls, which
+    every subject makes: a model without them is offered, and named as such.
+    """
+    try:
+        with httpx.Client(timeout=timeout, transport=transport) as client:
+            response = client.get(f"{OPENROUTER_API_BASE}/models")
+    except httpx.HTTPError as exc:
+        raise ModelListUnavailable(f"OpenRouter did not answer ({type(exc).__name__}: {exc})") from exc
+    if response.status_code >= 400:
+        raise ModelListUnavailable(
+            f"OpenRouter did not list its models: HTTP {response.status_code} {_error_message(response)}")
+    try:
+        listed = [item for item in response.json().get("data") or [] if isinstance(item, dict)]
+    except (ValueError, AttributeError) as exc:
+        raise ModelListUnavailable("OpenRouter's answer is not a model list") from exc
+    offered = []
+    for item in listed:
+        model = str(item.get("id") or "")
+        if not model or not OPENROUTER_FAMILIES.search(model):
+            continue
+        offered.append({
+            "id": model,
+            "context_length": item.get("context_length"),
+            "tools": "tools" in (item.get("supported_parameters") or []),
+        })
+    return sorted(offered, key=lambda entry: entry["id"])

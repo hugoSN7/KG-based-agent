@@ -7,7 +7,8 @@ on 2026-12-06.
 **Why a copy.** The `sparql-llm` package declares `rdflib>=7.6`. morph-kgc, which the graph pipeline's `kg` stage
 runs (`sut/KG_full_context/graph_management/generation/src/knowledge_graph_generation/generate_kg_*.py`), declares
 `rdflib<7.3`, and that stage runs in this repository's one virtualenv (`build.KG_PYTHON`). The parts copied here run
-on rdflib 7.2; their own dependencies (`curies`, `beautifulsoup4`, `lancedb`, `fastembed`) are in `requirements.txt`.
+on rdflib 7.2; their own dependencies (`curies`, `beautifulsoup4`, `fastembed`, `py-rust-stemmers`) are in
+`requirements.txt`.
 
 | Here | sparql-llm | Changes |
 |---|---|---|
@@ -15,7 +16,7 @@ on rdflib 7.2; their own dependencies (`curies`, `beautifulsoup4`, `lancedb`, `f
 | `utils.py` | `src/sparql_llm/utils.py` | the endpoints metadata manager and its cache file left out |
 | `loaders/sparql_examples_loader.py` | `src/sparql_llm/loaders/sparql_examples_loader.py` | each example keeps its IRI (`iri`), which the record names it by |
 | `loaders/sparql_void_shapes_loader.py` | `src/sparql_llm/loaders/sparql_void_shapes_loader.py` | `labels_file`: the classes' labels read from a Turtle file instead of the endpoint |
-| `vectordb.py` | `src/sparql_llm/vectordb.py` | path, embedding model and cache as arguments instead of `settings`; the `entities` table left out |
+| `vectordb.py` | `src/sparql_llm/vectordb.py` | without LanceDB since 2026-12-07 (its binary needs AVX2): the documents in `docs.json` and `vectors.npy`, the hybrid search (L2 vectors, BM25 with LanceDB's analyser, RRF k=60) in numpy; path, embedding model and cache as arguments instead of `settings`; the `entities` table left out |
 | `formatting.py` | `src/sparql_llm/agent/nodes/retrieval_docs.py` (`_format_doc`, `format_docs`) | no `#+ endpoint:` line: the subject queries one graph |
 
 Not copied: sparql-llm's agent loop (`agent/`), its MCP server (`mcp_server.py`) and the tools of the SIB resources

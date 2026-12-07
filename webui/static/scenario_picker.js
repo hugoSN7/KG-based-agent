@@ -214,7 +214,8 @@ class ScenarioPicker {
   }
 
   // The topologies this scenario can run on. The topology chosen stays chosen
-  // while it is offered.
+  // while it is offered; otherwise the catalog's default (campus_small) when this
+  // scenario runs on it, else the first.
   fillTopologies(recorded) {
     const { topology } = this.fields;
     const key = this.fields.scenario.value;
@@ -227,8 +228,10 @@ class ScenarioPicker {
       value: name,
       label: name + (extra && name === wanted.topology ? " (recorded seed)" : ""),
     })));
+    const preferred = window.CATALOG.default_topology;
     topology.value = wanted ? wanted.topology
-      : topologies.includes(current) ? current : topologies[0];
+      : topologies.includes(current) ? current
+      : topologies.includes(preferred) ? preferred : topologies[0];
     this.replaying = Boolean(wanted);
     this.fillStates(recorded);
   }

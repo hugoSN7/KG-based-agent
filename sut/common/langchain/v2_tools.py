@@ -235,7 +235,7 @@ class PlainANIAdapter(LangChainANIAdapter):
         result = {"ok": False, "operation": call.get("name"), "dispatched": False, "error": error}
         event = operation_summary(str(call.get("name")), result, 0.0, call.get("args"))
         event["artifact_ref"] = None
-        self.trace.operations.append(event)
+        self.trace.record(event)
         self.trace.failed_operations += 1
 
     def _bounded(self, raw: dict[str, Any], **kwargs: Any) -> tuple[str, str | None]:

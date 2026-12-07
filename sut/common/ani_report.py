@@ -9,7 +9,8 @@ than importing it: a SUT must not depend on the judge that scores it.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+import json
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from benchmarks.platforms.containerlab import ANI_OPERATIONS, ANI_VERSION, OFFERED_TOOL_CATEGORY
@@ -19,14 +20,41 @@ SELF_EXECUTE_MODE = "self_execute"
 __all__ = [
     "ANI_VERSION",
     "SELF_EXECUTE_MODE",
+    "compact_text",
     "device_changes_from_ani_result",
     "objective_from_validation",
     "ani_category",
     "operation_category",
+    "operation_line",
     "operation_summary",
     "public_task_for_model",
     "task_summary",
 ]
+
+
+def compact_text(value: Any, limit: int = 240) -> str:
+    """A value on one line, cut to `limit` characters."""
+    text = str(value).strip().replace("\n", " | ")
+    if len(text) <= limit:
+        return text
+    return text[: limit - 3] + "..."
+
+
+def operation_line(item: Mapping[str, Any], prefix: str = "") -> str:
+    """One recorded call in a line: its category, operation, arguments and outcome.
+
+    What a call returned stays out: a device's whole configuration has no place in
+    a log line, and long arguments are cut. The end-of-episode report lists the
+    calls this way, and the subject prints each one so as it ends (`ANITrace.record`).
+    """
+    arguments = json.dumps(item.get("arguments") or {}, ensure_ascii=False, default=str)
+    line = (f"{prefix}[{item.get('category', 'tool')}] {item.get('operation', 'n/a')} "
+            f"{compact_text(arguments)} · ok={item.get('ok')}")
+    if item.get("duration_seconds") is not None:
+        line += f" · {float(item['duration_seconds']):.1f}s"
+    if item.get("error"):
+        line += f" · error: {compact_text(item['error'], 160)}"
+    return line
 
 
 #: What the judge hands a subject for its ANI and not for its model: the rate the protected

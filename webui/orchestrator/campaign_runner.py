@@ -31,6 +31,7 @@ from typing import Any
 
 from webui import catalog, endpoints, seeds
 from webui.argv import (
+    TRACES,
     build_benchmark_argv,
     build_benchmark_env,
     build_sut_argv,
@@ -166,6 +167,9 @@ async def run_campaign(
     reports = root / "reports"
     server_logs = root / "server-logs"
     judge_logs = root / "judge-logs"
+    # One folder per subject started, named as its server log: a server numbers its
+    # trace files from 1, so two servers sharing a folder would overwrite each other's.
+    traces = root / TRACES
 
     def voice(source: LogSource):
         return lambda line: manager.log(record, line, source)
@@ -223,6 +227,7 @@ async def run_campaign(
                 subject = await _start_subject(
                     manager, config, record, request, cells[0], architecture,
                     port=port, log_path=server_logs / f"{cells[0].experiment_id}.log",
+                    trace_directory=traces / cells[0].experiment_id,
                     launcher=launcher, sink=voice(LogSource.SUT),
                 )
                 for cell in cells:
@@ -262,7 +267,7 @@ async def run_campaign(
 
 async def _start_subject(
     manager, config, record, request, cell, architecture, *,
-    port: int, log_path: Path, launcher, sink,
+    port: int, log_path: Path, trace_directory: Path, launcher, sink,
 ) -> StreamedProcess:
     """One server for every cell that can share it, proved before it is used."""
     await asyncio.to_thread(
@@ -279,7 +284,8 @@ async def _start_subject(
     subject = StreamedProcess(
         "sut", argv,
         cwd=REPOSITORY,
-        env={**os.environ, **build_sut_env(episode_request, architecture, endpoint)},
+        env={**os.environ, **build_sut_env(episode_request, architecture, endpoint,
+                                            trace_directory=trace_directory)},
         log_path=log_path,
         sink=sink,
     )

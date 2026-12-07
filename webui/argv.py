@@ -6,10 +6,15 @@ under a condition it never ran with.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from webui.catalog.architectures import Architecture
 from webui.catalog.experiments import ExperimentPreset
 from webui.endpoints import Endpoint, served_name
 from webui.form import EpisodeRequest
+
+#: The folder, in a run's or a campaign's directory, the subjects' traces go to.
+TRACES = "traces"
 
 #: Subject flags whose value is written out as `--flag value`, by request field.
 _VALUE_FLAGS = (
@@ -77,6 +82,8 @@ def build_sut_env(
     request: EpisodeRequest,
     architecture: Architecture | None = None,
     endpoint: Endpoint | None = None,
+    *,
+    trace_directory: str | Path | None = None,
 ) -> dict[str, str]:
     """Settings the subject reads from its environment rather than from a flag.
 
@@ -84,8 +91,14 @@ def build_sut_env(
     the command line would show in the run log and in `ps`. They go under the
     subject's own prefix, which its `from_env()` reads before the repository-wide
     `LLM_*`, so the endpoint chosen here wins over whatever `.env` names.
+
+    `trace_directory` is where the subject writes its audit trace, one JSONL per
+    episode (sut/common/trace.py); the servers read it from the environment only,
+    and the record names the file (`trace_ref`).
     """
     environment: dict[str, str] = {}
+    if trace_directory is not None:
+        environment["IBN_SUT_TRACE_DIRECTORY"] = str(trace_directory)
     if request.thinking_style is not None:
         environment["IBN_SUT_THINKING_STYLE"] = request.thinking_style
     if request.thinking_effort is not None:

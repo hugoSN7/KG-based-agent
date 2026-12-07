@@ -10,8 +10,9 @@ from fastapi.testclient import TestClient
 from webui import endpoints
 from webui.app import app
 from webui.endpoints import (
-    OPENAI_API_BASE, Endpoint, ModelListUnavailable, ModelNotServed, credentials, delete, identifier,
-    load, openai_endpoint, openai_models, probe_model, put, save,
+    OPENAI_API_BASE, OPENROUTER_API_BASE, Endpoint, ModelListUnavailable, ModelNotServed, credentials,
+    delete, identifier, load, openai_endpoint, openai_models, openrouter_endpoint, openrouter_models, probe_model,
+    put, save, served_name,
 )
 
 PROXY = Endpoint(id="proxy", name="Internal proxy", api_base="http://127.0.0.1:4000/v1",
@@ -228,3 +229,162 @@ def test_listing_models_needs_a_key_and_reports_openais_refusal(store, monkeypat
     assert answer.status_code == 502
     assert "HTTP 401" in answer.json()["detail"]
     assert "sk-wrong" not in answer.text
+
+
+# --- OpenRouter: one model, given by its id and its key alone ---
+
+def test_an_openrouter_entry_has_openrouters_url_and_litellms_prefix():
+    entry = openrouter_endpoint("openrouter-x", "anthropic/claude-sonnet-4.5", "sk-or-test",
+                                {"anthropic/claude-sonnet-4.5": {"enable_thinking": True, "thinking_effort": "low"}})
+    assert entry.provider == "openrouter"
+    assert entry.name == "OpenRouter"
+    assert entry.api_base == OPENROUTER_API_BASE
+    assert entry.models == ("openrouter/anthropic/claude-sonnet-4.5",)
+    # The thinking settings follow the model under the name it is stored as.
+    assert entry.thinking == {"openrouter/anthropic/claude-sonnet-4.5":
+                              {"enable_thinking": True, "thinking_effort": "low"}}
+    # Typed with its prefix, it is not prefixed twice.
+    assert openrouter_endpoint("x", "openrouter/openai/gpt-4o-mini", None).models == (
+        "openrouter/openai/gpt-4o-mini",)
+
+
+def test_openrouter_receives_its_own_model_id_and_an_openai_proxy_still_loses_the_prefix():
+    # LiteLLM's openrouter/ provider strips its own prefix and nothing else.
+    assert served_name("openrouter/openai/gpt-4o-mini") == "openai/gpt-4o-mini"
+    assert served_name("openrouter/anthropic/claude-sonnet-4.5") == "anthropic/claude-sonnet-4.5"
+    assert served_name("openai/gpt-5.4") == "gpt-5.4"
+
+
+def test_an_openrouter_model_is_probed_under_openrouters_id():
+    entry = openrouter_endpoint("x", "openai/gpt-4o-mini", "sk-or-test")
+
+    def handler(request):
+        assert str(request.url) == f"{OPENROUTER_API_BASE}/chat/completions"
+        assert json.loads(request.content)["model"] == "openai/gpt-4o-mini"
+        return httpx.Response(200, json={"choices": []})
+    line = probe_model(entry.models[0], entry, transport=httpx.MockTransport(handler))
+    assert line == "model openrouter/openai/gpt-4o-mini: OpenRouter answers as 'openai/gpt-4o-mini'"
+
+
+def test_the_page_saves_an_openrouter_model_from_its_id_and_key(store):
+    client = TestClient(app)
+    answer = client.put("/api/endpoints", json={
+        "provider": "openrouter", "models": ["anthropic/claude-sonnet-4.5"], "api_key": "sk-or-test"})
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {
+        "id": "openrouter-anthropic-claude-sonnet-4-5", "name": "OpenRouter", "provider": "openrouter",
+        "api_base": OPENROUTER_API_BASE, "models": ["openrouter/anthropic/claude-sonnet-4.5"],
+        "thinking": {}, "has_key": True}
+    assert "sk-or-test" not in answer.text
+    assert credentials("openrouter/anthropic/claude-sonnet-4.5", store).api_key == "sk-or-test"
+
+
+def test_two_openrouter_models_are_two_entries_each_with_its_key(store):
+    client = TestClient(app)
+    for model, key in (("openai/gpt-4o-mini", "sk-a"), ("anthropic/claude-sonnet-4.5", "sk-b")):
+        assert client.put("/api/endpoints", json={
+            "provider": "openrouter", "models": [model], "api_key": key}).status_code == 200
+    assert credentials("openrouter/openai/gpt-4o-mini", store).api_key == "sk-a"
+    assert credentials("openrouter/anthropic/claude-sonnet-4.5", store).api_key == "sk-b"
+
+
+def test_an_openrouter_model_needs_its_key_and_is_one_model(store):
+    client = TestClient(app)
+    keyless = client.put("/api/endpoints", json={"provider": "openrouter", "models": ["openai/gpt-4o-mini"]})
+    assert keyless.status_code == 400
+    assert "API key" in keyless.json()["detail"]
+    for models in ([], ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4.5"]):
+        answer = client.put("/api/endpoints", json={"provider": "openrouter", "models": models, "api_key": "k"})
+        assert answer.status_code == 400
+        assert "one model" in answer.json()["detail"]
+    assert not store.exists()
+
+
+def test_editing_an_openrouter_model_keeps_its_key(store):
+    client = TestClient(app)
+    created = client.put("/api/endpoints", json={
+        "provider": "openrouter", "models": ["anthropic/claude-sonnet-4.5"], "api_key": "sk-or-test"}).json()
+    answer = client.put("/api/endpoints", json={
+        "id": created["id"], "provider": "openrouter", "models": ["anthropic/claude-sonnet-4.5"],
+        "thinking": {"anthropic/claude-sonnet-4.5": {"enable_thinking": "true", "thinking_effort": "high"}}})
+    assert answer.status_code == 200, answer.text
+    stored = load(store)
+    assert len(stored) == 1
+    assert stored[0].api_key == "sk-or-test"
+    assert stored[0].thinking == {"openrouter/anthropic/claude-sonnet-4.5":
+                                  {"enable_thinking": True, "thinking_effort": "high"}}
+
+
+def test_an_openrouter_models_thinking_is_checked_by_its_family(store):
+    client = TestClient(app)
+    answer = client.put("/api/endpoints", json={
+        "provider": "openrouter", "models": ["openai/gpt-4o-mini"], "api_key": "k",
+        "thinking": {"openai/gpt-4o-mini": {"enable_thinking": True}}})
+    assert answer.status_code == 400
+    assert "openrouter/openai/gpt-4o-mini" in answer.json()["detail"]
+
+
+def test_an_openrouter_entry_edited_to_another_model_follows_it_with_its_key(store):
+    client = TestClient(app)
+    first = client.put("/api/endpoints", json={
+        "provider": "openrouter", "models": ["openai/gpt-4o-mini"], "api_key": "sk-a"}).json()
+    edited = client.put("/api/endpoints", json={
+        "id": first["id"], "provider": "openrouter", "models": ["anthropic/claude-sonnet-4.5"]})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["id"] == "openrouter-anthropic-claude-sonnet-4-5"
+    # Registering the first model again adds an entry rather than replacing the edited one.
+    client.put("/api/endpoints", json={"provider": "openrouter", "models": ["openai/gpt-4o-mini"], "api_key": "sk-b"})
+    assert {item.models[0]: item.api_key for item in load(store)} == {
+        "openrouter/anthropic/claude-sonnet-4.5": "sk-a", "openrouter/openai/gpt-4o-mini": "sk-b"}
+
+
+# --- OpenRouter's list: the models the page offers in its dropdown ---
+
+OPENROUTER_LISTING = {"data": [
+    {"id": "openai/gpt-4o-mini", "context_length": 128000, "supported_parameters": ["tools"]},
+    {"id": "qwen/qwen3.5-27b", "context_length": 262144, "supported_parameters": ["tools", "reasoning"]},
+    {"id": "qwen/qwen-2.5-coder-32b-instruct", "context_length": 32768, "supported_parameters": ["max_tokens"]},
+    {"id": "anthropic/claude-sonnet-4.5", "context_length": 1000000},
+]}
+
+
+def _openrouter_listing(status=200, payload=OPENROUTER_LISTING):
+    def handler(request):
+        assert str(request.url) == f"{OPENROUTER_API_BASE}/models"
+        # OpenRouter lists its models to anyone: no key leaves this process for it.
+        assert "authorization" not in request.headers
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": "unavailable"}})
+        return httpx.Response(200, json=payload)
+    return httpx.MockTransport(handler)
+
+
+def test_openrouter_offers_its_qwen_models_sorted_with_their_window_and_tool_calls():
+    assert openrouter_models(transport=_openrouter_listing()) == [
+        {"id": "qwen/qwen-2.5-coder-32b-instruct", "context_length": 32768, "tools": False},
+        {"id": "qwen/qwen3.5-27b", "context_length": 262144, "tools": True},
+    ]
+
+
+def test_an_openrouter_that_does_not_list_says_so():
+    with pytest.raises(ModelListUnavailable) as caught:
+        openrouter_models(transport=_openrouter_listing(status=503))
+    assert "HTTP 503" in str(caught.value)
+    with pytest.raises(ModelListUnavailable):
+        openrouter_models(transport=_openrouter_listing(payload=["not", "a", "listing"]))
+
+
+def test_the_page_receives_openrouters_list_or_its_refusal(monkeypatch):
+    client = TestClient(app)
+    listed = [{"id": "qwen/qwen3.5-27b", "context_length": 1, "tools": True}]
+    monkeypatch.setattr(endpoints, "openrouter_models", lambda: listed)
+    answer = client.get("/api/openrouter/models")
+    assert answer.status_code == 200
+    assert answer.json() == {"models": listed}
+
+    def refuse():
+        raise ModelListUnavailable("OpenRouter did not answer")
+    monkeypatch.setattr(endpoints, "openrouter_models", refuse)
+    answer = client.get("/api/openrouter/models")
+    assert answer.status_code == 502
+    assert "did not answer" in answer.json()["detail"]

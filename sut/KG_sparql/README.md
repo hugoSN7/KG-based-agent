@@ -81,9 +81,12 @@ queries in clear in the timeline, and three sections: **Retrieved before the fir
 
 The index ([index.py](index.py)) holds them: 126 documents, since sparql-llm's loader files each shape twice, under
 its class's label and under its description (90), and a search keeps one hit per shape. They are embedded with
-`BAAI/bge-small-en-v1.5` (fastembed), in LanceDB with sparql-llm's hybrid search (vector and full text, reciprocal
-rank fusion). The index is built when the server starts, in `data/lancedb` (git-ignored), and built again only when a
-document changes: 3 s on a laptop CPU, the model downloaded once before (about 65 MB).
+`BAAI/bge-small-en-v1.5` (fastembed) and searched with sparql-llm's hybrid search (vector and full text, reciprocal
+rank fusion). sparql-llm keeps them in LanceDB; since 2026-12-07 this subject does without it
+([sparql_llm/vectordb.py](sparql_llm/vectordb.py) does the same search in numpy, with LanceDB's settings), because
+LanceDB's binary needs AVX2 and its import killed the server at startup on a CPU without it. The index is built when
+the server starts, in `data/index` (git-ignored), and built again only when a document changes: 3 s on a laptop CPU,
+16 s on a 8-vCPU VM without AVX, the model downloaded once before (about 65 MB).
 
 ## sparql_llm/
 
@@ -123,7 +126,7 @@ Its own settings, each a flag or a variable:
 | `--graphdb-url` | `KG_SPARQL_GRAPHDB_URL` | `http://localhost:7200` |
 | `--graphdb-repository` | `KG_SPARQL_GRAPHDB_REPOSITORY` | `network-kg-sparql` |
 | — | `KG_SPARQL_QUERY_SECONDS` | 60 |
-| — | `KG_SPARQL_INDEX_DIRECTORY` | `sut/KG_sparql/data/lancedb` |
+| — | `KG_SPARQL_INDEX_DIRECTORY` | `sut/KG_sparql/data/index` |
 | — | `KG_SPARQL_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` |
 
 The others are KG_full_context's, under `KG_SPARQL_`.

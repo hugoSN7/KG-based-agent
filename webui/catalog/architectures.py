@@ -55,7 +55,7 @@ ARCHITECTURES: tuple[Architecture, ...] = (
     # v2 without get_object: whole views only (sut/full_baseline/README.md).
     Architecture(
         key="full_baseline",
-        label="Step-back: full baseline",
+        label="Full baseline",
         module="sut.full_baseline.a2a_server",
         identity="full_baseline",
         env_prefix="FULL_BASELINE",
@@ -68,7 +68,7 @@ ARCHITECTURES: tuple[Architecture, ...] = (
     # (sut/KG_full_context/README.md).
     Architecture(
         key="KG_full_context",
-        label="Step-back: KG full context",
+        label="KG full context",
         module="sut.KG_full_context.a2a_server",
         identity="KG_full_context",
         env_prefix="KG_FULL_CONTEXT",
@@ -81,7 +81,7 @@ ARCHITECTURES: tuple[Architecture, ...] = (
     # (sut/KG_simple_context/README.md).
     Architecture(
         key="KG_simple_context",
-        label="Step-back: KG simple context",
+        label="KG simple context",
         module="sut.KG_simple_context.a2a_server",
         identity="KG_simple_context",
         env_prefix="KG_SIMPLE_CONTEXT",
@@ -94,7 +94,7 @@ ARCHITECTURES: tuple[Architecture, ...] = (
     # turn (sut/KG_sparql/README.md). The repository must exist: scripts/graphdb_setup.py.
     Architecture(
         key="KG_sparql",
-        label="Step-back: KG SPARQL (sparql-llm)",
+        label="KG SPARQL (sparql-llm)",
         module="sut.KG_sparql.a2a_server",
         identity="KG_sparql",
         env_prefix="KG_SPARQL",
