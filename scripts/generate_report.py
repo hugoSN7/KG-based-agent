@@ -52,9 +52,9 @@ KG_READ_TOOLS: tuple[str, ...] = (
     "get_mlag", "get_firewall_rules", "get_nat_rules", "list_security_zones",
     "get_zone_interfaces", "check_traffic_allowed", "get_qos_rules",
     "read_l1", "read_l2", "read_l3", "read_l4", "read_qos", "read_services",
-    # KG_sparql (sut/KG_sparql/agent.py): sparql-llm's three tools, on the graph in GraphDB.
+    # KG_sparql_full and KG_sparql_simple (sut/KG_sparql_full/agent.py): sparql-llm's three tools, on the graph in GraphDB.
     *("search_sparql_examples", "search_sparql_classes", "execute_sparql_query"))
-#: The tool of KG_sparql that runs a query, whose rows carry the query in `sparql`.
+#: The tool of KG_sparql_full and KG_sparql_simple that runs a query, whose rows carry the query in `sparql`.
 SPARQL_QUERY_TOOL = "execute_sparql_query"
 KG_WRITE_TOOLS: tuple[str, ...] = (
     "create_node", "update_node", "create_relationship", "delete_node", "edit_predicate",
@@ -132,7 +132,7 @@ def knowledge_graph_calls(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
             "arguments": operation.get("arguments") if "arguments" in operation else None,
             "error": operation.get("error"),
             "transaction_id": operation.get("transaction_id"),
-            # KG_sparql's query, its check and its rows, or the documents a search found.
+            # A SPARQL subject's query, its check and its rows, or the documents a search found.
             **({"sparql": operation["sparql"]} if isinstance(operation.get("sparql"), Mapping) else {}),
         })
     return calls
@@ -201,9 +201,9 @@ def knowledge_graph_digest(payload: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def sparql_digest(payload: Mapping[str, Any]) -> dict[str, Any] | None:
-    """KG_sparql's half of the report: what was retrieved before the first turn, every query in order, and every load
-    of the graph into GraphDB. None for a subject that makes no SPARQL call and loads nothing, so that the reports of
-    the other subjects do not change."""
+    """The SPARQL subjects' half of the report (KG_sparql_full, KG_sparql_simple): what was retrieved before the first
+    turn, every query in order, and every load of the graph into GraphDB. None for a subject that makes no SPARQL call
+    and loads nothing, so that the reports of the other subjects do not change."""
     sut_result = payload.get("sut_result")
     sut_result = sut_result if isinstance(sut_result, Mapping) else {}
     execution = sut_result.get("execution") if isinstance(sut_result.get("execution"), Mapping) else {}
@@ -655,7 +655,7 @@ def before_first_turn_seconds(execution: Mapping[str, Any],
     hold the reads and what was made of them. KG_full_context's graph took 31 s on
     campus_small, of which the read was 16.8 s and the pipeline's stages the rest. The
     largest block, since they nest: KG_subgraph_context's covers its validation and the graph
-    build that its other block reports. KG_sparql's retrieval (`AFTER_THE_OTHERS`) is added
+    build that its other block reports. The SPARQL subjects' retrieval (`AFTER_THE_OTHERS`) is added
     instead: it follows the build and the load. Without such a block, the rows' own durations; None
     when there is neither. Checked on campaign-test-3-20261119T101006Z: this time is inside
     `elapsed_seconds`, as are the turns and the calls.
@@ -663,7 +663,7 @@ def before_first_turn_seconds(execution: Mapping[str, Any],
     blocks = [float(block["seconds"]) for key, block in execution.items()
               if str(key).endswith(BEFORE_FIRST_TURN) and key not in AFTER_THE_OTHERS and isinstance(block, Mapping)
               and isinstance(block.get("seconds"), (int, float))]
-    # KG_sparql's retrieval comes after its graph is built and loaded, inside no other block.
+    # The SPARQL subjects' retrieval comes after their graph is built and loaded, inside no other block.
     after = [float(block["seconds"]) for key, block in execution.items()
              if key in AFTER_THE_OTHERS and isinstance(block, Mapping) and isinstance(block.get("seconds"), (int, float))]
     if blocks or after:
@@ -1752,7 +1752,7 @@ def sparql_cell(call: Mapping[str, Any]) -> str:
 
 
 def sparql_html(digest: Mapping[str, Any] | None) -> str:
-    """KG_sparql's sections: the retrieval before the first turn, the SPARQL queries, the GraphDB loads."""
+    """The SPARQL subjects' sections: the retrieval before the first turn, the SPARQL queries, the GraphDB loads."""
     if not isinstance(digest, Mapping):
         return ""
     parts = []

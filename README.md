@@ -3,11 +3,14 @@ This repository evaluates autonomous networking systems against declarative Conn
 - `sut/full_baseline` — reads the devices through their whole views only (`get_topology_simple`, `get_state`, `get_running_config`), no `get_object`
 - `sut/KG_full_context` — the lab's whole knowledge graph handed as JSON before the first turn and after each change, built in the subject's own process, and no read tool
 - `sut/KG_simple_context` — `sut/KG_full_context` with its graph written in a smaller ontology (8 types of object)
-- `sut/KG_sparql` — `sut/KG_full_context`'s graph loaded into GraphDB at each build and read in SPARQL, with
+- `sut/KG_sparql_full` — `sut/KG_full_context`'s graph loaded into GraphDB at each build and read in SPARQL, with
   sparql-llm's tools and its retrieval of query examples and class schemas before the first turn
+- `sut/KG_sparql_simple` — `sut/KG_sparql_full` with the graph written in `sut/KG_simple_context`'s ontology before it
+  is loaded
 
-All four are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
-`langchain_agent_v2`). Only `KG_sparql` needs GraphDB (`deploy/graphdb/`, see `RUNNING.md` §1). The other subjects
+All five are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
+`langchain_agent_v2`). Only `KG_sparql_full` and `KG_sparql_simple` need GraphDB (`deploy/graphdb/`, see `RUNNING.md`
+§1), each in a repository of its own. The other subjects
 were removed on 2026-11-30; their records stay in `reports/`.
 
 The Judge, platform, scenarios, and SUTs are separate. SUTs communicate through the official A2A SDK and operate on the lab through framework-neutral ANI.
@@ -24,8 +27,8 @@ reports/campaigns/                  campaign records per model, subject and inte
 formal-verification/                kgfv, the formal verifier of the knowledge graphs analysis/post_repair_kg checks,
                                     copied from kg-network-validation-containerlab with the ontology it reads
 scenarios/                          scenarios, oracles, schemas, topologies, compiler
-sut/                                the four SUTs, and their shared code (sut/common/: A2A, ANI report, LangChain base)
-deploy/graphdb/                     the GraphDB KG_sparql loads its graphs into: compose file, repository config
+sut/                                the five SUTs, and their shared code (sut/common/: A2A, ANI report, LangChain base)
+deploy/graphdb/                     the GraphDB the SPARQL subjects load their graphs into: compose file, repository config
 webui/                              the test bench's web interface: local pages for one episode, or a campaign of them
 ```
 Every run follows one twenty-phase lifecycle from configuration loading through testbed cleanup and result writing.
@@ -49,8 +52,9 @@ SUT identity and runtime parameters are discovered from its Agent Card and execu
 ```
 Each run writes its result under `reports/manual/results/` and the report derived from it in `reports/manual/`;
 `result_dir` and `report_dir` in the experiment TOML, or `--result-dir` and `--report-dir`, send them elsewhere.
-`KG_full_context`, `KG_simple_context` and `KG_sparql` start the same way from their own `a2a_server.py` and listen on
-ports 8018, 8020 and 8021; `KG_sparql` needs GraphDB first. See their READMEs.
+`KG_full_context`, `KG_simple_context`, `KG_sparql_full` and `KG_sparql_simple` start the same way from their own
+`a2a_server.py` and listen on ports 8018, 8020, 8021 and 8022; the two SPARQL subjects need GraphDB first. See their
+READMEs.
 ## Run from the web interface
 ```bash
 .venv/bin/python -m pip install -r requirements.txt

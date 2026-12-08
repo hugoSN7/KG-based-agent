@@ -1,8 +1,9 @@
 """Whether a subject's GraphDB repository exists, asked before anything runs.
 
-KG_sparql loads every graph it builds into a GraphDB repository, then answers the model's
-queries from it. On a host where that repository was never created, every load fails and
-every query with it, so the episode measures the host rather than the subject. The check is
+KG_sparql_full and KG_sparql_simple load every graph they build into a GraphDB repository, each
+its own, then answer the model's queries from it. On a host where that repository was never
+created, every load fails and every query with it, so the episode measures the host rather than
+the subject. The check is
 one read per subject: GraphDB's size of that repository, which answers 404 for a repository it
 does not hold. It comes from ibn-agentic-ai-eval (webui/graph_store.py), written after its
 campaign-20261122T102143Z (2026-11-22) ran eleven hours with two graph subjects whose
@@ -13,7 +14,7 @@ The repository is the one the subject is started with: the request's, or the cat
 which is the subject's own (`webui/tests/test_graph_store.py` holds the two equal). A subject
 with no repository (full_baseline, KG_full_context, KG_simple_context, which keep their graph
 in their own process) is not asked about. The subject asks again itself when it starts
-(`sut/KG_sparql/graphdb.py`, `repository_problem`).
+(`sut/KG_sparql_full/graphdb.py`, `repository_problem`).
 """
 from __future__ import annotations
 

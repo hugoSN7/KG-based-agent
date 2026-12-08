@@ -31,7 +31,7 @@ CAMPAIGN = {
 def test_the_catalog_offers_the_repository_as_it_stands():
     document = client.get("/api/catalog").json()
     assert {item["key"] for item in document["architectures"]} == {
-        "full_baseline", "KG_full_context", "KG_simple_context", "KG_sparql"}
+        "full_baseline", "KG_full_context", "KG_simple_context", "KG_sparql_full", "KG_sparql_simple"}
     smoke = next(item for item in document["experiments"] if item["key"] == "connectivity-smoke")
     assert "disable_interface" in {scenario["name"] for scenario in smoke["scenarios"]}
 

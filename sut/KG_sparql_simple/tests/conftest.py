@@ -1,0 +1,36 @@
+"""What KG_sparql_simple's tests stand in for, as KG_sparql_full's (its conftest's `Store`, `WordsEmbedding` and
+`write_build`): GraphDB, fastembed and the pipeline's build. The index is built from the simple ontology's documents,
+and the store holds this subject's repository."""
+from __future__ import annotations
+
+import pytest
+
+from sut.KG_sparql_full import index as index_module
+from sut.KG_sparql_full.tests.conftest import Store, WordsEmbedding, write_build
+from sut.KG_sparql_simple.agent import DEFAULT_REPOSITORY
+from sut.KG_sparql_simple.vocabulary import SIMPLE
+
+
+@pytest.fixture(scope="session")
+def simple_index(tmp_path_factory) -> index_module.Index:
+    """The retrieval's index of the simple ontology's documents, embedded by `WordsEmbedding`, built once."""
+    built = index_module.Index(tmp_path_factory.mktemp("simple-index"), "kg-sparql-words", embedder=WordsEmbedding(),
+                               vocabulary=SIMPLE)
+    built.warm()
+    return built
+
+
+@pytest.fixture
+def store() -> Store:
+    return Store(DEFAULT_REPOSITORY)
+
+
+@pytest.fixture
+def make_store() -> type[Store]:
+    return Store
+
+
+@pytest.fixture
+def turtle_build():
+    """KG_sparql_full's `write_build`: the pipeline's healthy campus_small Turtle, or a variant of it."""
+    return write_build

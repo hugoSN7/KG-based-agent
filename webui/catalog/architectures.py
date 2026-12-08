@@ -91,18 +91,33 @@ ARCHITECTURES: tuple[Architecture, ...] = (
     ),
     # KG_full_context's graph loaded into GraphDB at each build, read in SPARQL with
     # sparql-llm's tools, its query examples and class schemas retrieved before the first
-    # turn (sut/KG_sparql/README.md). The repository must exist: scripts/graphdb_setup.py.
+    # turn (sut/KG_sparql_full/README.md). The repository must exist: scripts/graphdb_setup.py.
     Architecture(
-        key="KG_sparql",
-        label="KG SPARQL (sparql-llm)",
-        module="sut.KG_sparql.a2a_server",
-        identity="KG_sparql",
-        env_prefix="KG_SPARQL",
+        key="KG_sparql_full",
+        label="KG SPARQL full (sparql-llm)",
+        module="sut.KG_sparql_full.a2a_server",
+        identity="KG_sparql_full",
+        env_prefix="KG_SPARQL_FULL",
         default_port=8021,
         default_model="openai/gpt-4o-mini",
         flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
         default_graphdb_url="http://localhost:7200",
         default_graphdb_repository="network-kg-sparql",
+    ),
+    # KG_sparql_full with the graph written in KG_simple_context's ontology (8 types of object)
+    # before it is loaded, in a repository of its own (sut/KG_sparql_simple/README.md). The
+    # repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_simple",
+        label="KG SPARQL simple (sparql-llm)",
+        module="sut.KG_sparql_simple.a2a_server",
+        identity="KG_sparql_simple",
+        env_prefix="KG_SPARQL_SIMPLE",
+        default_port=8022,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-simple",
     ),
 )
 

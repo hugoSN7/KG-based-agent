@@ -180,8 +180,9 @@ def _request_diagnosis(runtime: Any,
 #: of its workspace; none of those is replaced whatever the transcript costs.
 _READ_PREFIXES = ("get_", "list_", "lookup_", "query_", "search_", "describe_", "find_",
                   "read_", "show_")
-#: Subject tools that read and whose name says so by no prefix above: KG_sparql's query of
-#: the graph in GraphDB, which refuses any update (`sut/KG_sparql/sparql.py`, `check`).
+#: Subject tools that read and whose name says so by no prefix above: KG_sparql_full's and
+#: KG_sparql_simple's query of the graph in GraphDB, which refuses any update
+#: (`sut/KG_sparql_full/sparql.py`, `check`).
 _READ_TOOLS = ("execute_sparql_query",)
 
 

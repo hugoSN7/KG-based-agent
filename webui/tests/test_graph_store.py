@@ -15,10 +15,10 @@ from webui.catalog.architectures import ARCHITECTURES
 from webui.form import EpisodeRequest
 
 BY_KEY = {architecture.key: architecture for architecture in ARCHITECTURES}
-SPARQL = BY_KEY["KG_sparql"]
+SPARQL = BY_KEY["KG_sparql_full"]
 
 
-def request(architecture: str = "KG_sparql", **overrides) -> EpisodeRequest:
+def request(architecture: str = "KG_sparql_full", **overrides) -> EpisodeRequest:
     return EpisodeRequest(architecture=architecture, experiment="campus_small-combined",
                           scenario_id="connectivity.disable_interface.m1", model="openai/gpt-4o-mini",
                           execution_budget_seconds=1600, **overrides)

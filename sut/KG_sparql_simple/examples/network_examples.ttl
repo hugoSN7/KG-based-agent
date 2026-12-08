@@ -1,0 +1,766 @@
+# Query examples of the network knowledge graph in the simple ontology (KG_simple_context's), in the SHACL form
+# sparql-llm loads (sut/KG_sparql_full/sparql_llm/loaders/sparql_examples_loader.py): one sh:SPARQLExecutable each, its
+# question in rdfs:comment and its query in sh:select, sh:ask or, for a DESCRIBE (SHACL has none), the spex:describe
+# of sparql-examples, as the loader reads them. Written for KG_sparql_simple (2026-12-07) and checked on the healthy
+# campus_small graph (examples/campus_small_healthy, tests/test_kg_sparql_simple.py); those that find nothing there
+# (a port down, a blackhole, a drop rule, a detached ruleset, a hook, an MLAG pair) on 325 graphs of past runs
+# converted to the simple ontology, campus_large and SR Linux labs among them. Each runs as written; the names in it
+# (firewall, TRUST-DMZ, 10.0.3.53) are campus_small's.
+@prefix ex: <urn:kg-sparql-simple:example:> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix spex: <https://purl.expasy.org/sparql-examples/ontology#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:prefixes sh:declare
+    [ sh:prefix "" ; sh:namespace "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#"^^xsd:anyURI ],
+    [ sh:prefix "d" ; sh:namespace "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#"^^xsd:anyURI ],
+    [ sh:prefix "nm" ; sh:namespace "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#"^^xsd:anyURI ],
+    [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ],
+    [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ],
+    [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ],
+    [ sh:prefix "xsd" ; sh:namespace "http://www.w3.org/2001/XMLSchema#"^^xsd:anyURI ] .
+
+ex:devices_os a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "List the devices of the lab and the operating system each one runs, with its vendor and version. A Device's id is the device's name, the one the tools take; its OS is a part written in place (:os)."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?os ?vendor ?version WHERE {
+  ?d a :Device ;
+    :id ?device .
+  OPTIONAL {
+    ?d :os ?system .
+    OPTIONAL { ?system :name ?os }
+    OPTIONAL { ?system :vendor ?vendor }
+    OPTIONAL { ?system :version ?version }
+  }
+}
+ORDER BY ?device
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:device_roles a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "What each device does: the network processes it runs (ForwardingL2 switching, ForwardingL3 routing, TrafficFiltering) and the network services (DHCP, DNS)."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?kind ?what WHERE {
+  ?d a :Device ;
+    :id ?device .
+  { ?d :processes ?what . BIND("process" AS ?kind) }
+  UNION
+  { ?d :services ?service . ?service :service ?what . BIND("service" AS ?kind) }
+}
+ORDER BY ?device ?kind ?what
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:object_counts a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "How many objects of each type the graph holds (Device, Interface, Zone, Ruleset, Route, NATRule, DHCPPool, QoSRule, and a type of the graph's own in nm:)."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?type (COUNT(DISTINCT ?object) AS ?objects) WHERE {
+  ?object a ?type ;
+    :id ?id .
+}
+GROUP BY ?type
+ORDER BY DESC(?objects)
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:device_objects a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The objects of one device (here firewall), by type: every object but the Device names its device with :device."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+SELECT ?type (COUNT(?object) AS ?objects) (GROUP_CONCAT(?id; separator=", ") AS ?ids) WHERE {
+  ?object :device d:firewall ;
+    a ?type ;
+    :id ?id .
+}
+GROUP BY ?type
+ORDER BY ?type
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:object_facts a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Every key of one object, by its id (here the interface firewall:eth1.100), with each value; a part written in place (a blank node) is opened one level. Matching the :id string works for any id, one with a space or a slash included."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?key ?value ?part_key ?part_value WHERE {
+  ?object :id "firewall:eth1.100" ;
+    ?key ?value .
+  OPTIONAL {
+    FILTER(isBlank(?value))
+    ?value ?part_key ?part_value .
+  }
+}
+ORDER BY ?key ?part_key
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:objects_by_text a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Find the objects whose id or name contains some text, case-insensitively (here every object named after GUEST): a name half remembered, a VLAN number in a name."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?object ?type ?id ?name WHERE {
+  ?object a ?type ;
+    :id ?id .
+  OPTIONAL { ?object :name ?name }
+  FILTER(CONTAINS(LCASE(?id), "guest") || CONTAINS(LCASE(COALESCE(?name, "")), "guest"))
+}
+ORDER BY ?id
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:device_interfaces a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The interfaces of one device (here firewall): admin status, mode, the VLAN of a sub-interface or VLAN interface, security zone and IP addresses. Only one list per query (here the addresses, gathered by GROUP_CONCAT): two lists in one row repeat each other, so the VLANs a port is tagged with (:vlans) and the interfaces each is bound to (:bound_to) are queried apart."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+SELECT ?interface ?status ?mode ?vlan ?zone (GROUP_CONCAT(?address; separator=",") AS ?addresses) WHERE {
+  ?i a :Interface ;
+    :device d:firewall ;
+    :name ?interface .
+  OPTIONAL { ?i :admin_status ?status }
+  OPTIONAL { ?i :mode ?mode }
+  OPTIONAL { ?i :vlan ?vlan }
+  OPTIONAL { ?i :zone/:name ?zone }
+  OPTIONAL { ?i :addresses ?address }
+}
+GROUP BY ?interface ?status ?mode ?vlan ?zone
+ORDER BY ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:cables a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The cables of the lab: each interface and the interface at the other end of its cable (:cabled_to, stated at both ends), with both devices, each cable once."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?device ?interface ?peer_device ?peer_interface WHERE {
+  ?a a :Interface ;
+    :cabled_to ?b ;
+    :device/:id ?device ;
+    :name ?interface .
+  ?b :device/:id ?peer_device ;
+    :name ?peer_interface .
+  FILTER(STR(?a) < STR(?b))
+}
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:uncabled_ports a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The ports of each device that carry VLANs or are bound by another interface yet have no cable in the graph (:cabled_to), with their admin status: a port to a host the graph does not describe (a desk) has none, a port to a device of the graph should."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?device ?interface ?status WHERE {
+  ?port a :Interface ;
+    :device/:id ?device ;
+    :name ?interface .
+  { ?port :vlans ?vlan } UNION { ?other :bound_to ?port }
+  FILTER NOT EXISTS { ?port :cabled_to ?peer }
+  OPTIONAL { ?port :admin_status ?status }
+}
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:interfaces_not_up a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The interfaces that are not administratively up, at any layer: :admin_status when the layers agree, :admin_status_L1, _L2 or _L3 when they differ. A port or an interface shut down."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?device ?interface ?layer ?status WHERE {
+  ?i a :Interface ;
+    :device/:id ?device ;
+    :name ?interface .
+  { ?i :admin_status ?status . BIND("all" AS ?layer) }
+  UNION { ?i :admin_status_L1 ?status . BIND("L1" AS ?layer) }
+  UNION { ?i :admin_status_L2 ?status . BIND("L2" AS ?layer) }
+  UNION { ?i :admin_status_L3 ?status . BIND("L3" AS ?layer) }
+  FILTER(LCASE(STR(?status)) != "up")
+}
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:vlan_interfaces a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Where one VLAN (here 110) is carried, on every device: the ports tagged with it or in access in it (:vlans), and the sub-interfaces and VLAN interfaces on it (:vlan). VLAN numbers are integers."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?device ?interface ?how ?mode WHERE {
+  ?i a :Interface ;
+    :device/:id ?device ;
+    :name ?interface .
+  { ?i :vlans 110 . BIND("port" AS ?how) }
+  UNION
+  { ?i :vlan 110 . BIND("sub-interface or VLAN interface" AS ?how) }
+  OPTIONAL { ?i :mode ?mode }
+}
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:switch_port_modes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The switch ports in access mode (untagged, in one VLAN) or trunk mode (802.1Q-tagged), with the VLANs each carries."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?interface ?mode (GROUP_CONCAT(STR(?vlan); separator=",") AS ?vlans) WHERE {
+  ?i a :Interface ;
+    :mode ?mode ;
+    :device/:id ?device ;
+    :name ?interface .
+  OPTIONAL { ?i :vlans ?vlan }
+}
+GROUP BY ?device ?interface ?mode
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:addresses a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Every IP address configured on an interface, written with the prefix length of its subnet (10.0.0.1/24), with the interface and its device."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?interface ?address WHERE {
+  ?i a :Interface ;
+    :addresses ?address ;
+    :device/:id ?device ;
+    :name ?interface .
+}
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:who_has_ip a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Who holds one IP address (here 10.0.3.53): the interface it is configured on (an address is written with its prefix length, so compare what comes before the slash), and the devices that learnt it in their ARP table."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?device ?interface ?how WHERE {
+  {
+    ?i a :Interface ;
+      :addresses ?address ;
+      :device/:id ?device ;
+      :name ?interface .
+    FILTER(STRBEFORE(?address, "/") = "10.0.3.53")
+    BIND("configured" AS ?how)
+  }
+  UNION
+  {
+    ?d :arp_table ?entry ;
+      :id ?device .
+    ?entry :ip "10.0.3.53" .
+    OPTIONAL { ?entry :interface/:name ?interface }
+    BIND("learnt (ARP)" AS ?how)
+  }
+}
+ORDER BY ?how ?device
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:subnet_interfaces a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The interfaces with an address in one subnet (here 10.0.1.0/24), on every device: the gateway and the hosts of a segment. Here the subnet is a /24, so its addresses start with its first three octets."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?interface ?address WHERE {
+  ?i a :Interface ;
+    :addresses ?address ;
+    :device/:id ?device ;
+    :name ?interface .
+  FILTER(STRSTARTS(?address, "10.0.1."))
+}
+ORDER BY ?device ?interface
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:device_routes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The routes of one device (here firewall): destination, next hop, exit interface, protocol, preference, metric and routing instance."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+SELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {
+  ?route a :Route ;
+    :device d:firewall ;
+    :destination ?destination .
+  OPTIONAL { ?route :next_hop ?next_hop }
+  OPTIONAL { ?route :interface/:name ?interface }
+  OPTIONAL { ?route :protocol ?protocol }
+  OPTIONAL { ?route :preference ?preference }
+  OPTIONAL { ?route :metric ?metric }
+  OPTIONAL { ?route :vrf ?vrf }
+}
+ORDER BY ?destination
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:default_routes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The default route of each device (destination 0.0.0.0/0): its next hop and exit interface, the way out of the lab."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?next_hop ?interface ?protocol WHERE {
+  ?route a :Route ;
+    :destination "0.0.0.0/0" ;
+    :device/:id ?device .
+  OPTIONAL { ?route :next_hop ?next_hop }
+  OPTIONAL { ?route :interface/:name ?interface }
+  OPTIONAL { ?route :protocol ?protocol }
+}
+ORDER BY ?device
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:routes_to_subnet a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Which devices route one subnet (here 10.1.0.0/24) and through which next hop: the path of a segment across the lab."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?next_hop ?interface ?protocol WHERE {
+  ?route a :Route ;
+    :destination "10.1.0.0/24" ;
+    :device/:id ?device .
+  OPTIONAL { ?route :next_hop ?next_hop }
+  OPTIONAL { ?route :interface/:name ?interface }
+  OPTIONAL { ?route :protocol ?protocol }
+}
+ORDER BY ?device
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:discard_routes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The routes that discard what they match (a blackhole or null route): :discard is a boolean, true for them."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?destination ?protocol ?vrf WHERE {
+  ?route a :Route ;
+    :discard true ;
+    :device/:id ?device ;
+    :destination ?destination .
+  OPTIONAL { ?route :protocol ?protocol }
+  OPTIONAL { ?route :vrf ?vrf }
+}
+ORDER BY ?device ?destination
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:vrfs a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The routing instances (VRFs) of each device, with the type the device states (mac-vrf, ip-vrf, default) and the admin status, and the interfaces attached to each."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?vrf ?type ?status (GROUP_CONCAT(?interface; separator=",") AS ?interfaces) WHERE {
+  ?d a :Device ;
+    :id ?device ;
+    :vrfs ?instance .
+  ?instance :vrf ?vrf .
+  OPTIONAL { ?instance :vrf_type ?type }
+  OPTIONAL { ?instance :admin_status ?status }
+  OPTIONAL {
+    ?i :device ?d ;
+      :vrf ?vrf ;
+      :name ?interface .
+  }
+}
+GROUP BY ?device ?vrf ?type ?status
+ORDER BY ?device ?vrf
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:arp_table a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The ARP table of one device (here firewall): each IP address learnt, its MAC address, the interface it was learnt on and the entry's type. ARP entries are the device's state, not its configuration."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+SELECT ?ip ?mac ?interface ?type WHERE {
+  d:firewall :arp_table ?entry .
+  ?entry :ip ?ip .
+  OPTIONAL { ?entry :mac ?mac }
+  OPTIONAL { ?entry :interface/:name ?interface }
+  OPTIONAL { ?entry :arp_type ?type }
+}
+ORDER BY ?ip
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:mac_tables a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The MAC address tables of the switches: each MAC address learnt, its VLAN and the interface it was learnt on."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?mac ?vlan ?interface WHERE {
+  ?d a :Device ;
+    :id ?device ;
+    :mac_table ?entry .
+  ?entry :mac ?mac .
+  OPTIONAL { ?entry :vlan ?vlan }
+  OPTIONAL { ?entry :interface/:name ?interface }
+}
+ORDER BY ?device ?vlan ?mac
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:locate_endpoint a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Where a host the graph does not describe is attached (here the one with IP 10.0.0.150, a desk): the ARP entry that has its address gives its MAC, and the MAC tables that learnt that MAC give the switch port."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT DISTINCT ?mac ?arp_device ?arp_interface ?switch ?port ?vlan WHERE {
+  ?d :arp_table ?entry ;
+    :id ?arp_device .
+  ?entry :ip "10.0.0.150" ;
+    :mac ?mac .
+  OPTIONAL { ?entry :interface/:name ?arp_interface }
+  OPTIONAL {
+    ?s :mac_table ?learnt ;
+      :id ?switch .
+    ?learnt :mac ?mac ;
+      :interface/:name ?port .
+    OPTIONAL { ?learnt :vlan ?vlan }
+  }
+}
+ORDER BY ?switch ?port
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:security_zones a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The firewall security zones of each device, their default action and the interfaces in each."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?zone ?default_action (GROUP_CONCAT(?interface; separator=",") AS ?interfaces) WHERE {
+  ?z a :Zone ;
+    :device/:id ?device ;
+    :name ?zone .
+  OPTIONAL { ?z :default_action ?default_action }
+  OPTIONAL { ?i :zone ?z ; :name ?interface }
+}
+GROUP BY ?device ?zone ?default_action
+ORDER BY ?device ?zone
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:zone_pair_policies a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The rulesets applied between two security zones (from zone, to zone), with their default action and their number of rules: which traffic between zones each governs."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?from_zone ?to_zone ?ruleset ?default_action (COUNT(DISTINCT ?rule) AS ?rules) WHERE {
+  ?rs a :Ruleset ;
+    :device/:id ?device ;
+    :name ?ruleset ;
+    :applied ?use .
+  ?use :from_zone/:name ?from_zone ;
+    :to_zone/:name ?to_zone .
+  OPTIONAL { ?rs :default_action ?default_action }
+  OPTIONAL { ?rs :rules ?rule }
+}
+GROUP BY ?device ?from_zone ?to_zone ?ruleset ?default_action
+ORDER BY ?device ?from_zone ?to_zone
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:ruleset_rules a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The rules of one firewall ruleset (here TRUST-DMZ) in fw_order: action, protocol, state, source, destination and destination port. An address object is written NAME (prefix, ...)."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?order ?action ?protocol ?state ?source ?destination ?port ?label WHERE {
+  ?rs a :Ruleset ;
+    :name "TRUST-DMZ" ;
+    :rules ?rule .
+  OPTIONAL { ?rule :order ?order }
+  OPTIONAL { ?rule :action ?action }
+  OPTIONAL { ?rule :protocol ?protocol }
+  OPTIONAL { ?rule :state ?state }
+  OPTIONAL { ?rule :source ?source }
+  OPTIONAL { ?rule :destination ?destination }
+  OPTIONAL { ?rule :destination_port ?port }
+  OPTIONAL { ?rule :label ?label }
+}
+ORDER BY ?order
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:blocking_rules a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The firewall rules that drop or reject traffic, with their ruleset, the zones it is applied between and what they match."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?ruleset ?from_zone ?to_zone ?order ?action ?protocol ?source ?destination ?port WHERE {
+  ?rs a :Ruleset ;
+    :device/:id ?device ;
+    :name ?ruleset ;
+    :rules ?rule .
+  ?rule :action ?action .
+  FILTER(LCASE(?action) IN ("drop", "reject", "deny"))
+  OPTIONAL { ?rs :applied ?use . ?use :from_zone/:name ?from_zone ; :to_zone/:name ?to_zone }
+  OPTIONAL { ?rule :order ?order }
+  OPTIONAL { ?rule :protocol ?protocol }
+  OPTIONAL { ?rule :source ?source }
+  OPTIONAL { ?rule :destination ?destination }
+  OPTIONAL { ?rule :destination_port ?port }
+}
+ORDER BY ?device ?ruleset ?order
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:rules_for_port a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Which firewall rules match one destination port (here 53, DNS), and what they do, in which ruleset between which zones. A port is a string: a number or a range (0-65535)."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?ruleset ?from_zone ?to_zone ?order ?action ?protocol ?source ?destination WHERE {
+  ?rs a :Ruleset ;
+    :device/:id ?device ;
+    :name ?ruleset ;
+    :rules ?rule .
+  ?rule :destination_port "53" ;
+    :action ?action .
+  OPTIONAL { ?rs :applied ?use . ?use :from_zone/:name ?from_zone ; :to_zone/:name ?to_zone }
+  OPTIONAL { ?rule :order ?order }
+  OPTIONAL { ?rule :protocol ?protocol }
+  OPTIONAL { ?rule :source ?source }
+  OPTIONAL { ?rule :destination ?destination }
+}
+ORDER BY ?device ?ruleset ?order
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:hook_policies a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The rulesets applied at a hook (table, chain, order) of a device or an interface (:at) instead of between two zones."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?ruleset ?table ?chain ?order ?at ?default_action WHERE {
+  ?rs a :Ruleset ;
+    :device/:id ?device ;
+    :name ?ruleset ;
+    :applied ?use .
+  ?use :table ?table .
+  OPTIONAL { ?use :chain ?chain }
+  OPTIONAL { ?use :order ?order }
+  OPTIONAL { ?use :at/:id ?at }
+  OPTIONAL { ?rs :default_action ?default_action }
+}
+ORDER BY ?device ?table ?chain ?order
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:detached_rulesets a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The rulesets applied nowhere: no zone pair and no hook uses them, so their rules filter nothing."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?ruleset ?default_action WHERE {
+  ?rs a :Ruleset ;
+    :device/:id ?device ;
+    :name ?ruleset .
+  FILTER NOT EXISTS { ?rs :applied ?use }
+  OPTIONAL { ?rs :default_action ?default_action }
+}
+ORDER BY ?device ?ruleset
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:nat_rules a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The NAT rules: type (source, destination), protocol, source and destination, the translation (such as masquerade), ports and the interfaces they key on."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?name ?type ?protocol ?source ?destination ?translation ?inbound ?outbound ?original_port ?translated_port WHERE {
+  ?nat a :NATRule ;
+    :device/:id ?device ;
+    :name ?name .
+  OPTIONAL { ?nat :nat_type ?type }
+  OPTIONAL { ?nat :protocol ?protocol }
+  OPTIONAL { ?nat :source ?source }
+  OPTIONAL { ?nat :destination ?destination }
+  OPTIONAL { ?nat :translation ?translation }
+  OPTIONAL { ?nat :inbound_interface/:id ?inbound }
+  OPTIONAL { ?nat :outbound_interface/:id ?outbound }
+  OPTIONAL { ?nat :original_port ?original_port }
+  OPTIONAL { ?nat :translated_port ?translated_port }
+}
+ORDER BY ?device ?name
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:dhcp_pools a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The DHCP pools: subnet, default gateway, DNS servers, domain name, lease, address range, and the device that serves them."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?pool ?subnet ?gateway (GROUP_CONCAT(?dns; separator=",") AS ?dns_servers) ?domain ?lease ?low ?high WHERE {
+  ?p a :DHCPPool ;
+    :device/:id ?device ;
+    :name ?pool .
+  OPTIONAL { ?p :subnet ?subnet }
+  OPTIONAL { ?p :gateway ?gateway }
+  OPTIONAL { ?p :dns_servers ?dns }
+  OPTIONAL { ?p :domain_name ?domain }
+  OPTIONAL { ?p :lease_seconds ?lease }
+  OPTIONAL { ?p :range_low ?low }
+  OPTIONAL { ?p :range_high ?high }
+}
+GROUP BY ?device ?pool ?subnet ?gateway ?domain ?lease ?low ?high
+ORDER BY ?device ?pool
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:dhcp_reservations a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The DHCP static mappings (reservations): the host name, its IP and MAC address, and the pool it is in."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?pool ?host ?ip ?mac WHERE {
+  ?p a :DHCPPool ;
+    :device/:id ?device ;
+    :name ?pool ;
+    :static_mappings ?mapping .
+  OPTIONAL { ?mapping :name ?host }
+  OPTIONAL { ?mapping :ip ?ip }
+  OPTIONAL { ?mapping :mac ?mac }
+}
+ORDER BY ?device ?pool ?ip
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:network_services a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The DHCP and DNS services of each device: the DNS resolver a DHCP service hands out and its pools."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?service ?label ?resolver (GROUP_CONCAT(?pool; separator=",") AS ?pools) WHERE {
+  ?d a :Device ;
+    :id ?device ;
+    :services ?s .
+  ?s :service ?service .
+  OPTIONAL { ?s :label ?label }
+  OPTIONAL { ?s :resolver ?resolver }
+  OPTIONAL { ?s :pools/:name ?pool }
+}
+GROUP BY ?device ?service ?label ?resolver
+ORDER BY ?device ?service
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:qos_classes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The QoS rules (traffic classes): the interface each is on, what it matches, its priority, guaranteed rate, shaping rate and ceilings."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?interface ?class ?match ?dscp ?priority ?rate ?shaping_rate ?class_ceiling ?circuit_ceiling WHERE {
+  ?q a :QoSRule ;
+    :device/:id ?device ;
+    :name ?class .
+  OPTIONAL { ?q :interface/:name ?interface }
+  OPTIONAL { ?q :match ?m . OPTIONAL { ?m :name ?match } OPTIONAL { ?m :dscp ?dscp } }
+  OPTIONAL { ?q :priority ?priority }
+  OPTIONAL { ?q :rate ?rate }
+  OPTIONAL { ?q :shaping_rate ?shaping_rate }
+  OPTIONAL { ?q :class_ceiling ?class_ceiling }
+  OPTIONAL { ?q :circuit_ceiling ?circuit_ceiling }
+}
+ORDER BY ?device ?interface ?class
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:mlag_settings a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The MLAG settings of the switches of an MLAG pair: domain, peer link, local interface, peer address and heartbeat."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?device ?domain ?peer_link ?local_interface ?peer_address ?heartbeat WHERE {
+  ?d a :Device ;
+    :id ?device ;
+    :mlag ?mlag .
+  OPTIONAL { ?mlag :domain ?domain }
+  OPTIONAL { ?mlag :peer_link/:name ?peer_link }
+  OPTIONAL { ?mlag :local_interface/:name ?local_interface }
+  OPTIONAL { ?mlag :peer_address_value ?peer_address }
+  OPTIONAL { ?mlag :heartbeat_address ?heartbeat }
+}
+ORDER BY ?device
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:mlag_ids a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The port channels of an MLAG pair tagged with an MLAG id, on each switch: the same id on both switches joins them."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+SELECT ?mlag_id ?device ?interface ?status WHERE {
+  ?i a :Interface ;
+    :mlag_id ?mlag_id ;
+    :device/:id ?device ;
+    :name ?interface .
+  OPTIONAL { ?i :admin_status ?status }
+}
+ORDER BY ?mlag_id ?device
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:graph_own_types a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The objects of a type the simple ontology does not declare (such as an address object no rule uses), written with the graph's own names in the prefix nm: (nm:AddressObject, nm:addr_prefix)."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX nm: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+SELECT ?object ?type ?key ?value WHERE {
+  ?object a ?type ;
+    ?key ?value .
+  FILTER(STRSTARTS(STR(?type), STR(nm:)) && ?key != rdf:type)
+}
+ORDER BY ?object ?key
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- ASK (true or false) and DESCRIBE (Turtle) -----------------------------------------------------------------
+
+ex:ask_interface_has_address a sh:SPARQLExecutable, sh:SPARQLAskExecutable ;
+    rdfs:comment "Yes or no: does one interface (here eth1.100 of firewall, id firewall:eth1.100) hold an IP address? An ASK answers true or false: a check after a change, such as an address removed or restored."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:ask """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+ASK {
+  ?i :id "firewall:eth1.100" ;
+    :addresses ?address .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:ask_interface_not_up a sh:SPARQLExecutable, sh:SPARQLAskExecutable ;
+    rdfs:comment "Yes or no: is any interface of the lab not administratively up, at any layer? When true, a SELECT on the same pattern lists them."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:ask """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+ASK {
+  ?i a :Interface .
+  { ?i :admin_status ?status } UNION { ?i :admin_status_L1 ?status }
+  UNION { ?i :admin_status_L2 ?status } UNION { ?i :admin_status_L3 ?status }
+  FILTER(LCASE(STR(?status)) != "up")
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:ask_devices_cabled a sh:SPARQLExecutable, sh:SPARQLAskExecutable ;
+    rdfs:comment "Yes or no: is one device (here firewall) cabled to another (here switch-access-1), an interface of one cabled to an interface of the other?"@en ;
+    sh:prefixes ex:prefixes ;
+    sh:ask """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+ASK {
+  ?a :device d:firewall ;
+    :cabled_to ?b .
+  ?b :device d:switch-access-1 .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:describe_object a sh:SPARQLExecutable ;
+    rdfs:comment "Everything the graph holds about one object, by its IRI (here the interface firewall:eth1, d:firewall:eth1), as Turtle: GraphDB's DESCRIBE gives the triples where it is the subject and those where it is the object (here the interfaces bound to it and the one cabled to it)."@en ;
+    sh:prefixes ex:prefixes ;
+    spex:describe """PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+DESCRIBE d:firewall:eth1
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:describe_device_interfaces a sh:SPARQLExecutable ;
+    rdfs:comment "Everything the graph holds about the interfaces of one device (here switch-access-1), as Turtle: a DESCRIBE with a WHERE clause describes each object the clause finds."@en ;
+    sh:prefixes ex:prefixes ;
+    spex:describe """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+DESCRIBE ?i WHERE {
+  ?i a :Interface ;
+    :device d:switch-access-1 .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+ex:describe_by_id a sh:SPARQLExecutable ;
+    rdfs:comment "Everything the graph holds about one object found by its id (here the default route of firewall, whose id holds a slash and spaces): match the :id string, rather than write the IRI, when the id has a character a prefixed name cannot hold."@en ;
+    sh:prefixes ex:prefixes ;
+    spex:describe """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
+DESCRIBE ?route WHERE {
+  ?route :id ?id .
+  FILTER(STRSTARTS(?id, "firewall:route:0.0.0.0/0"))
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
