@@ -12,7 +12,8 @@ interaction available for analysis without putting reasoning into the result the
 scorer reads. A "full" entry the file holds is then a single line in the server
 log (its title, its turn, the file's name), so the log a run's page streams shows
 the subject's actions rather than a whole prompt each turn; without a file the log
-gets the payload, as before.
+gets the payload, as before. An entry may give an `excerpt` (a model's words, cut
+short): the log line is then followed by one line of it, after `EXCERPT_PREFIX`.
 """
 from __future__ import annotations
 
@@ -23,6 +24,10 @@ from pathlib import Path
 from typing import Any
 
 from loguru import logger
+
+#: What sets an entry's excerpt apart in the log. The web interface colours the lines
+#: that start with it as the model's (webui/static/sut_log.js).
+EXCERPT_PREFIX = "         » "
 
 
 @dataclass
@@ -72,7 +77,7 @@ class Tracer:
     def path(self) -> Path | None:
         return self._path
 
-    def __call__(self, level: str, title: str, payload: Any) -> None:
+    def __call__(self, level: str, title: str, payload: Any, *, excerpt: str | None = None) -> None:
         if self.level == "off":
             return
         if level == "full" and self.level != "full":
@@ -80,9 +85,11 @@ class Tracer:
         if level == "full" and self._write(title, payload):
             # The file has it whole. The log, which a run's page streams live, keeps
             # one line: a whole prompt every turn would bury the subject's actions.
+            # The excerpt, when there is one, is a second line: what the model said.
             turn = payload.get("turn") if isinstance(payload, dict) else None
             where = f" (turn {turn})" if turn is not None else ""
-            logger.info("{}{} · whole in {}", title, where, self._path.name)
+            after = f"\n{EXCERPT_PREFIX}{excerpt}" if excerpt else ""
+            logger.info("{}{} · whole in {}{}", title, where, self._path.name, after)
             return
         full = self.level == "full"
         logger.info("{}\n{}", title, format_trace_payload(payload, full=full))

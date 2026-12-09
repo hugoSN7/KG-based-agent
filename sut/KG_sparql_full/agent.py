@@ -458,13 +458,16 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         event = operation_summary(operation, result, time.monotonic() - started, arguments)
         event["artifact_ref"] = None
         event["sparql"] = details
-        self.trace.record(event)
-        if not answer.get("ok"):
-            self.trace.failed_operations += 1
         if answer.get("ok") and "text" in answer:
             # The documents a search found, as sparql-llm writes them: their queries and shapes stay readable.
-            return str(answer["text"])
-        return json.dumps(answer, ensure_ascii=False)
+            reply = str(answer["text"])
+        else:
+            reply = json.dumps(answer, ensure_ascii=False)
+        # Printed with the call, shortened: a query's rows reach the run's page as they come.
+        self.trace.record(event, answer=reply)
+        if not answer.get("ok"):
+            self.trace.failed_operations += 1
+        return reply
 
     def _search(self, queries: list[str], doc_type: str) -> tuple[dict[str, Any], dict[str, Any]]:
         try:

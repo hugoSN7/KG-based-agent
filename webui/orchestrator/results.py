@@ -39,6 +39,8 @@ def verdict_from_result(payload: dict[str, Any]) -> dict[str, Any]:
     sut_result = payload.get("sut_result") or {}
     metrics = payload.get("metrics") or {}
     provenance = payload.get("provenance") or {}
+    counts = payload.get("operation_counts") or {}
+    invoke_sut = (payload.get("phase_durations") or {}).get("invoke_sut")
     diagnosis = metrics.get("diagnosis") if isinstance(metrics.get("diagnosis"), dict) else {}
     return {
         "benchmark_success": metrics.get("success"),
@@ -50,6 +52,13 @@ def verdict_from_result(payload: dict[str, Any]) -> dict[str, Any]:
         "lifecycle_status": str(payload.get("status", "unknown")).upper(),
         "sut_status": str(sut_result.get("status", "unknown")).upper(),
         "sut_verified": sut_result.get("verified"),
+        # What the episode cost the subject: the judge's own clock on the `invoke_sut`
+        # phase (the "phase invoke_sut: finished in" line), and the provider's token
+        # counts as the subject reported them. None where the record has neither.
+        "invoke_sut_seconds": round(invoke_sut, 1) if isinstance(invoke_sut, (int, float)) else None,
+        "total_tokens": counts.get("total_tokens"),
+        "input_tokens": counts.get("input_tokens"),
+        "output_tokens": counts.get("output_tokens"),
         "scenario": (payload.get("scenario") or {}).get("id"),
         "seed": provenance.get("scenario_seed"),
         "configured_model": provenance.get("configured_model"),

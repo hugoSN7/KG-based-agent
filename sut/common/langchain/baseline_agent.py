@@ -113,6 +113,19 @@ def _generation_records(response: Any) -> list[dict[str, Any]]:
     return records
 
 
+#: The most of a model's words the log shows under its response line; the trace file has them whole.
+RESPONSE_EXCERPT = 400
+
+
+def _response_excerpt(generations: list[dict[str, Any]], limit: int = RESPONSE_EXCERPT) -> str | None:
+    """What the model wrote besides its tool calls, on one line and cut to `limit`, or None
+    when it wrote nothing: its calls are the action lines that follow."""
+    text = " ".join(" ".join(str(record.get("text") or "").split()) for record in generations).strip()
+    if not text:
+        return None
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def _conclusion_in_text(state: Any) -> dict[str, Any] | None:
     """The conclusion the prompt asks for, when the model wrote it as text.
 
@@ -224,7 +237,8 @@ class RunUsageCallback(UsageMetadataCallbackHandler):
             # of the interaction the A2A report is not allowed to return. Pull the
             # fields out rather than dumping the object, whose repr says nothing.
             self.trace("full", "SUT model response",
-                       {"turn": self.llm_calls, "generations": generations})
+                       {"turn": self.llm_calls, "generations": generations},
+                       excerpt=_response_excerpt(generations))
         super().on_llm_end(response, **kwargs)
 
     def close_unanswered_turn(self, error: str) -> None:

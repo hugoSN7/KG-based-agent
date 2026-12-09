@@ -14,10 +14,7 @@ const state = document.getElementById("state");
 function append(line, source) {
   // An unnamed line is the launcher's: it is the only voice that is not a
   // process, so a line with nothing to attribute it to belongs there.
-  const pane = PANES[source] || PANES.launcher;
-  const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40;
-  pane.textContent += line + "\n";
-  if (atBottom) pane.scrollTop = pane.scrollHeight;
+  appendLogLine(PANES[source] || PANES.launcher, line, source);
 }
 
 function setState(name) {

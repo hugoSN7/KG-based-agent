@@ -25,7 +25,9 @@ from benchmarks.platforms.containerlab import (
 )
 from benchmarks.platforms.containerlab.ani import OBJECT_KINDS
 from sut.common.ani_report import (
+    ANSWER_PREFIX,
     SUBMISSION_OPERATION,
+    answer_lines,
     device_changes_from_ani_result,
     objective_from_validation,
     operation_line,
@@ -351,13 +353,17 @@ class ANITrace:
     #: The model's own calls recorded so far: the number `record` prints.
     _calls_printed: int = field(default=0, repr=False)
 
-    def record(self, event: dict[str, Any]) -> None:
+    def record(self, event: dict[str, Any], answer: Any = None) -> None:
         """File one operation, and print it as soon as it ended.
 
         The end-of-episode report lists every call, but only once the episode is
         over; printed here, a run's page shows the subject's actions as it takes
         them. Numbered as the report numbers them: a call the subject made on its
         own behalf (`source`) is not one of the model's and carries no number.
+
+        `answer`, what the tool sent back to the model, is printed under the line,
+        shortened (`answer_lines`), each line after `ANSWER_PREFIX`. One print for
+        both: two calls of one turn run at once, and their lines must not mix.
         """
         self.operations.append(event)
         if event.get("source"):
@@ -365,7 +371,9 @@ class ANITrace:
         else:
             self._calls_printed += 1
             prefix = f"{self._calls_printed}. "
-        print(f"{time.strftime('%H:%M:%S')} action {operation_line(event, prefix)}", flush=True)
+        lines = [f"{time.strftime('%H:%M:%S')} action {operation_line(event, prefix)}",
+                 *(ANSWER_PREFIX + line for line in answer_lines(answer))]
+        print("\n".join(lines), flush=True)
 
 
 class LangChainANIAdapter:
@@ -554,7 +562,7 @@ class LangChainANIAdapter:
         ) if value not in (default, None)}
         if paging:
             event["paging"] = paging
-        self.trace.record(event)
+        self.trace.record(event, answer=bounded)
         self.trace.device_changes.extend(changes)
         if operation in MUTATIONS:
             # Even refused: an indeterminate write is when an older pass is least safe.

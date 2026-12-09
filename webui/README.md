@@ -50,7 +50,10 @@ local tool, not a service to publish.
 5. **Runs the judge** (`benchmarks/run.py`), streaming its output to the page.
 6. **Stops the subject**, whether the episode succeeded, failed or raised.
 7. **Reads the result** it wrote and shows the verdict, with links to the result
-   and to the episode's report. The interface serves `reports/` read-only at
+   and to the episode's report. Beside the judge's checks, the verdict says what
+   the episode cost the subject: `invoke_sut_seconds` (the judge's own clock on
+   the `invoke_sut` phase) and the tokens the provider counted
+   (`total_tokens`, `input_tokens`, `output_tokens`). The interface serves `reports/` read-only at
    `/reports/`, and nothing outside it, so what the judge wrote opens in the
    browser.
 
@@ -61,6 +64,14 @@ them sits what the launcher itself did between the two: the port it freed, the
 subject it proved, the result it collected. Each pane scrolls on its own and
 sticks to the bottom only while it is already there, so reading back through the
 subject's output does not fight the judge's next line.
+
+The subject's pane colours who is speaking, with a legend above it
+(`static/sut_log.js`): each prompt sent to the model, each response of the model
+with the first words it wrote, each tool call it asked for, and under each call
+what the tool sent back to the model, shortened to 20 lines of 200 characters --
+a SPARQL query's rows as a table, any other JSON one line per field
+(`sut/common/ani_report.py`, `answer_lines`). The whole prompts and responses
+stay in the trace file the run's folder keeps (`traces/`).
 
 One run at a time, counting both pages: a launch while an episode or an
 campaign is in flight is refused, not queued, because both would deploy and

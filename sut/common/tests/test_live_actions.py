@@ -62,3 +62,50 @@ def test_without_a_file_the_log_gets_the_whole_full_entry(log_lines):
     assert tracer.begin_episode("episode") is None
     tracer("full", "SUT model response", {"turn": 1, "generations": ["y" * 5_000]})
     assert "y" * 5_000 in log_lines[0]
+
+
+def test_what_a_tool_answered_is_printed_under_its_call_a_querys_rows_as_a_table(capsys):
+    from sut.common.ani_report import ANSWER_PREFIX
+
+    trace = ANITrace()
+    answer = json.dumps({"ok": True, "form": "SELECT", "results": {
+        "columns": ["device", "next_hop"], "rows": [["dns-dmz", "172.16.3.254"], ["firewall", None]],
+        "row_count": 2}})
+    trace.record({"operation": "execute_sparql_query", "category": "tool", "ok": True,
+                  "duration_seconds": 0.1, "arguments": {"sparql_query": "SELECT"}}, answer=answer)
+    lines = capsys.readouterr().out.splitlines()
+
+    assert " action 1. [tool] execute_sparql_query " in lines[0]
+    assert all(line.startswith(ANSWER_PREFIX) for line in lines[1:])
+    assert [line[len(ANSWER_PREFIX):] for line in lines[1:]] == [
+        "form: SELECT",
+        "row_count: 2",
+        "device   | next_hop",
+        "---------+-------------",
+        "dns-dmz  | 172.16.3.254",
+        "firewall |",
+    ]
+
+
+def test_a_long_answer_is_cut_and_says_how_much_was_left_out():
+    from sut.common.ani_report import answer_lines
+
+    answer = json.dumps({"ok": True, "results": {"columns": ["n"], "rows": [[i] for i in range(100)]}})
+    lines = answer_lines(answer, max_lines=10, width=50)
+    assert len(lines) == 10
+    assert lines[-1].startswith("… 93 more lines (")
+    assert all(len(line) <= 50 for line in answer_lines("x" * 500, width=50))
+    assert answer_lines(None) == [] and answer_lines("") == []
+
+
+def test_the_models_words_follow_its_response_line(tmp_path, log_lines):
+    tracer = Tracer("full", tmp_path)
+    path = tracer.begin_episode("episode")
+    tracer("full", "SUT model response", {"turn": 2, "generations": []}, excerpt="Let me check the routes.")
+    tracer("full", "SUT model response", {"turn": 3, "generations": []})
+
+    from sut.common.trace import EXCERPT_PREFIX
+    assert log_lines[0].rstrip("\n").splitlines() == [
+        f"SUT model response (turn 2) · whole in {path.name}", f"{EXCERPT_PREFIX}Let me check the routes."]
+    # No words, no second line: the model only called tools, and the action lines say which.
+    assert log_lines[1].strip() == f"SUT model response (turn 3) · whole in {path.name}"

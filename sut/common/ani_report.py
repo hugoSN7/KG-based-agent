@@ -19,7 +19,9 @@ SELF_EXECUTE_MODE = "self_execute"
 
 __all__ = [
     "ANI_VERSION",
+    "ANSWER_PREFIX",
     "SELF_EXECUTE_MODE",
+    "answer_lines",
     "compact_text",
     "device_changes_from_ani_result",
     "objective_from_validation",
@@ -55,6 +57,92 @@ def operation_line(item: Mapping[str, Any], prefix: str = "") -> str:
     if item.get("error"):
         line += f" · error: {compact_text(item['error'], 160)}"
     return line
+
+
+#: What sets a tool's answer apart from the action line above it in the subject's log. The
+#: web interface colours the lines that start with it (webui/static/sut_log.js).
+ANSWER_PREFIX = "         │ "
+#: The most of one answer the log shows. The model got it whole and the trace file keeps it:
+#: the log only has to say what came back, as the run's page streams it.
+ANSWER_LINES = 20
+ANSWER_WIDTH = 200
+#: The widest a cell of a query's table is drawn, so one long value does not push the others away.
+ANSWER_CELL = 40
+
+
+def answer_lines(answer: Any, *, max_lines: int = ANSWER_LINES, width: int = ANSWER_WIDTH) -> list[str]:
+    """What a tool answered the model, in at most `max_lines` lines of at most `width` characters.
+
+    A query's rows (`results` with `columns` and `rows`, as the SPARQL subjects answer) are drawn as
+    a table; any other JSON object is one line per field, a list one line per item; text stays as
+    it is. `ok` and `operation` are left out: the action line already says them. A cut answer ends
+    on a line saying how much was left out.
+    """
+    text = str(answer if answer is not None else "").strip()
+    if not text:
+        return []
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = text
+    if isinstance(parsed, dict):
+        lines = _object_lines(parsed)
+    elif isinstance(parsed, list):
+        lines = [f"- {_one_line(item)}" for item in parsed]
+    else:
+        lines = text.splitlines()
+    lines = [_cut(line.rstrip(), width) for line in lines if line.strip()]
+    if len(lines) > max_lines:
+        left = len(lines) - (max_lines - 1)
+        lines = [*lines[: max_lines - 1], f"… {left} more lines ({len(text)} characters in all)"]
+    return lines
+
+
+def _object_lines(answer: Mapping[str, Any]) -> list[str]:
+    results = answer.get("results")
+    table = (results if isinstance(results, Mapping) and isinstance(results.get("columns"), list)
+             and isinstance(results.get("rows"), list) else None)
+    lines = []
+    fields = {key: value for key, value in answer.items() if key not in ("ok", "operation")}
+    if table is not None:
+        del fields["results"]
+        fields.update({key: value for key, value in table.items() if key not in ("columns", "rows")})
+    for key, value in fields.items():
+        if isinstance(value, list) and value:
+            lines.append(f"{key}: ({len(value)})")
+            lines.extend(f"  - {_one_line(item)}" for item in value)
+        else:
+            lines.append(f"{key}: {_one_line(value)}")
+    if table is not None:
+        lines.extend(_table_lines(table["columns"], table["rows"]))
+    return lines
+
+
+def _table_lines(columns: list[Any], rows: list[Any]) -> list[str]:
+    header = [str(column) for column in columns]
+    cells = [[_cut(_cell(value), ANSWER_CELL) for value in row] if isinstance(row, list) else [_one_line(row)]
+             for row in rows]
+    widths = [max([len(name), *(len(row[index]) for row in cells if index < len(row))])
+              for index, name in enumerate(header)]
+
+    def drawn(values: list[str]) -> str:
+        return " | ".join(value.ljust(widths[index]) if index < len(widths) else value
+                          for index, value in enumerate(values)).rstrip()
+
+    return [drawn(header), "-+-".join("-" * width for width in widths), *(drawn(row) for row in cells)]
+
+
+def _cell(value: Any) -> str:
+    return "" if value is None else _one_line(value)
+
+
+def _one_line(value: Any) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return " ".join(text.split())
+
+
+def _cut(text: str, width: int) -> str:
+    return text if len(text) <= width else text[: width - 1] + "…"
 
 
 #: What the judge hands a subject for its ANI and not for its model: the rate the protected

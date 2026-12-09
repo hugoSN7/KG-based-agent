@@ -12,10 +12,7 @@ const body = document.querySelector("#cells tbody");
 const rows = new Map();
 
 function append(line, source) {
-  const pane = PANES[source] || PANES.launcher;
-  const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40;
-  pane.textContent += line + "\n";
-  if (atBottom) pane.scrollTop = pane.scrollHeight;
+  appendLogLine(PANES[source] || PANES.launcher, line, source);
 }
 
 function setState(name) {
