@@ -7,6 +7,7 @@ GraphDB by an rdflib graph, fastembed by a bag of words (conftest)."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,16 +18,16 @@ from rdflib.compare import isomorphic
 
 from sut.KG_full_context import graph as full_graph
 from sut.KG_full_context.agent import superseded
-from sut.KG_simple_context import simple
 from sut.KG_sparql_full import index as index_module
 from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 from sut.KG_sparql_full.tests.test_kg_sparql_full import FakeANI, SUBMIT, TASK, WRITE, answer_of, call, model_replying
 from sut.KG_sparql_full.tests.test_kg_sparql_full import port_down, rows, sent
+from sut.KG_sparql_full.verifications.content import shared_labels
 
 import sut.KG_sparql_simple as subject
 from sut.KG_sparql_simple import agent as agent_module
-from sut.KG_sparql_simple import rdf
+from sut.KG_sparql_simple import rdf, simple
 from sut.KG_sparql_simple.vocabulary import SIMPLE
 
 KGSparqlSimpleAgent, KGSparqlSimpleConfig = subject.KGSparqlSimpleAgent, subject.KGSparqlSimpleConfig
@@ -40,6 +41,10 @@ EMPTY_ON_CAMPUS_SMALL = {"interfaces_not_up", "ask_interface_not_up", "discard_r
                          "detached_rulesets", "hook_policies", "mlag_settings", "mlag_ids"}
 
 PORT_STATUS = "SELECT ?status WHERE { d:firewall:eth1 :admin_status|:admin_status_L1 ?status }"
+#: The objects of the healthy campus_small in the simple ontology: 15 devices (5 of them the inventory's user
+#: endpoints), 33 interfaces, 29 routes (12 of them connected), 6 zones, 11 rulesets, 2 NAT rules, 4 DHCP pools, 8 QoS
+#: rules, and one object of the graph's own type.
+OBJECTS = 109
 
 
 @pytest.fixture(scope="module")
@@ -78,9 +83,9 @@ def test_the_healthy_graph_is_the_pipelines_written_in_the_simple_ontology(healt
 
 
 def test_every_object_is_a_node_at_its_id_typed_and_keyed(healthy):
-    nodes, _triples = full_graph.graph_nodes(sparql.HEALTHY)
+    nodes, _triples = full_graph.graph_nodes(rdf.PIPELINE_HEALTHY)
     objects = simple.simplify(nodes).objects
-    assert len(objects) == len(set(healthy.subjects(S.id, None))) == 92
+    assert len(objects) == len(set(healthy.subjects(S.id, None))) == OBJECTS
     for obj in objects:
         node = rdf.iri(obj["id"])
         assert (node, S.id, rdflib.Literal(obj["id"])) in healthy
@@ -101,7 +106,7 @@ def test_an_id_is_written_as_a_prefixed_name_a_query_can_hold(healthy):
 
 @pytest.mark.parametrize("object_id, local", [
     ("firewall:eth1.100", "firewall:eth1.100"),
-    ("firewall:route:0.0.0.0/0 via 10.0.3.1", "firewall:route:0.0.0.0%2F0%20via%2010.0.3.1"),
+    ("firewall:route:default:0.0.0.0/0", "firewall:route:default:0.0.0.0%2F0"),
     ("firewall:nat:100 (KG trust->untrust)", "firewall:nat:100%20%28KG%20trust-%3Euntrust%29"),
     ("-lead", "%2Dlead"), ("end.", "end%2E"), ("café~", "caf%C3%A9%7E"),
 ])
@@ -124,6 +129,86 @@ def test_what_the_ontology_does_not_declare_is_kept_in_nm(healthy):
         (subject, RDF.type, rdflib.URIRef(rdf.NM_NS + "AddressObject")) in healthy
         or (subject, RDF.type, rdflib.URIRef(rdf.NM_NS + "NetworkGroup")) in healthy
         for subject in healthy.subjects(kept, None))
+
+
+# --- simpleV2 ----------------------------------------------------------------------------------
+
+def test_the_user_endpoints_are_inventory_devices_with_their_cabled_interfaces(healthy):
+    """The lab's declared topology gives each user endpoint a Device with :fact_kind "inventory", no OS, and its
+    cabled interfaces; the devices whose configuration was read have no :fact_kind."""
+    inventory = {str(node) for node in healthy.subjects(S.fact_kind, rdflib.Literal("inventory"))}
+    assert inventory == {str(rdf.iri(name)) for name in
+                         ("external1", "host-access-1", "host-access-2", "host-access-3", "host-access-4")}
+    assert all((rdflib.URIRef(node), S.os, None) not in healthy for node in inventory)
+    assert (rdf.iri("host-access-1:eth1"), S.cabled_to, rdf.iri("switch-access-1:Ethernet3")) in healthy
+    assert (rdf.iri("switch-access-1:Ethernet3"), S.cabled_to, rdf.iri("host-access-1:eth1")) in healthy
+    assert simple.device_names(simple.simplify(full_graph.graph_nodes(rdf.PIPELINE_HEALTHY)[0]).objects) == [
+        "dns-access-4", "dns-dmz", "firewall", "router-wan", "sftp-dmz", "srv-site", "switch-access-1",
+        "switch-access-2", "wan-edge", "web-dmz"]
+
+
+def test_a_route_is_named_by_its_vrf_and_destination_and_a_connected_one_by_its_exit():
+    """A route's id is <device>:route:<vrf>:<destination>, never its next hop; a connected route names its exit
+    interface and has no next hop."""
+    healthy = sparql.read_turtle(rdf.HEALTHY)
+    ids = [str(value) for route in healthy.subjects(RDF.type, S.Route) for value in healthy.objects(route, S.id)]
+    assert len(ids) == 29 and not any(" via " in value for value in ids)
+    connected = rdf.iri("firewall:route:default:10.0.0.0/24")
+    assert (connected, S.protocol, rdflib.Literal("connected")) in healthy
+    assert (connected, S.interface, rdf.iri("firewall:eth1.100")) in healthy
+    assert (connected, S.next_hop, None) not in healthy
+    default = rdf.iri("firewall:route:default:0.0.0.0/0")
+    assert (default, S.next_hop, rdflib.Literal("192.168.122.1")) in healthy
+
+
+def test_the_new_device_keys_are_typed_as_the_ontology_ranges_them(healthy):
+    """:arp_observed_at and :mac_observed_at are xsd:dateTime, :ip_forwarding a boolean; ForwardingL3 is no
+    process any more."""
+    firewall, switch = rdf.iri("firewall"), rdf.iri("switch-access-1")
+    [read_at] = healthy.objects(firewall, S.arp_observed_at)
+    assert read_at.datatype == rdflib.XSD.dateTime and read_at == next(healthy.objects(firewall, S.mac_observed_at))
+    assert (firewall, S.ip_forwarding, rdflib.Literal(True)) in healthy
+    assert (switch, S.ip_forwarding, rdflib.Literal(False)) in healthy
+    assert (None, S.processes, rdflib.Literal("ForwardingL3")) not in healthy
+    schema = sparql.base_schema(SIMPLE)[rdf.SIMPLE_NS + "Device"]
+    assert schema[rdf.SIMPLE_NS + "arp_observed_at"] == [str(rdflib.XSD.dateTime)]
+    assert {rdf.SIMPLE_NS + key for key in ("fact_kind", "ip_forwarding", "mac_observed_at")} <= set(schema)
+
+
+def test_simplev2_names_no_inverse():
+    assert sparql.inverses(SIMPLE) == {}
+
+
+SHARED_ETH1 = "SELECT ?address WHERE { ?i a :Interface ; :name \"eth1\" ; :addresses ?address }"
+
+
+@pytest.mark.parametrize("query, shared", [
+    (SHARED_ETH1, 7),
+    # Its device named: one interface matches.
+    ("SELECT ?address WHERE { ?i :name \"eth1\" ; :device d:firewall ; :addresses ?address }", 0),
+    # The interface selected: each row says which.
+    ("SELECT ?i ?address WHERE { ?i :name \"eth1\" ; :addresses ?address }", 0),
+    # A name one object carries.
+    ("SELECT ?d WHERE { ?z a :Zone ; :name \"TRUST\" ; :device ?d }", 0),
+])
+def test_a_name_several_objects_share_is_said_with_the_device_that_keeps_one(healthy, query, shared):
+    """KG_sparql_full's shared-label note, on the simple ontology's :name, the device kept by its :id."""
+    checked = sparql.check(query, sparql.base_schema(SIMPLE), SIMPLE)
+    found = shared_labels.shared_labels(checked.sent, healthy, SIMPLE.device_class, SIMPLE.names, SIMPLE.device_name)
+    assert sum(len(item.nodes) for item in found) == shared
+    if shared:
+        note = agent_module._full.shared_label_note(found[0], SIMPLE)
+        assert note.startswith('"eth1" is the name of 7 nodes this query matches (d:dns-access-4:eth1, ')
+        assert note.endswith('Select ?i, or keep one of them (?i :device/:id "dns-access-4").')
+
+
+def test_the_answer_says_when_rows_come_from_several_objects_of_one_name(tmp_path, store, simple_index, builds):
+    report, model = run(tmp_path, store, simple_index, call("execute_sparql_query", 0, sparql_query=SHARED_ETH1),
+                        SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["ok"] is True and answer["shared_label"].startswith('"eth1" is the name of 7 nodes')
+    [row] = rows(report)
+    assert row["sparql"]["shared_labels"] == [{"variable": "i", "label": "eth1", "nodes": 7}]
 
 
 # --- the vocabulary, the schema and the examples -----------------------------------------------
@@ -154,7 +239,7 @@ def test_results_write_objects_in_d_keys_in_the_colon_and_parts_as_blank_nodes(h
                            sparql.base_schema(SIMPLE), SIMPLE)
     answer = json.loads(healthy.query(checked.sent).serialize(format="json"))
     [[route, interface, rule]] = json.loads(sparql.format_results("SELECT", answer, None, vocabulary=SIMPLE).text)["rows"]
-    assert route == "d:firewall:route:0.0.0.0%2F0%20via%20192.168.122.1" and interface == "d:firewall:eth6"
+    assert route == "d:firewall:route:default:0.0.0.0%2F0" and interface == "d:firewall:eth6"
     assert rule.startswith("_:")
 
 
@@ -191,7 +276,7 @@ def _down(graph):
 
 
 def _discard(graph):
-    graph.set((rdf.iri("wan-edge:route:10.1.0.0/24 via N/A"), S.discard, rdflib.Literal(True)))
+    graph.set((rdf.iri("wan-edge:route:default:10.1.0.0/24"), S.discard, rdflib.Literal(True)))
 
 
 def _drop(graph):
@@ -267,6 +352,17 @@ def test_the_prompt_reads_the_graph_in_sparql_in_the_simple_ontology():
     assert not any(name in prompt for name in ("get_running_config", "get_state", "get_object", "get_topology"))
 
 
+def test_the_prompt_names_every_key_the_ontology_declares():
+    """The # Ontology section is written by hand: each key of simpleV2 is in it, or, spelled otherwise there, in
+    # Reading the graph (`:vrf_type`, `:arp_type`, the per-layer keys)."""
+    prompt = (ROOT / "sut" / "KG_sparql_simple" / "prompts" / "default.txt").read_text()
+    ontology = prompt.split("\n# Ontology\n", 1)[1].split("\n# ", 1)[0]
+    reading = prompt.split("\n# Reading the graph\n", 1)[1].split("\n# ", 1)[0]
+    written = set(re.findall(r"`:?([A-Za-z0-9_]+)`", ontology)) | set(re.findall(r"`:([A-Za-z0-9_]+)`", reading))
+    keys = {str(prop)[len(rdf.SIMPLE_NS):] for props in rdf.tbox().keys.values() for prop in props}
+    assert keys - written == set()
+
+
 def test_the_simple_graph_is_loaded_before_the_first_turn(tmp_path, store, simple_index, builds):
     report, model = run(tmp_path, store, simple_index, call("execute_sparql_query", 0, sparql_query=PORT_STATUS),
                         SUBMIT)
@@ -277,10 +373,12 @@ def test_the_simple_graph_is_loaded_before_the_first_turn(tmp_path, store, simpl
     record = report["execution"]["knowledge_graph_before_first_turn"]
     loaded = record["graphdb"]
     assert loaded["ok"] is True and loaded["triples"] == len(sparql.read_turtle(rdf.HEALTHY)) == record["ontology"]["triples"]
-    assert record["ontology"]["objects"] == 92 and record["ontology"]["objects_by_type"]["Device"] == 10
+    assert record["ontology"]["objects"] == OBJECTS and record["ontology"]["objects_by_type"]["Device"] == 15
     assert graph_message.startswith(agent_module.GRAPH_HEADER)
-    assert f": 92 objects, {loaded['triples']} triples." in graph_message
-    assert f"{agent_module.DEVICES_LEAD}dns-access-4, dns-dmz, firewall," in graph_message
+    assert f": {OBJECTS} objects, {loaded['triples']} triples." in graph_message
+    # The devices whose configuration was read; the user endpoints, inventory Devices, are said apart.
+    assert f"{agent_module.DEVICES_LEAD}dns-access-4, dns-dmz, firewall, router-wan, sftp-dmz, srv-site, " \
+           "switch-access-1, switch-access-2, wan-edge, web-dmz." in graph_message
     # The repository holds the simple graph, not the pipeline's.
     assert isomorphic(store.graphs[agent_module.DEFAULT_REPOSITORY], sparql.read_turtle(rdf.HEALTHY))
     built = Path(record["directory"]) / rdf.BUILT_FOLDER / rdf.HEALTHY_FILE
@@ -297,10 +395,10 @@ def test_a_change_reloads_the_rebuilt_graph_in_the_simple_ontology(tmp_path, sto
     assert json.loads(answer_of(model, 2, 1))["results"]["rows"] == [["down"]]
     later = {message_id: content for _kind, content, message_id in sent(model, 2)}
     assert later["knowledge_graph_0"] == superseded(agent_module.BUILT_BEFORE_FIRST_TURN, ["update_object"])
-    assert "92 objects" in later["knowledge_graph_1"] and "Every query reads this graph from now on." in later[
+    assert f"{OBJECTS} objects" in later["knowledge_graph_1"] and "Every query reads this graph from now on." in later[
         "knowledge_graph_1"]
     [rebuild] = report["execution"]["knowledge_graph_after_changes"]
-    assert rebuild["graphdb"]["ok"] is True and rebuild["ontology"]["objects"] == 92
+    assert rebuild["graphdb"]["ok"] is True and rebuild["ontology"]["objects"] == OBJECTS
 
 
 def test_a_graph_that_cannot_be_written_in_the_simple_ontology_is_said(tmp_path, store, simple_index, builds,

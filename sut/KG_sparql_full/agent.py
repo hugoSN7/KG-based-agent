@@ -1,8 +1,11 @@
-"""KG_sparql_full: KG_full_context's graph, loaded in GraphDB and read in SPARQL, with sparql-llm's retrieval and validation.
+"""KG_sparql_full: the lab's graph in the baseV2 ontology, loaded in GraphDB and read in SPARQL, with sparql-llm's
+retrieval and validation.
 
-The graph is KG_full_context's (`KGFullContextAgent`): the same evidence, pipeline, stages and ontology, built before
-the first turn and again after each change the model makes to the network (`GraphMessages`). The model is not handed
-it: each build is loaded into a GraphDB repository (`graphdb.GraphDB.load`), and the model reads it with SPARQL.
+The graph is built by this subject's own pipeline (`graph.build_graph`, graph_management/generation), in baseV2
+(ontology/ontologyMultiLayers.ttl): the evidence KG_full_context reads, and the lab's declared topology for the cables
+and the user endpoints, which the graph holds as inventory devices. It is built before the first turn and again after
+each change the model makes to the network (KG_full_context's `GraphMessages`). The model is not handed it: each
+build is loaded into a GraphDB repository (`graphdb.GraphDB.load`), and the model reads it with SPARQL.
 
 Before the first turn, after the graph's message (what was loaded, the device names, the nodes the graph leaves
 out), the subject joins what sparql-llm's agent retrieves before it answers (its `retrieve` node): the query examples
@@ -11,14 +14,16 @@ and the class schemas closest to the task, searched with the intent and each pub
 
 The model has the three tools of sparql-llm's MCP server, written here: `search_sparql_examples`,
 `search_sparql_classes`, `execute_sparql_query`; and KG_full_context's five, which read no device. A query is checked
-before it runs (`sparql.check`: prefixes declared, updates and federated queries refused, sparql-llm's validation
-against the graph's schema as warnings), runs without inference within `query_seconds`, and comes back at most
-`sparql.MAX_ROWS` rows, cut to `max_context_chars`. Each SPARQL call is a row of `ani_operations` (category `tool`, no
+before it runs (`sparql.check`, verifications/syntaxical: prefixes declared, updates and federated queries
+refused, sparql-llm's validation against the graph's schema as warnings), runs without inference within `query_seconds`, and comes back at most
+`sparql.MAX_ROWS` rows, cut to `max_context_chars`. A SELECT's answer says when a label it writes for a node it does
+not select is carried by several of the nodes it matches (verifications/content, `shared_label`). Each SPARQL call is a row of `ani_operations` (category `tool`, no
 `source`: the model's call) with a `sparql` object for the record and the report.
 
 KG_sparql_simple subclasses the adapter and the agent: the adapter's `vocabulary` (prefixes, schema, examples,
 documents), `descriptions`, `graph_header` and `graph_text` are what a subject that loads the graph in other terms
-changes, and the rest stays this subject's.
+changes, with the lead of the lab's nodes outside the graph (`outside_lead`, in the simple ontology's words), and the
+rest stays this subject's.
 """
 from __future__ import annotations
 
@@ -46,12 +51,13 @@ from sut.common.langchain.v2_agent import LangChainAgentV2
 from sut.common.langchain.v2_tools import UpdateObjectArguments as V2UpdateObjectArguments
 
 from sut.KG_full_context import agent as _full
-from sut.KG_full_context import graph as _graph
 
+from . import graph as _graph
 from . import index as _index
 from . import sparql
 from .graphdb import DEFAULT_REPOSITORY, DEFAULT_URL, GraphDB
 from .sparql_llm.formatting import format_docs
+from .verifications.content import shared_labels as _shared
 
 KGFullContextAgent = _full.KGFullContextAgent
 KGFullContextANIAdapter = _full.KGFullContextANIAdapter
@@ -60,8 +66,6 @@ BUILT_BEFORE_FIRST_TURN = _full.BUILT_BEFORE_FIRST_TURN
 GRAPH_SOURCE = _full.GRAPH_SOURCE
 GraphMessages = _full.GraphMessages
 outside_attachments = _full.outside_attachments
-outside_block = _full.outside_block
-device_names = _full.device_names
 
 #: The tools of sparql-llm's MCP server, offered before KG_full_context's.
 SPARQL_TOOLS = ("search_sparql_examples", "search_sparql_classes", "execute_sparql_query")
@@ -89,14 +93,39 @@ def graph_header(built: str = BUILT_BEFORE_FIRST_TURN) -> str:
 GRAPH_HEADER = graph_header()
 
 #: Said before the device names: the names the tools take, and that a node's id is none of them.
-DEVICES_LEAD = ("Devices, by the name the tools take (the rdfs:label of each :PhysicalChassis; a node's id, such as "
-                ":OS_VyOS_firewall, is not a device name): ")
+DEVICES_LEAD = ("Devices whose configuration the graph holds, by the name the tools take (the rdfs:label of each "
+                ":Device; a node's id, such as :Device_firewall, is not a device name): ")
+#: Said before the lab's nodes whose configuration was not read: the user endpoints, which the graph holds as
+#: inventory devices (`graph.inventory_facts`).
+OUTSIDE_LEAD = ("Nodes of the lab whose configuration the graph does not hold (user endpoints), by the name the tools "
+                "take: the graph has each from the lab's declared topology only, as a :Device with :factKind "
+                "\"inventory\", its chassis and its cabled ports, and shows its addresses only as entries in the ARP "
+                "and MAC tables of the devices that learnt them. Each with the ports it shares a segment with, as the "
+                "declared topology gives them (the lab as designed, not its state):")
+#: The fact kind of what only the lab's declared topology states (`fact_kind.INVENTORY`).
+INVENTORY = "inventory"
 
 #: How a node is named where v2 says "as get_topology_simple lists it".
-NODE = "One node name: a device's name, the rdfs:label of its :PhysicalChassis in the graph."
+NODE = "One node name: a device's name, the rdfs:label of its :Device in the graph."
 #: How a ping's source is named, where v2 says "the node".
-SOURCE = ("icmp: the node the pings are sent from, by its name: a device's name (the rdfs:label of its "
-          ":PhysicalChassis), or as the public validation names the ends of its pings. A node's id is not a node name.")
+SOURCE = ("icmp: the node the pings are sent from, by its name: a device's name (the rdfs:label of its :Device), "
+          "or as the public validation names the ends of its pings. A node's id is not a node name.")
+
+
+def _types(node: dict[str, Any]) -> list[str]:
+    return node["type"] if isinstance(node.get("type"), list) else [node.get("type")]
+
+
+def device_names(nodes: list[dict[str, Any]]) -> list[str]:
+    """The label of every :Device of these nodes whose configuration was read (not the inventory's alone), sorted."""
+    return sorted({str(node["label"]) for node in nodes
+                   if node.get("label") and "Device" in _types(node)
+                   and INVENTORY not in (node.get("values") or {}).get("factKind", [])})
+
+
+def outside_block(attachments: list[str], lead: str = OUTSIDE_LEAD) -> str:
+    """The lines on the lab's nodes whose configuration the graph does not hold, or nothing when there are none."""
+    return "\n".join([lead, *(f"- {line}" for line in attachments)]) if attachments else ""
 
 
 class UpdateObjectArguments(V2UpdateObjectArguments):
@@ -142,9 +171,11 @@ DESCRIPTIONS = {
         "relevant classes schemas in ShEx format."),
     "execute_sparql_query": (
         "Execute a SPARQL query on the lab's knowledge graph. The query is checked first: undeclared prefixes of "
-        "the graph (:, rdf, rdfs, owl, xsd) are declared, an update or a federated query (SERVICE) is refused, and "
-        "a class the graph does not have or a predicate a class does not carry comes back as a warning beside the "
-        "results. If the query returns no results, make it less restrictive (e.g. case-insensitive CONTAINS or "
+        "the graph (:, rdf, rdfs, owl, xsd) are declared, a name of one of them written after `:` (`:rdfs:label`) "
+        "is read with its own prefix (`rdfs:label`), a named inverse the graph never stores (`:hosts`) is read as "
+        "the relation it is the inverse of, walked backwards (`^:hostedOn`), an update or a federated query "
+        "(SERVICE) is refused, and a class the graph does not have, a predicate a class does not carry or a "
+        "selected variable no pattern binds comes back as a warning beside the results. If the query returns no results, make it less restrictive (e.g. case-insensitive CONTAINS or "
         "REGEX instead of exact string match, no variable overridden with BIND), or break it down in smaller parts "
         "and check them one by one. Returns, for a SELECT, its columns and rows (at most "
         f"{sparql.MAX_ROWS}, with the total number of rows), each IRI of the graph written :local; for an ASK, a "
@@ -154,10 +185,11 @@ DESCRIPTIONS = {
 
 def graph_lines(nodes: list[dict[str, Any]], report: dict[str, Any], load: dict[str, Any] | None,
                 outside: list[str], built: str, rebuilt: bool, *, header: Any = graph_header,
-                devices_lead: str = DEVICES_LEAD, names: list[str] | None = None, counted: str | None = None) -> str:
+                devices_lead: str = DEVICES_LEAD, names: list[str] | None = None, counted: str | None = None,
+                outside_lead: str = OUTSIDE_LEAD) -> str:
     """The message about one build: what was loaded and when, or why it was not; the device names; the lab's nodes
-    the graph does not describe. A subject that writes the graph otherwise (KG_sparql_simple) gives its own
-    `header`, `devices_lead`, device `names` and what it `counted` (`366 nodes` here)."""
+    whose configuration the graph does not hold. A subject that writes the graph otherwise (KG_sparql_simple) gives
+    its own `header`, `devices_lead`, device `names`, what it `counted` (`363 nodes` here) and `outside_lead`."""
     lines = [header(built)]
     stamp = time.strftime("%H:%M:%S UTC", time.gmtime())
     if load is not None and load.get("ok"):
@@ -171,10 +203,54 @@ def graph_lines(nodes: list[dict[str, Any]], report: dict[str, Any], load: dict[
     names = device_names(nodes) if names is None else names
     if names:
         lines.append(f"{devices_lead}{', '.join(names)}.")
-    block = outside_block(list(outside))
+    block = outside_block(list(outside), outside_lead)
     if block:
         lines.append(block)
     return "\n\n".join(lines)
+
+
+def rewritten_note(rewritten: list[tuple[str, str]]) -> str:
+    """What the answer says of the names `check` rewrote (`:rdfs:label` read as `rdfs:label`)."""
+    pairs = ", ".join(f"{written} as {read}" for written, read in rewritten)
+    return (f"read {pairs}: a name of another prefix is written with that prefix alone, without `:` before it "
+            "(`:rdfs:label` would name a predicate of the graph's namespace that no node carries).")
+
+
+def inverted_note(inverted: list[tuple[str, str]]) -> str:
+    """What the answer says of the named inverses `check` read backwards (`:macTableOf` read as `^:hasMACTable`)."""
+    pairs = ", ".join(f"{written} as {read}" for written, read in inverted)
+    return (f"read {pairs}: the graph never stores a named inverse, and reads it as the relation it is the inverse "
+            "of, walked backwards with `^`.")
+
+
+def unbound_note(unbound: list[str], bound: list[str]) -> str:
+    """What the answer says of the variables a SELECT projects and no pattern of its WHERE binds."""
+    names = ", ".join(f"?{name}" for name in unbound)
+    one = len(unbound) == 1
+    binds = ", ".join(f"?{name}" for name in bound) or "no variable"
+    return (f"{names} {'is' if one else 'are'} selected but no pattern of the query binds {'it' if one else 'them'}: "
+            f"{'its column is' if one else 'their columns are'} empty in every row. The query binds {binds}.")
+
+
+#: How many of the nodes a shared label matches its note names.
+SHARED_SHOWN = 6
+
+
+def shared_label_note(shared: _shared.SharedLabel, vocabulary: sparql.Vocabulary = sparql.FULL) -> str:
+    """What the answer says of a label the query writes for a node it does not select, which several nodes it
+    matches carry (`verifications/content/shared_labels.py`): the nodes, and how to keep one."""
+    ids = [sparql.compact(node, vocabulary) for node in shared.nodes]
+    listed = ", ".join(ids[:SHARED_SHOWN]) + (", ..." if len(ids) > SHARED_SHOWN else "")
+    variable = f"?{shared.variable}"
+    word = sparql.local_name(shared.predicate)
+    note = (f'"{shared.label}" is the {word} of {len(ids)} nodes this query matches ({listed}), and {variable} is not '
+            f"selected: a row does not say which of them it comes from, unless another column does. Select {variable}")
+    if shared.path and shared.device is not None:
+        steps = "/".join(("^" if backwards else "") + sparql.compact(predicate, vocabulary)
+                         for predicate, backwards in shared.path)
+        name = sparql.compact(vocabulary.device_name, vocabulary)
+        note += f', or keep one of them ({variable} {steps}/{name} "{shared.device}")'
+    return note + "."
 
 
 def retrieved_text(examples: list[dict[str, Any]], classes: list[dict[str, Any]]) -> str:
@@ -221,7 +297,7 @@ class KGSparqlFullConfig(KGFullContextConfig):
 class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     """KG_full_context's adapter, which loads each graph it builds into GraphDB and offers the SPARQL tools."""
 
-    #: How the graph is built: KG_full_context's (`graph.build_graph`); a test stands in for it.
+    #: How the graph is built: this subject's pipeline, in baseV2 (`graph.build_graph`); a test stands in for it.
     build_turtle = staticmethod(_graph.build_graph)
     #: The graph's terms: its queries' prefixes, its schema, its documents (KG_sparql_simple has its own).
     vocabulary: ClassVar[sparql.Vocabulary] = sparql.FULL
@@ -229,6 +305,8 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     descriptions: ClassVar[dict[str, str]] = DESCRIPTIONS
     update_object_arguments: ClassVar[type] = UpdateObjectArguments
     execute_validation_arguments: ClassVar[type] = ExecuteValidationArguments
+    #: Said before the lab's nodes whose configuration the graph does not hold.
+    outside_lead: ClassVar[str] = OUTSIDE_LEAD
     #: Where the builds are written, under the artifact directory.
     artifact_name: ClassVar[str] = "kg_sparql_full"
 
@@ -245,6 +323,9 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.graph_version: int | None = None
         #: The schema a query is checked against: the base schema and what the last build loaded holds.
         self.schema = sparql.schema_for_validation(vocabulary=self.vocabulary)
+        #: The last build's Turtle, in rdflib: what GraphDB holds once it is loaded, where a shared label's nodes
+        #: are found (`verifications/content`).
+        self.graph: Any = None
         #: What the retrieval before the first turn did, for the record.
         self.retrieval: dict[str, Any] | None = None
         #: The SPARQL calls made, and those refused past `graph_call_limit`.
@@ -259,7 +340,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     # --- the graph -------------------------------------------------------------------------
 
     def build_graph(self, adapter: Any, directory: Path, source: str) -> tuple[list[dict[str, Any]] | None, dict[str, Any]]:
-        """KG_full_context's build (called as it calls its static one, the adapter first), and where it wrote the
+        """The build (called as KG_full_context calls its static one, the adapter first), and where it wrote the
         Turtle the load reads."""
         self.built_directory = Path(directory)
         return self.build_turtle(adapter, directory, source)
@@ -278,6 +359,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             return {**(self.graphdb.describe() if self.graphdb else {}), "ok": False,
                     "error": f"the Turtle could not be read: {type(exc).__name__}: {exc}"[:400]}
         self.schema = sparql.schema_for_validation(turtle, self.vocabulary)
+        self.graph = turtle
         if self.graphdb is None:
             return {"ok": False, "error": "no GraphDB is configured"}
         load = self.graphdb.load(directory, expected=len(turtle))
@@ -304,7 +386,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             message = (f"{self.graph_header(BUILT_BEFORE_FIRST_TURN)}\n\nThe knowledge graph could not be built: "
                        f"{report.get('error')}")
             if attachments:
-                message += "\n\n" + outside_block(attachments)
+                message += "\n\n" + outside_block(attachments, self.outside_lead)
             extra: dict[str, Any] = {}
         else:
             load = self.load_graph(0)
@@ -402,7 +484,9 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         checked = sparql.check(query, self.schema, self.vocabulary)
         details: dict[str, Any] = {
             "query": query, "fixed_query": checked.fixed_query, "form": checked.form,
-            "validation_errors": checked.errors, "graph_version": self.graph_version,
+            "rewritten": [list(pair) for pair in checked.rewritten],
+            "inverted": [list(pair) for pair in checked.inverted],
+            "validation_errors": checked.errors, "unbound": checked.unbound, "shared_labels": [], "graph_version": self.graph_version,
             "repository": self.graphdb.repository if self.graphdb else None,
             "rows": None, "rows_shown": None, "truncated": False, "graphdb_seconds": None}
         if checked.refusal is not None:
@@ -419,10 +503,26 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         head: dict[str, Any] = {"ok": answer.ok, "form": checked.form}
         if checked.fixed_query:
             head["query_run"] = checked.sent
+        if checked.rewritten:
+            head["rewritten"] = rewritten_note(checked.rewritten)
+        if checked.inverted:
+            head["inverted"] = inverted_note(checked.inverted)
         if checked.errors:
             head["schema_warnings"] = checked.errors
+        if checked.unbound:
+            head["unbound"] = unbound_note(checked.unbound, checked.bound)
         if not answer.ok:
             return {**head, "error": answer.error}, details
+        if checked.form == "SELECT":
+            try:
+                shared = _shared.shared_labels(checked.sent, self.graph, self.vocabulary.device_class,
+                                               self.vocabulary.names, self.vocabulary.device_name)
+            except Exception as exc:  # noqa: BLE001 - the answer goes without the note, and the record says why
+                shared, details["shared_labels_error"] = [], f"{type(exc).__name__}: {exc}"[:300]
+            details["shared_labels"] = [{"variable": item.variable, "label": item.label, "nodes": len(item.nodes)}
+                                        for item in shared]
+            if shared:
+                head["shared_label"] = " ".join(shared_label_note(item, self.vocabulary) for item in shared)
         overhead = len(json.dumps(head, ensure_ascii=False)) + 32
         results = sparql.format_results(checked.form, answer.payload, max(256, self.max_context_chars - overhead),
                                          vocabulary=self.vocabulary)
@@ -475,6 +575,10 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             "queries_ok": sum(row.get("ok") is True for row in queries),
             "queries_refused": sum(bool((row.get("sparql") or {}).get("refusal")) for row in queries),
             "queries_with_warnings": sum(bool((row.get("sparql") or {}).get("validation_errors")) for row in queries),
+            "queries_rewritten": sum(bool((row.get("sparql") or {}).get("rewritten")) for row in queries),
+            "queries_inverted": sum(bool((row.get("sparql") or {}).get("inverted")) for row in queries),
+            "queries_with_unbound": sum(bool((row.get("sparql") or {}).get("unbound")) for row in queries),
+            "queries_with_shared_label": sum(bool((row.get("sparql") or {}).get("shared_labels")) for row in queries),
             "searches": len(rows) - len(queries),
             "graph_limit": {"limit": self.graph_call_limit, "used": self.graph_calls, "refused": self.graph_refused,
                             "reached": self.graph_call_limit is not None and self.graph_calls >= self.graph_call_limit},
@@ -498,7 +602,11 @@ class KGSparqlFullAgent(KGFullContextAgent):
     identity = "KG_sparql_full"
     #: 1.0.0 (2026-12-06, Hugo): KG_full_context 1.9.0's graph loaded in GraphDB and read in SPARQL, with
     #: sparql-llm's retrieval before the first turn, its three tools and its validation.
-    version = "1.0.0"
+    #: 2.0.0 (2026-12-08, Hugo): the graph built by its own pipeline in baseV2 (NetworkManagementOntology 2.0.0):
+    #: :Device for a device, plain labels, addresses on the interfaces, cables and user endpoints from the declared
+    #: topology, observed tables stamped; the examples and the # Ontology section rewritten for it, and the syntactic
+    #: verification moved to verifications/syntaxical.
+    version = "2.0.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlFullANIAdapter
 

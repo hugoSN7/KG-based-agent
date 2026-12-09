@@ -3,10 +3,11 @@ This repository evaluates autonomous networking systems against declarative Conn
 - `sut/full_baseline` — reads the devices through their whole views only (`get_topology_simple`, `get_state`, `get_running_config`), no `get_object`
 - `sut/KG_full_context` — the lab's whole knowledge graph handed as JSON before the first turn and after each change, built in the subject's own process, and no read tool
 - `sut/KG_simple_context` — `sut/KG_full_context` with its graph written in a smaller ontology (8 types of object)
-- `sut/KG_sparql_full` — `sut/KG_full_context`'s graph loaded into GraphDB at each build and read in SPARQL, with
-  sparql-llm's tools and its retrieval of query examples and class schemas before the first turn
-- `sut/KG_sparql_simple` — `sut/KG_sparql_full` with the graph written in `sut/KG_simple_context`'s ontology before it
-  is loaded
+- `sut/KG_sparql_full` — `sut/KG_full_context` with the graph built by its own pipeline in the baseV2 ontology,
+  loaded into GraphDB at each build and read in SPARQL, with sparql-llm's tools and its retrieval of query examples and
+  class schemas before the first turn
+- `sut/KG_sparql_simple` — `sut/KG_sparql_full` with the graph rewritten in the simple ontology (simpleV2, 8 types of
+  object) before it is loaded
 
 All five are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
 `langchain_agent_v2`). Only `KG_sparql_full` and `KG_sparql_simple` need GraphDB (`deploy/graphdb/`, see `RUNNING.md`

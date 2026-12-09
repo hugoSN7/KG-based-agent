@@ -16,212 +16,346 @@ The task's intent, constraints and success criteria are public. They do not reve
 
 Each node also has an out-of-band management port, which the graph leaves out: it is how the platform reaches the lab, not part of the network under repair, and no fault is placed there. A management VLAN or zone the graph holds is a data-plane segment like any other.
 
-The graph holds the network devices (switches, routers, firewalls, the WAN edge) and the servers that provide the services (web, application, DNS). It holds no user endpoints: the desks, guests and other hosts that only use the network were not read to build it. A task or a success criterion may still name one; it is a real node of the network that the graph does not describe, and it appears there only as an entry in the ARP and MAC tables of the devices that learnt it, such as the switch it is cabled to.
+The graph holds the network devices (switches, routers, firewalls, the WAN edge) and the servers that provide the services (web, application, DNS), from their configuration and state. The user endpoints, the desks, guests and other hosts that only use the network, were not read: the graph knows each from the lab's declared topology only, as a `:Device` with `:factKind "inventory"`, its chassis and its cabled ports. A task or a success criterion may name one; its addresses appear only as entries in the ARP and MAC tables of the devices that learnt it, such as the switch it is cabled to.
 
 Call one tool per turn.
 
 # Reading the graph
 
-The knowledge graph is built from the configuration and state of the devices, read through the ANI: before your first turn, and again after each change you make to the network. Each build is loaded in a SPARQL store, which you query; you are not handed the graph itself. A message after the task says what was loaded, and the next one gives the query examples and classes schemas found for the task.
+The knowledge graph is built from the configuration and state of the devices, read through the ANI, and from the lab's declared topology: before your first turn, and again after each change you make to the network. Each build is loaded in a SPARQL store, which you query; you are not handed the graph itself. A message after the task says what was loaded, and the next one gives the query examples and classes schemas found for the task.
 
 - `execute_sparql_query(sparql_query)` runs one SELECT, ASK, CONSTRUCT or DESCRIBE query on the graph. It never changes the graph: the network is changed with the device tools, and the graph is rebuilt after.
 - `search_sparql_examples(question, steps)` finds query examples close to a question.
 - `search_sparql_classes(classes)` gives the schema of classes: the predicates their nodes carry, and the classes or datatypes of the values.
 
-Every class, predicate and node is in the namespace of the prefix `:` <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>: `:L3Interface`, `:interfaceAdminStatus`, `:L3_firewall_eth1_100`. A query may use `:`, `rdf:`, `rdfs:`, `owl:` and `xsd:` without declaring them.
+Every class, predicate and node is in the namespace of the prefix `:` <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>: `:L3Interface`, `:interfaceAdminStatus`, `:L3Interface_firewall_eth1_100`. A query may use `:`, `rdf:`, `rdfs:`, `owl:` and `xsd:` without declaring them.
 
-- A node's id is its local name. A device's name, the one the tools take, is the `rdfs:label` of its `:PhysicalChassis`. Its `:VirtualMachine` is `:hostedOn` that chassis, and the device's interfaces, tables, zones and services hang from one or the other.
-- Labels are language-tagged (`"firewall"@en`): compare `STR(?label)`.
-- Most values are plain strings. `vlanNumber`, `interfaceMtu`, `fw_order` and the other integer values of the # Ontology section are `xsd:integer`, and `routeDiscard` is `xsd:boolean`.
-- The store infers nothing: a node has exactly the classes the graph states.
-- A query is checked against the graph's schema before it runs: a class the graph does not have, or a predicate a class does not carry, comes back as a warning beside the results.
+- A node's id is its local name, and starts with its class: `:Device_firewall`, `:L3Interface_firewall_eth1_100`, `:Route_firewall_default_0_0_0_0_0`. No id or label holds a value a change can make stale, such as an address or a next hop: read those from their predicates.
+- A device is a `:Device`, and its `rdfs:label` is the device's name, the one the tools take. Its interfaces, tables, zones and services hang from the `:Device`; its ports (`:L1Interface`) belong to the `:PhysicalChassis` it is `:hostedOn`, so a port's device is `?port :belongsTo/^:hostedOn ?device`.
+- Labels are plain strings, with no language tag: `rdfs:label "firewall"` matches. An interface's label is the name its device gives it (`Ethernet3`, `Ethernet3.100`).
+- An L3 interface holds its address with its prefix length, `:interfaceAddress "a.b.c.d/24"`, and points at its `:Subnet` (`:interfaceInSubnet`), whose `:subnetPrefix` is the subnet with its length, `"a.b.c.0/24"`. A route's next hop, a DHCP pool's default gateway and a reserved address are bare addresses (`"a.b.c.d"`): compare them with `STRBEFORE(?address, "/")`.
+- A switch port's VLANs are its `:accessVlan` and its `:trunkAllowedVlan`. A routed interface on a VLAN points at it with `:onVlan`.
+- An interface states its admin status once, on the lowest layer its configuration has: the port for a physical interface, the L3 interface for a VLAN sub-interface. An L3 interface reaches its port through `:boundToL2` then `:logicallyBoundTo`.
+- `:factKind` says where a node comes from: `"configuration"`, read in a device's configuration; `"observed"`, read in its state (the ARP and MAC tables, stamped with the instant of the read, `:observedAt`, and the connected routes); `"inventory"`, stated by the lab's declared topology (the cables, and the user endpoints); `"deployment-default"`, what the deployment sets (the operating systems).
+- The cables (`:isWiredTo`) are those the lab declares, the lab as designed: a cable in the graph is no proof that the link is up.
+- Most values are plain strings. `vlanNumber`, `interfaceMtu`, `fw_order` and the other integer values of the # Ontology section are `xsd:integer`; `routeDiscard` and `ipForwarding` are `xsd:boolean`; `observedAt` is `xsd:dateTime`.
+- Each relation is stored in one direction only, and the store infers nothing: a node has exactly the classes the graph states, and an inverse the ontology names (`:hosts`, `:hasL3Interface`, `:hasRoute`) is never in the graph. Walk the stored relation backwards instead: `?device ^:l3ManagedBy ?interface`, or `?interface :l3ManagedBy ?device`.
+- A query is checked against the graph's schema before it runs: a class the graph does not have, or a predicate a class does not carry, comes back as a warning beside the results. A name of `rdf:`, `rdfs:`, `owl:` or `xsd:` takes its prefix alone: `:rdfs:label` is read as `rdfs:label`, and the answer says so.
 - Base each query on the query examples and the classes schemas. Use DISTINCT as much as possible, and LIMIT when you do not need every row. If a query returns no results, make it less restrictive (a case-insensitive CONTAINS or REGEX instead of an exact string match, no variable overridden with BIND), or break it down in smaller parts and check them one by one.
 
 # Ontology
 
 A multi-layer model of a network's control plane (L1, L2, L3, L4, QoS and services), in sentences. It is a schema: it names no device of this lab and holds no state. A relation appears once for each pair of classes it links, and a class once for each relation it takes part in. Classes and relations are named as the ontology writes them.
 
+A relation is configurable when an operator writes its value in a device's configuration. One that is not is a fact the device reports when it is read (its ARP and MAC tables, the protocol of a route it computed, its hardware addresses and operating system), that the graph build derives, or that the lab inventory states.
+
+Each relation is stored in one direction only. Where the ontology names its inverse, the graph never holds the inverse: a query walks the stored relation backwards (`?chassis ^:hostedOn ?device`).
+
+An ARPEntry is a kind of ObservedState.
+An ARPTable is a kind of ObservedState.
 An AddressGroup is a kind of AddressObject.
 A DHCPService is a kind of NetworkService.
 A DNSService is a kind of NetworkService.
 A ForwardingL2 is a kind of NetworkProcess.
-A ForwardingL3 is a kind of NetworkProcess.
 A HookPolicy is a kind of RulesetApplication.
+A MACTable is a kind of ObservedState.
+A MACTableEntry is a kind of ObservedState.
 A NetworkGroup is a kind of AddressObject.
 A TrafficFiltering is a kind of NetworkProcess.
 A ZonePairPolicy is a kind of RulesetApplication.
+No relation of an ObservedState is configurable: the device reports it when it is read.
 
+An L2Interface can be linked to a VLANid by the relation accessVlan.
+The relation accessVlan has one value per object and is configurable.
 A QoSRule can be linked to an L2Interface by the relation activatedOnL2.
+The relation activatedOnL2 is configurable.
 A QoSRule can be linked to an L3Interface by the relation activatedOnL3.
+The relation activatedOnL3 is configurable.
 An AddressObject can be linked to a Subnet by the relation addrBelongsToSubnet.
+The relation addrBelongsToSubnet is not configurable.
 A NetworkGroup can be linked to a Subnet by the relation addrDenotesSubnet.
+The relation addrDenotesSubnet is not configurable.
 An AddressObject can hold a string value through the relation addr_prefix.
+The relation addr_prefix is configurable.
 A QoSRule can be linked to a Discriminant by the relation applyTo.
+The relation applyTo is configurable.
 An ARPEntry can hold a string value through the relation arp_type.
-A DHCPPool can be linked to an L3Address by the relation assignsDefaultGateway.
+The relation arp_type is not configurable.
+A DHCPPool can hold a string value through the relation assignsDefaultGateway.
+The relation assignsDefaultGateway is configurable.
 A MACAddress can be linked to an L2Interface by the relation attachTo.
+The relation attachTo is not configurable.
 An L1Interface can be linked to a PhysicalChassis by the relation belongsTo.
+The relation belongsTo is not configurable.
 An L3Interface can be linked to an L2Interface by the relation boundToL2.
+The relation boundToL2 has one value per object and is configurable.
 A DHCPPool can hold a string value through the relation dhcp_dns_server.
+The relation dhcp_dns_server is configurable.
 A DHCPPool can hold a string value through the relation dhcp_domain_name.
+The relation dhcp_domain_name is configurable.
 A DHCPPool can hold a string value through the relation dhcp_domain_search.
+The relation dhcp_domain_search is configurable.
 A DHCPPool can hold an integer value through the relation dhcp_lease_seconds.
+The relation dhcp_lease_seconds is configurable.
 A DHCPPool can hold a string value through the relation dhcp_range_high.
+The relation dhcp_range_high is configurable.
 A DHCPPool can hold a string value through the relation dhcp_range_low.
+The relation dhcp_range_low is configurable.
 A DHCPPool can hold an integer value through the relation dhcp_subnet_id.
+The relation dhcp_subnet_id is configurable.
 A Discriminant can hold a string value through the relation disc_application.
+The relation disc_application is configurable.
 A Discriminant can hold a string value through the relation disc_dscp.
+The relation disc_dscp is configurable.
 A Discriminant can hold an integer value through the relation disc_filter_preference.
+The relation disc_filter_preference is configurable.
 A Discriminant can hold a string value through the relation disc_source_prefix.
+The relation disc_source_prefix is configurable.
 A DHCPService can be linked to a DNSService by the relation domainResolutionBy.
+The relation domainResolutionBy is configurable.
 A QoSRule can be linked to a ShapingRate by the relation enforceCircuitCeiling.
+The relation enforceCircuitCeiling is configurable.
 A QoSRule can be linked to a ShapingRate by the relation enforceClassCeiling.
+The relation enforceClassCeiling is configurable.
 A QoSRule can be linked to a ShapingRate by the relation enforceShapingRate.
+The relation enforceShapingRate is configurable.
 Any object can hold a string value through the relation factKind.
-The relation factKind has one value per object.
+The relation factKind has one value per object and is not configurable.
 A FirewallRule can be linked to an AddressObject by the relation fwDestinationAddress.
+The relation fwDestinationAddress is configurable.
 A FirewallRule can be linked to a PortObject by the relation fwDestinationPort.
+The relation fwDestinationPort is configurable.
 A FirewallRule can be linked to an AddressObject by the relation fwSourceAddress.
+The relation fwSourceAddress is configurable.
 A FirewallRule can hold a string value through the relation fw_action.
+The relation fw_action is configurable.
 A FirewallRule can hold a string value through the relation fw_flow.
+The relation fw_flow is configurable.
 A FirewallRule can hold an integer value through the relation fw_order.
+The relation fw_order is configurable.
 A FirewallRule can hold a string value through the relation fw_state.
+The relation fw_state is configurable.
 An ARPTable can be linked to an ARPEntry by the relation hasARPEntry.
-A VirtualMachine can be linked to an ARPTable by the relation hasARPTable.
-An L3Address can hold a string value through the relation hasIpValue.
-The relation hasIpValue has one value per object.
+The relation hasARPEntry is not configurable.
+A Device can be linked to an ARPTable by the relation hasARPTable.
+The relation hasARPTable is not configurable.
 A MACTable can be linked to a MACTableEntry by the relation hasMACEntry.
-A VirtualMachine can be linked to a MACTable by the relation hasMACTable.
+The relation hasMACEntry is not configurable.
+A Device can be linked to a MACTable by the relation hasMACTable.
+The relation hasMACTable is not configurable.
 A MACAddress can hold a string value through the relation hasMacValue.
-The relation hasMacValue has one value per object.
+The relation hasMacValue has one value per object and is not configurable.
 A NATRule can be linked to a NATAction by the relation hasNATAction.
+The relation hasNATAction is configurable.
 An L2Interface can be linked to a ShapingRate by the relation hasShapingRateL2.
+The relation hasShapingRateL2 is configurable.
 An L3Interface can be linked to a ShapingRate by the relation hasShapingRateL3.
+The relation hasShapingRateL3 is configurable.
 A HookPolicy can hold a string value through the relation hookChain.
-The relation hookChain has one value per object.
+The relation hookChain has one value per object and is configurable.
 A HookPolicy can hold an integer value through the relation hookOrder.
-The relation hookOrder has one value per object.
+The relation hookOrder has one value per object and is configurable.
 A HookPolicy can hold a string value through the relation hookTable.
-The relation hookTable has one value per object.
-A VirtualMachine can be linked to a PhysicalChassis by the relation hostedOn.
-The relation hostedOn has one value per object.
+The relation hookTable has one value per object and is configurable.
+A Device can be linked to a PhysicalChassis by the relation hostedOn.
+The relation hostedOn has one value per object and is not configurable.
 An ARPEntry can hold a string value through the relation interface.
+The relation interface is not configurable.
+An L3Interface can hold a string value through the relation interfaceAddress.
+The relation interfaceAddress is configurable.
 An L1Interface can hold a string value through the relation interfaceAdminStatus.
 An L2Interface can hold a string value through the relation interfaceAdminStatus.
 An L3Interface can hold a string value through the relation interfaceAdminStatus.
-The relation interfaceAdminStatus has one value per object.
+The relation interfaceAdminStatus has one value per object and is configurable.
+An L3Interface can be linked to a Subnet by the relation interfaceInSubnet.
+The relation interfaceInSubnet is not configurable.
 An L3Interface can be linked to a Routing_Table by the relation interfaceInVrf.
-The relation interfaceInVrf has one value per object.
+The relation interfaceInVrf has one value per object and is configurable.
 An L2Interface can hold a string value through the relation interfaceMode.
-The relation interfaceMode has one value per object.
+The relation interfaceMode has one value per object and is configurable.
 An L1Interface can hold an integer value through the relation interfaceMtu.
 An L2Interface can hold an integer value through the relation interfaceMtu.
 An L3Interface can hold an integer value through the relation interfaceMtu.
-The relation interfaceMtu has one value per object.
+The relation interfaceMtu has one value per object and is configurable.
 An L3Interface can be linked to a SecurityZone by the relation interfacePartOfZone.
+The relation interfacePartOfZone is configurable.
 An L2Interface can be linked to an MlagId by the relation interfaceTaggedWithMlag.
+The relation interfaceTaggedWithMlag is configurable.
 A MACTableEntry can hold a string value through the relation interface_l2.
-An L3Address can be linked to an L3Interface by the relation ipAttachedTo.
-An L3Address can be linked to a Subnet by the relation ipBelongsToSubnet.
+The relation interface_l2 is not configurable.
+A Device can hold a boolean value through the relation ipForwarding.
+The relation ipForwarding has one value per object and is configurable.
 An ARPEntry can hold a string value through the relation ip_address.
+The relation ip_address is not configurable.
 An L1Interface can be linked to an L1Interface by the relation isWiredTo.
-An L2Interface can be linked to a VirtualMachine by the relation l2ManagedBy.
-An L3Interface can be linked to a VirtualMachine by the relation l3ManagedBy.
-A VirtualMachine can be linked to an MLAGDomain by the relation links.
-A DHCPService can be linked to an L3Address by the relation listensOn.
+The relation isWiredTo is not configurable.
+An L2Interface can be linked to a Device by the relation l2ManagedBy.
+The relation l2ManagedBy is configurable.
+An L3Interface can be linked to a Device by the relation l3ManagedBy.
+The relation l3ManagedBy is configurable.
+A Device can be linked to an MLAGDomain by the relation links.
+The relation links is configurable.
+A DHCPService can hold a string value through the relation listensOn.
+The relation listensOn is configurable.
 An L2Interface can be linked to an L1Interface by the relation logicallyBoundTo.
+The relation logicallyBoundTo is configurable.
 An ARPEntry can hold a string value through the relation mac_address.
 A MACTableEntry can hold a string value through the relation mac_address.
+The relation mac_address is not configurable.
 A DHCPService can be linked to a DHCPPool by the relation managesPool.
+The relation managesPool is configurable.
 A DHCPPool can be linked to a Subnet by the relation managesSubnet.
+The relation managesSubnet is configurable.
 A DHCPStaticMapping can be linked to a DHCPPool by the relation mappingInPool.
+The relation mappingInPool is configurable.
 An MlagId can be linked to an MLAGDomain by the relation mlagBelongsToDomain.
-A VirtualMachine can be linked to an L3Interface by the relation mlagLocalInterface.
-The relation mlagLocalInterface has one value per object.
-A VirtualMachine can be linked to an L3Address by the relation mlagPeerAddress.
-The relation mlagPeerAddress has one value per object.
-A VirtualMachine can be linked to an L2Interface by the relation mlagPeerLink.
-The relation mlagPeerLink has one value per object.
-A VirtualMachine can hold a string value through the relation mlag_dual_primary_action.
-A VirtualMachine can hold a string value through the relation mlag_heartbeat_address.
-A VirtualMachine can hold a string value through the relation mlag_local_interface.
-A VirtualMachine can hold a string value through the relation mlag_peer_address.
-A VirtualMachine can hold a string value through the relation mlag_reload_delay.
+The relation mlagBelongsToDomain is configurable.
+A Device can be linked to an L3Interface by the relation mlagLocalInterface.
+The relation mlagLocalInterface has one value per object and is configurable.
+A Device can hold a string value through the relation mlagPeerAddress.
+The relation mlagPeerAddress has one value per object and is configurable.
+A Device can be linked to an L2Interface by the relation mlagPeerLink.
+The relation mlagPeerLink has one value per object and is configurable.
+A Device can hold a string value through the relation mlag_dual_primary_action.
+The relation mlag_dual_primary_action is configurable.
+A Device can hold a string value through the relation mlag_heartbeat_address.
+The relation mlag_heartbeat_address is configurable.
+A Device can hold a string value through the relation mlag_local_interface.
+The relation mlag_local_interface is configurable.
+A Device can hold a string value through the relation mlag_peer_address.
+The relation mlag_peer_address is configurable.
+A Device can hold a string value through the relation mlag_reload_delay.
+The relation mlag_reload_delay is configurable.
 A NATRule can be linked to an AddressObject by the relation natDestinationAddress.
+The relation natDestinationAddress is configurable.
 A NATRule can be linked to a Subnet by the relation natDestinationSubnet.
+The relation natDestinationSubnet is configurable.
 The term natDestinationSubnet is deprecated.
 A NATRule can be linked to a SecurityZone by the relation natFromZone.
+The relation natFromZone is configurable.
 The term natFromZone is deprecated.
 A NATRule can be linked to an L3Interface by the relation natInboundInterface.
-The relation natInboundInterface has one value per object.
+The relation natInboundInterface has one value per object and is configurable.
 A NATRule can be linked to a PortObject by the relation natOriginalPort.
+The relation natOriginalPort is configurable.
 A NATRule can be linked to an L3Interface by the relation natOutboundInterface.
-The relation natOutboundInterface has one value per object.
+The relation natOutboundInterface has one value per object and is configurable.
 A NATRule can be linked to an AddressObject by the relation natSourceAddress.
+The relation natSourceAddress is configurable.
 A NATRule can be linked to a Subnet by the relation natSourceSubnet.
+The relation natSourceSubnet is configurable.
 The term natSourceSubnet is deprecated.
 A NATRule can be linked to a SecurityZone by the relation natToZone.
+The relation natToZone is configurable.
 The term natToZone is deprecated.
 A NATRule can be linked to a PortObject by the relation natTranslatedPort.
+The relation natTranslatedPort is configurable.
 A NATRule can hold a string value through the relation nat_action.
+The relation nat_action is configurable.
 A NATRule can hold a string value through the relation nat_dst_address.
+The relation nat_dst_address is configurable.
 A NATRule can hold a string value through the relation nat_protocol.
+The relation nat_protocol is configurable.
 A NATRule can hold a string value through the relation nat_rule_set.
+The relation nat_rule_set is configurable.
 A NATRule can hold a string value through the relation nat_src_address.
+The relation nat_src_address is configurable.
 A NATRule can hold a string value through the relation nat_type.
+The relation nat_type is configurable.
+An ObservedState can hold a date-time value through the relation observedAt.
+The relation observedAt has one value per object and is not configurable.
 An L3Interface can be linked to a VLANid by the relation onVlan.
-The relation onVlan has one value per object.
+The relation onVlan has one value per object and is configurable.
 A NetworkOS can hold a string value through the relation osVendor.
+The relation osVendor is not configurable.
 A NetworkOS can hold a string value through the relation osVersion.
+The relation osVersion is not configurable.
 A HookPolicy can be linked to any object by the relation policyAppliesAt.
-The relation policyAppliesAt has one value per object.
+The relation policyAppliesAt has one value per object and is configurable.
 A ZonePairPolicy can be linked to a SecurityZone by the relation policyFromZone.
-The relation policyFromZone has one value per object.
+The relation policyFromZone has one value per object and is configurable.
 A ZonePairPolicy can be linked to a SecurityZone by the relation policyToZone.
-The relation policyToZone has one value per object.
+The relation policyToZone has one value per object and is configurable.
 A RulesetApplication can be linked to a FirewallRuleset by the relation policyUsesRuleset.
-The relation policyUsesRuleset has one value per object.
+The relation policyUsesRuleset has one value per object and is configurable.
 A PortObject can hold a string value through the relation port_spec.
+The relation port_spec is configurable.
 Any object can hold a string value through the relation rateValue.
-A DHCPStaticMapping can be linked to an L3Address by the relation reservesAddress.
+The relation rateValue is configurable.
+A DHCPStaticMapping can hold a string value through the relation reservesAddress.
+The relation reservesAddress is configurable.
 A DHCPStaticMapping can be linked to a MACAddress by the relation reservesForMac.
+The relation reservesForMac is configurable.
 A Route can hold a boolean value through the relation routeDiscard.
-The relation routeDiscard has one value per object.
+The relation routeDiscard has one value per object and is configurable.
 A Route can be linked to an L3Interface by the relation routeExitInterface.
-The relation routeExitInterface has one value per object.
+The relation routeExitInterface has one value per object and is configurable.
 A Route can hold an integer value through the relation routeMetric.
-The relation routeMetric has one value per object.
-A Route can be linked to an L3Address by the relation routeNextHop.
+The relation routeMetric has one value per object and is not configurable.
+A Route can hold a string value through the relation routeNextHop.
+The relation routeNextHop is configurable.
 A Route can be linked to a Routing_Table by the relation routePartOfTable.
+The relation routePartOfTable is configurable.
 A Route can hold an integer value through the relation routePreference.
-The relation routePreference has one value per object.
+The relation routePreference has one value per object and is configurable.
 A Route can hold a string value through the relation routeProtocol.
-The relation routeProtocol has one value per object.
+The relation routeProtocol has one value per object and is not configurable.
 A Route can be linked to a Subnet by the relation routeTargetSubnet.
+The relation routeTargetSubnet is configurable.
 A Routing_Table can hold a string value through the relation routingAdminStatus.
-The relation routingAdminStatus has one value per object.
-A Routing_Table can be linked to a VirtualMachine by the relation routingConfiguredOn.
-The relation routingConfiguredOn has one value per object.
+The relation routingAdminStatus has one value per object and is configurable.
+A Routing_Table can be linked to a Device by the relation routingConfiguredOn.
+The relation routingConfiguredOn has one value per object and is configurable.
 A FirewallRule can be linked to a FirewallRuleset by the relation ruleInRuleset.
-The relation ruleInRuleset has one value per object.
+The relation ruleInRuleset has one value per object and is configurable.
 A FirewallRuleset can hold a string value through the relation rulesetDefaultAction.
-A VirtualMachine can be linked to a NetworkProcess by the relation runsNetworkProcess.
-A VirtualMachine can be linked to a NetworkService by the relation runsNetworkService.
-A VirtualMachine can be linked to a NetworkOS by the relation runsOS.
-The relation runsOS has one value per object.
+The relation rulesetDefaultAction is configurable.
+A Device can be linked to a NetworkProcess by the relation runsNetworkProcess.
+The relation runsNetworkProcess is not configurable.
+A Device can be linked to a NetworkService by the relation runsNetworkService.
+The relation runsNetworkService is configurable.
+A Device can be linked to a NetworkOS by the relation runsOS.
+The relation runsOS has one value per object and is not configurable.
 A QoSRule can be linked to a Priority by the relation setPriority.
+The relation setPriority is configurable.
 A QoSRule can be linked to a QoSProtocol by the relation setProtocol.
+The relation setProtocol is configurable.
 A QoSRule can be linked to a TransmitRate by the relation setTransmitRate.
-A VLANid can be linked to an L2Interface by the relation taggedWith.
+The relation setTransmitRate is configurable.
+A Subnet can hold a string value through the relation subnetPrefix.
+The relation subnetPrefix has one value per object and is not configurable.
+An L2Interface can be linked to a VLANid by the relation trunkAllowedVlan.
+The relation trunkAllowedVlan is configurable.
 A MACTableEntry can hold a string value through the relation vlan.
+The relation vlan is not configurable.
 A VLANid can hold an integer value through the relation vlanNumber.
-The relation vlanNumber has one value per object.
+The relation vlanNumber has one value per object and is configurable.
 A Routing_Table can hold a string value through the relation vrfName.
+The relation vrfName is configurable.
 A Routing_Table can hold a string value through the relation vrfType.
-The relation vrfType has one value per object.
+The relation vrfType has one value per object and is configurable.
 A SecurityZone can hold a string value through the relation zoneDefaultAction.
-A SecurityZone can be linked to a VirtualMachine by the relation zoneOnDevice.
-The relation zoneOnDevice has one value per object.
+The relation zoneDefaultAction is configurable.
+A SecurityZone can be linked to a Device by the relation zoneOnDevice.
+The relation zoneOnDevice has one value per object and is configurable.
+
+The relation arpTableOf is the inverse of hasARPTable: the graph never stores it.
+The relation entryOfARPTable is the inverse of hasARPEntry: the graph never stores it.
+The relation entryOfMACTable is the inverse of hasMACEntry: the graph never stores it.
+The relation hasHook is the inverse of policyAppliesAt: the graph never stores it.
+The relation hasL1Interface is the inverse of belongsTo: the graph never stores it.
+The relation hasL2Interface is the inverse of l2ManagedBy: the graph never stores it.
+The relation hasL3Interface is the inverse of l3ManagedBy: the graph never stores it.
+The relation hasRoute is the inverse of routePartOfTable: the graph never stores it.
+The relation hasRoutingTable is the inverse of routingConfiguredOn: the graph never stores it.
+The relation hasRule is the inverse of ruleInRuleset: the graph never stores it.
+The relation hasStaticMapping is the inverse of mappingInPool: the graph never stores it.
+The relation hasZone is the inverse of zoneOnDevice: the graph never stores it.
+The relation hosts is the inverse of hostedOn: the graph never stores it.
+The relation macTableOf is the inverse of hasMACTable: the graph never stores it.
+The relation poolManagedBy is the inverse of managesPool: the graph never stores it.
+The relation serviceRunsOn is the inverse of runsNetworkService: the graph never stores it.
+The relation zoneHasInterface is the inverse of interfacePartOfZone: the graph never stores it.
 
 # Configuration compliance
 

@@ -3,10 +3,13 @@
 and the store holds this subject's repository."""
 from __future__ import annotations
 
+import functools
+
 import pytest
 
 from sut.KG_sparql_full import index as index_module
 from sut.KG_sparql_full.tests.conftest import Store, WordsEmbedding, write_build
+from sut.KG_sparql_simple import rdf
 from sut.KG_sparql_simple.agent import DEFAULT_REPOSITORY
 from sut.KG_sparql_simple.vocabulary import SIMPLE
 
@@ -32,5 +35,6 @@ def make_store() -> type[Store]:
 
 @pytest.fixture
 def turtle_build():
-    """KG_sparql_full's `write_build`: the pipeline's healthy campus_small Turtle, or a variant of it."""
-    return write_build
+    """KG_sparql_full's `write_build` of its healthy campus_small Turtle in baseV2 (`rdf.PIPELINE_HEALTHY`), or a
+    variant of it."""
+    return functools.partial(write_build, source=rdf.PIPELINE_HEALTHY)

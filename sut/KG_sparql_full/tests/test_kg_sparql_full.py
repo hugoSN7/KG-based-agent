@@ -22,6 +22,8 @@ import sut.KG_sparql_full as subject
 from sut.KG_sparql_full import agent as agent_module
 from sut.KG_sparql_full import index as index_module
 from sut.KG_sparql_full import sparql
+from sut.KG_sparql_full.ontology import verbalize
+from sut.KG_sparql_full.verifications.content import shared_labels
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 
 KGSparqlFullAgent, KGSparqlFullConfig = subject.KGSparqlFullAgent, subject.KGSparqlFullConfig
@@ -87,14 +89,14 @@ def call(tool, position, /, **args):
 SUBMIT = call("submit_result", "end", status="failed", summary="x")
 WRITE = {"node": "firewall", "kind": "interface", "name": "eth1", "set": {"admin_state": "disable"}}
 PORT_STATUS = """SELECT ?status WHERE {
-  ?port a :L1Interface ; rdfs:label ?name ; :interfaceAdminStatus ?status ; :belongsTo/rdfs:label ?device .
-  FILTER(STR(?device) = "firewall" && STR(?name) = "eth1")
+  ?port a :L1Interface ; rdfs:label "eth1" ; :interfaceAdminStatus ?status ; :belongsTo/^:hostedOn/rdfs:label "firewall" .
 }"""
 
 
 def port_down(graph: rdflib.Graph) -> None:
-    """The change the rebuilt graph shows: firewall's eth1 administratively down."""
-    port = NS["L1_firewall_eth1"]
+    """The change the rebuilt graph shows: firewall's eth1 administratively down, in the Turtle file that holds it
+    (KG_sparql_simple's tests rewrite the same baseV2 graph in the simple ontology)."""
+    port = NS["L1Interface_firewall_eth1"]
     if (port, NS.interfaceAdminStatus, None) in graph:
         graph.set((port, NS.interfaceAdminStatus, rdflib.Literal("down")))
 
@@ -160,13 +162,156 @@ def test_the_examples_load_as_sparql_llm_loads_them():
 def test_every_example_passes_the_check_and_runs_on_the_healthy_graph(example, healthy):
     checked = sparql.check(example["answer"], sparql.schema_for_validation(healthy))
     assert checked.refusal is None and checked.errors == [] and checked.fixed_query is None
-    assert checked.form == sparql.FORMS[example["query_type"]]
+    assert checked.unbound == [] and checked.form == sparql.FORMS[example["query_type"]]
     result = healthy.query(checked.sent)
     # An ASK's result is one boolean; a DESCRIBE's iterates its triples. Not len(result): an aggregate that finds
     # nothing has one empty binding, which len counts and iterating skips.
     found = result.askAnswer if result.type == "ASK" else len(list(result))
     name = example["iri"].rsplit(":", 1)[-1]
     assert (not found) == (name in EMPTY_ON_CAMPUS_SMALL)
+
+
+def test_a_step_walked_backwards_is_checked_as_the_triple_it_stands_for(healthy):
+    """baseV2 stores one direction of each relation, and the prompt asks for `^:hostedOn`: the check reads
+    `?x ^:p ?y` as `?y :p ?x`, where sparql-llm read a predicate named `~p` that no class carries."""
+    schema = sparql.schema_for_validation(healthy)
+    right = sparql.check('SELECT ?port WHERE { ?d a :Device ; rdfs:label "firewall" . ?port :belongsTo/^:hostedOn ?d }',
+                         schema)
+    assert right.refusal is None and right.errors == []
+    [wrong] = sparql.check("SELECT ?x WHERE { ?d a :Device . ?x ^:belongsTo ?d }", schema).errors
+    assert "type `:Device`" in wrong and "does not support the predicate `:belongsTo`" in wrong
+
+
+def test_a_name_of_another_prefix_written_after_the_empty_one_is_read_with_its_own(healthy):
+    """`:rdfs:label` is valid SPARQL for a predicate no graph holds: it is read as `rdfs:label`, and said
+    (ontology_correction.md, point 4). Not in a string, an IRI or a comment, and not `ex:a:rdfs:b`."""
+    query = ('SELECT ?name WHERE { ?d a :Device ; :rdfs:label ?name ; :rdf:type ?t . OPTIONAL { ?d ^:rdfs:label ?q } '
+             'FILTER(?name != ":rdfs:label" && ?d != <urn:x:rdfs:label>) } # :rdfs:label')
+    checked = sparql.check(query, sparql.schema_for_validation(healthy))
+    assert checked.refusal is None and checked.errors == []
+    assert checked.rewritten == [(":rdfs:label", "rdfs:label"), (":rdf:type", "rdf:type")]
+    assert "rdfs:label ?name ; rdf:type ?t" in checked.sent and "?d ^rdfs:label ?q" in checked.sent
+    assert '":rdfs:label"' in checked.sent and "<urn:x:rdfs:label>" in checked.sent and "# :rdfs:label" in checked.sent
+    assert checked.sent.startswith("PREFIX : <") and f"PREFIX rdfs: <{rdflib.RDFS}>" in checked.sent
+    assert checked.fixed_query == checked.sent
+    found = {str(row[0]) for row in healthy.query(checked.sent)}
+    assert "firewall" in found
+    untouched = sparql.check("SELECT ?x WHERE { ?x rdfs:label ?l ; :rdfsx:label ?y }",
+                             sparql.schema_for_validation(healthy))
+    assert untouched.rewritten == [] and ":rdfsx:label" in untouched.sent
+
+
+def test_a_named_inverse_used_as_a_step_is_read_as_the_stored_relation_walked_backwards(healthy):
+    """baseV2 names an inverse of each composition relation and never stores it (ontology_correction.md, point 6):
+    `:macTableOf` is read as `^:hasMACTable`, `^:hosts` as `:hostedOn`, within a path too, and said."""
+    schema = sparql.schema_for_validation(healthy)
+    stored = sparql.check("SELECT ?t ?d WHERE { ?d :hasMACTable ?t }", schema)
+    named = sparql.check("SELECT ?t ?d WHERE { ?t a :MACTable ; :macTableOf ?d }", schema)
+    assert named.errors == [] and named.inverted == [(":macTableOf", "^:hasMACTable")]
+    assert "?t a :MACTable ; ^:hasMACTable ?d" in named.sent and named.fixed_query == named.sent
+    assert set(healthy.query(named.sent)) == set(healthy.query(stored.sent)) != set()
+    backwards = sparql.check("SELECT ?d WHERE { ?c ^:hosts ?d }", schema)
+    assert backwards.inverted == [("^:hosts", ":hostedOn")] and "?c :hostedOn ?d" in backwards.sent
+    path = sparql.check(PORT_STATUS.replace("^:hostedOn", ":hosts"), schema)
+    assert path.errors == [] and path.inverted == [(":hosts", "^:hostedOn")]
+    assert [str(row[0]) for row in healthy.query(path.sent)] == ["up"]
+    full = sparql.check(f"SELECT ?d WHERE {{ ?c <{sparql.NS}hosts> ?d }}", schema)
+    assert full.inverted == [(f"<{sparql.NS}hosts>", f"^<{sparql.NS}hostedOn>")]
+
+
+@pytest.mark.parametrize("query", [
+    "SELECT ?s ?o WHERE { VALUES ?p { :hosts } ?s ?p ?o }",  # a term, where `^` cannot stand
+    "SELECT ?s WHERE { ?s ?p ?o FILTER(?p = :hosts) }",
+    "SELECT ?s WHERE { ?s !(:hosts|:belongsTo) ?o }",  # `!^:hostedOn` would leave out another set of steps
+    "SELECT ?s WHERE { ?s !:hosts ?o }",
+    'SELECT ?s WHERE { ?s rdfs:label ":hosts" } # :hosts',
+    'SELECT ?s WHERE { ?s rdfs:label "x"^^:hosts }',
+    "SELECT ?s WHERE { ?s rdfs:label ?l ; :hostsX ?y }",
+])
+def test_a_named_inverse_is_left_as_written_where_it_is_no_step(query):
+    checked = sparql.check(query, sparql.base_schema())
+    assert checked.refusal is None and checked.inverted == [] and checked.sent.endswith(query)
+
+
+def test_a_construct_reads_backwards_in_its_pattern_and_writes_its_template_as_written():
+    checked = sparql.check("CONSTRUCT { ?c :hosts ?d } WHERE { ?c :hosts ?d }", sparql.base_schema())
+    assert checked.sent.endswith("CONSTRUCT { ?c :hosts ?d } WHERE { ?c ^:hostedOn ?d }")
+
+
+def test_the_named_inverses_are_those_the_ontology_declares_on_the_graphs_relations():
+    inverses = {sparql.local_name(name): sparql.local_name(stored) for name, stored in sparql.inverses().items()}
+    assert len(inverses) == 17 and inverses["macTableOf"] == "hasMACTable" and inverses["hosts"] == "hostedOn"
+    assert "hasComponent" not in inverses  # gUFO's whole-to-part relation: no node carries it either way
+
+
+def test_a_selected_variable_no_pattern_binds_is_a_warning(healthy):
+    """Valid SPARQL, and an empty column: `?interface` selected where the pattern binds `?iface`."""
+    schema = sparql.schema_for_validation(healthy)
+    checked = sparql.check("SELECT ?interface ?addr ?d WHERE { ?iface a :L3Interface ; :interfaceAddress ?addr . "
+                           "FILTER(?d != 1) }", schema)
+    assert checked.errors == [] and checked.unbound == ["interface", "d"] and checked.bound == ["addr", "iface"]
+    for query in ("SELECT ?d (COUNT(?i) AS ?n) WHERE { ?i :l3ManagedBy ?d } GROUP BY ?d",
+                  "SELECT ?x ?y ?z WHERE { OPTIONAL { ?x rdfs:label ?y } BIND(1 AS ?z) }",
+                  "SELECT ?x ?v WHERE { ?x rdfs:label ?l } VALUES ?v { 1 2 }",
+                  "SELECT * WHERE { ?x rdfs:label ?l }",
+                  "SELECT ?x WHERE { { SELECT ?x WHERE { ?x rdfs:label ?l } } }",
+                  "ASK { ?x rdfs:label ?l }"):
+        assert sparql.check(query, schema).unbound == [], query
+    # What a subquery does not project, a FILTER EXISTS or a MINUS does not bind.
+    hidden = sparql.check("SELECT ?x ?l ?w ?o WHERE { { SELECT ?x WHERE { ?x rdfs:label ?l } } "
+                          "FILTER EXISTS { ?x :factKind ?w } MINUS { ?x :belongsTo ?o } }", schema)
+    assert hidden.unbound == ["l", "w", "o"]
+
+
+def test_a_class_whose_nodes_carry_no_label_is_not_said_to_carry_one(healthy):
+    """The pipeline gives no ZonePairPolicy and no MACTableEntry a label: a query asking for one is warned, where it
+    found nothing without a word. A class the healthy graph has no node of keeps the label every node gets."""
+    schema = sparql.schema_for_validation(healthy)
+    label = str(rdflib.RDFS.label)
+    assert label not in schema[sparql.NS + "ZonePairPolicy"] and label not in schema[sparql.NS + "MACTableEntry"]
+    assert sparql.NS + "factKind" in schema[sparql.NS + "ZonePairPolicy"]
+    assert label in schema[sparql.NS + "Device"] and label in schema[sparql.NS + "MLAGDomain"]
+    [warning] = sparql.check("SELECT ?name WHERE { ?p a :ZonePairPolicy ; rdfs:label ?name }", schema).errors
+    assert "`:ZonePairPolicy`" in warning and "does not support the predicate `rdfs:label`" in warning
+
+
+ADDRESSES_OF_ETH1 = ('SELECT ?address WHERE { ?l3 a :L3Interface ; rdfs:label "eth1" . '
+                     'OPTIONAL { ?l3 :interfaceAddress ?address } } ORDER BY ?address')
+
+
+def shared(query, graph):
+    return shared_labels.shared_labels(sparql.check(query, sparql.base_schema()).sent, graph, sparql.FULL.device_class)
+
+
+def test_a_label_several_nodes_the_query_matches_carry_is_found_with_the_path_to_their_device(healthy):
+    """An interface's label is unique within its device only: the 7 addresses of the eth1s came without their
+    devices (reports/manual/connectivity-remove_ip-m1-seed446564138)."""
+    [found] = shared(ADDRESSES_OF_ETH1, healthy)
+    assert (found.variable, found.label, len(found.nodes)) == ("l3", "eth1", 7)
+    assert found.nodes[0] == sparql.NS + "L3Interface_dns-access-4_eth1"
+    assert found.path == ((sparql.NS + "l3ManagedBy", False),) and found.device == "dns-access-4"
+    [port] = shared('SELECT ?status WHERE { ?port a :L1Interface ; rdfs:label "eth2" ; :interfaceAdminStatus ?status }',
+                    healthy)
+    assert port.path == ((sparql.NS + "belongsTo", False), (sparql.NS + "hostedOn", True))
+    # Under an aggregation and its HAVING, the WHERE's nodes.
+    [counted] = shared('SELECT (COUNT(?a) AS ?n) WHERE { ?l3 rdfs:label "eth1" ; :interfaceAddress ?a } '
+                       "HAVING (COUNT(?a) > 0)", healthy)
+    assert len(counted.nodes) == 7
+    # No path to one device each: the nodes are named all the same.
+    [mixed] = shared('SELECT ?k WHERE { ?x rdfs:label "host-access-1" ; :factKind ?k }', healthy)
+    assert len(mixed.nodes) == 2 and mixed.path == () and mixed.device is None
+
+
+@pytest.mark.parametrize("query", [
+    ADDRESSES_OF_ETH1.replace("SELECT ?address", "SELECT ?l3 ?address"),  # the node selected
+    ADDRESSES_OF_ETH1.replace('"eth1" .', '"eth1" ; :l3ManagedBy/rdfs:label "router-wan" .'),  # one node matched
+    PORT_STATUS,
+    'SELECT ?k WHERE { ?x rdfs:label "firewall" ; :factKind ?k }',  # one node carries it
+    'SELECT ?k WHERE { ?x a :Device ; rdfs:label "host-access-1" ; :factKind ?k }',
+    'ASK { ?l3 rdfs:label "eth1" }',
+])
+def test_a_label_the_query_ties_to_one_node_or_selects_is_not_said(query, healthy):
+    assert shared(query, healthy) == []
 
 
 def test_a_predicate_a_class_does_not_carry_is_a_warning_and_a_missing_prefix_is_declared(healthy):
@@ -239,7 +384,7 @@ def test_the_index_holds_every_example_and_a_shape_for_every_class(words_index):
     shapes = [doc for doc in words_index.documents() if doc.metadata["doc_type"] == index_module.CLASSES]
     assert {doc.metadata["iri"] for doc in shapes} == set(sparql.base_schema())
     rule = next(doc.metadata["answer"] for doc in shapes if doc.metadata["iri"] == sparql.NS + "FirewallRule")
-    assert ":fw_order xsd:integer ;" in rule and "rdfs:label [ rdf:langString ]" in rule
+    assert ":fw_order xsd:integer ;" in rule and "rdfs:label xsd:string" in rule
 
 
 def test_an_index_built_from_the_same_documents_is_not_built_again(words_index):
@@ -266,6 +411,34 @@ def test_the_prompt_reads_the_graph_in_sparql_and_names_no_read_tool():
     assert not any(name in prompt for name in ("get_running_config", "get_state", "get_object", "get_topology"))
 
 
+def test_the_prompts_ontology_section_is_the_ontology_verbalized():
+    """The # Ontology section is verbalize's output, word for word: a change to the ontology changes the prompt."""
+    prompt = (ROOT / "sut" / "KG_sparql_full" / "prompts" / "default.txt").read_text()
+    section = verbalize.section()
+    assert f"\n\n{section}\n\n# Configuration compliance\n" in prompt
+    # baseV2's terms, its inverses never stored and its annotation of what a configuration sets.
+    assert "A Device can be linked to a PhysicalChassis by the relation hostedOn." in section
+    assert "The relation hosts is the inverse of hostedOn: the graph never stores it." in section
+    assert "The relation routeProtocol has one value per object and is not configurable." in section
+    assert "An ARPTable is a kind of ObservedState." in section
+    assert not any(term in section for term in ("VirtualMachine", "L3Address", "taggedWith", "ForwardingL3"))
+    assert "relation hosts." not in section and "relation hasL3Interface." not in section
+
+
+def test_the_devices_named_are_those_whose_configuration_the_graph_holds(healthy):
+    nodes = full_graph.rdf_nodes(healthy)
+    names = agent_module.device_names(nodes)
+    assert names[:3] == ["dns-access-4", "dns-dmz", "firewall"] and "switch-access-1" in names
+    # The user endpoints are in the graph from the declared topology only: the lab's nodes outside it.
+    assert not any(name.startswith(("host-access", "external")) for name in names)
+    inventory = sorted(str(label) for device in healthy.subjects(rdflib.RDF.type, NS.Device)
+                       if (device, NS.factKind, rdflib.Literal("inventory")) in healthy
+                       for label in healthy.objects(device, rdflib.RDFS.label))
+    assert inventory == ["external1", "host-access-1", "host-access-2", "host-access-3", "host-access-4"]
+    assert agent_module.outside_block(["host-access-1 eth1 | switch-access-1 eth3"]).startswith(
+        agent_module.OUTSIDE_LEAD)
+
+
 def test_the_graph_is_loaded_before_the_first_turn_and_the_retrieval_follows_it(tmp_path, store, words_index, builds):
     report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=PORT_STATUS), SUBMIT)
     first = sent(model, 0)
@@ -289,7 +462,7 @@ def test_a_query_is_answered_from_graphdb_and_filed_as_the_models_call(tmp_path,
     report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=PORT_STATUS), SUBMIT)
     answer = json.loads(answer_of(model, 1, 0))
     assert answer["ok"] is True and answer["results"]["rows"] == [["up"]]
-    assert "PREFIX : <" in answer["query_run"]
+    assert "PREFIX : <" in answer["query_run"] and "shared_label" not in answer
     [sent_query] = store.queries()
     assert sent_query["infer"] == "false" and sent_query["timeout"] == "60"
     [row] = rows(report)
@@ -299,6 +472,33 @@ def test_a_query_is_answered_from_graphdb_and_filed_as_the_models_call(tmp_path,
     index = report["ani_operations"].index(row) + 1
     assert any(index in turn["operations"] for turn in report["execution"]["model_turns"])
     assert report["execution"]["sparql"]["queries_ok"] == 1
+
+
+def test_the_answer_says_which_names_were_read_with_their_own_prefix(tmp_path, store, words_index, builds):
+    written = PORT_STATUS.replace("rdfs:label", ":rdfs:label")
+    report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=written), SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["ok"] is True and answer["results"]["rows"] == [["up"]]
+    assert answer["rewritten"].startswith("read :rdfs:label as rdfs:label:")
+    assert ":rdfs:label" not in answer["query_run"]
+    [row] = rows(report)
+    assert row["sparql"]["rewritten"] == [[":rdfs:label", "rdfs:label"]] and row["sparql"]["query"] == written
+
+
+def test_the_answer_says_which_inverses_were_read_backwards_and_which_columns_nothing_binds(
+        tmp_path, store, words_index, builds):
+    written = PORT_STATUS.replace("SELECT ?status", "SELECT ?status ?interface").replace("^:hostedOn", ":hosts")
+    report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=written), SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["ok"] is True and answer["results"]["rows"] == [["up", None]]
+    assert answer["inverted"].startswith("read :hosts as ^:hostedOn: the graph never stores a named inverse")
+    assert answer["unbound"] == ("?interface is selected but no pattern of the query binds it: its column is empty "
+                                 "in every row. The query binds ?port, ?status.")
+    assert "^:hostedOn" in answer["query_run"] and "schema_warnings" not in answer
+    [row] = rows(report)
+    assert row["sparql"]["inverted"] == [[":hosts", "^:hostedOn"]] and row["sparql"]["unbound"] == ["interface"]
+    record = report["execution"]["sparql"]
+    assert record["queries_inverted"] == 1 and record["queries_with_unbound"] == 1 and record["queries_rewritten"] == 0
 
 
 def test_a_change_reloads_the_rebuilt_graph_and_keeps_the_retrieval(tmp_path, store, words_index, builds):
@@ -399,6 +599,37 @@ def test_the_report_shows_the_retrieval_the_queries_in_clear_and_every_load(tmp_
     # The query in clear, not as escaped JSON, in the section, the timeline and the list of calls.
     assert html.count('<pre class="sparql">SELECT ?s WHERE { ?s a :VLAN } LIMIT 1</pre>') == 3
     assert "found: example:" in html
+
+
+def test_the_report_names_the_inverses_read_backwards_and_the_columns_nothing_binds(
+        tmp_path, store, words_index, builds):
+    from scripts.generate_report import render_html, report_document
+
+    written = "SELECT ?d ?name WHERE { ?c :hosts ?device }"
+    report, _model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=written), SUBMIT)
+    payload = {"schema_version": "test", "scenario_id": TASK["scenario_id"], "sut_result": report}
+    html = render_html(report_document(payload, tmp_path / "result.json", json.dumps(payload).encode(), trace={}))
+    assert ":hosts read as ^:hostedOn" in html
+    # In the SPARQL section, the timeline and the list of calls, as the query.
+    assert html.count('<div class="warn">⚠ ?d is selected and bound by no pattern</div>') == 3
+    assert html.count('<div class="warn">⚠ ?name is selected and bound by no pattern</div>') == 3
+
+
+def test_the_answer_says_when_rows_come_from_several_nodes_of_one_label(tmp_path, store, words_index, builds):
+    report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=ADDRESSES_OF_ETH1),
+                        SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["ok"] is True and len(answer["results"]["rows"]) == 7
+    assert answer["shared_label"] == (
+        '"eth1" is the label of 7 nodes this query matches (:L3Interface_dns-access-4_eth1, :L3Interface_dns-dmz_eth1, '
+        ":L3Interface_router-wan_eth1, :L3Interface_sftp-dmz_eth1, :L3Interface_srv-site_eth1, :L3Interface_wan-edge_eth1, "
+        "...), and ?l3 is not selected: a row does not say which of them it comes from, unless another column does. "
+        'Select ?l3, or keep one of them (?l3 :l3ManagedBy/rdfs:label "dns-access-4").')
+    [row] = rows(report)
+    assert row["sparql"]["shared_labels"] == [{"variable": "l3", "label": "eth1", "nodes": 7}]
+    assert report["execution"]["sparql"]["queries_with_shared_label"] == 1
+    from scripts.generate_report import sparql_warnings
+    assert sparql_warnings(row["sparql"]) == ['"eth1" matches 7 nodes and ?l3 is not selected']
 
 
 def test_the_report_names_a_query_refused_before_it_ran(tmp_path, store, words_index, builds):

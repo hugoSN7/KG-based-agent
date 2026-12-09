@@ -4,11 +4,11 @@ from typing import Any
 
 import curies
 from rdflib import Namespace, Variable
-from rdflib.paths import AlternativePath, MulPath, Path, SequencePath
+from rdflib.paths import AlternativePath, InvPath, MulPath, NegatedPath, Path, SequencePath
 from rdflib.plugins.sparql import prepareQuery
 from typing_extensions import TypedDict
 
-from .utils import (
+from ...sparql_llm.utils import (
     EndpointsSchemaDict,
     SchemaDict,
     compress_list,
@@ -94,6 +94,15 @@ def sparql_query_to_dict(sparql_query: str, sparql_endpoint: str) -> EndpointsSc
             # We just create a different triple for each alternative like they are separate paths
             for path_pred in pred.args:
                 handle_path(endpoint, subj, path_pred, obj)
+        elif isinstance(pred, InvPath):
+            # ^p walks p backwards: `?x ^:p ?y` is the triple `?y :p ?x`, checked as such. KG_sparql_full's graphs
+            # store one direction of each pair of inverses only, so its prompt asks for exactly this walk.
+            if obj not in query_dict[endpoint]:
+                query_dict[endpoint][obj] = defaultdict(list[str])
+            handle_path(endpoint, obj, pred.arg, subj)
+        elif isinstance(pred, NegatedPath):
+            # !(:p|:q) names what the step is not: no predicate to check.
+            return
         else:
             # If not a path, then we got to the bottom of it, it's a URI and we can add the triple
             query_dict[endpoint][subj][str(pred)].append(obj)

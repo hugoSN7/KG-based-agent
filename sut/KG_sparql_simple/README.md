@@ -1,41 +1,66 @@
 # KG_sparql_simple
 
-[KG_sparql_full](../KG_sparql_full/) with its knowledge graph written in the simple ontology of
-[KG_simple_context](../KG_simple_context/) before it is loaded into GraphDB. The model reads it in SPARQL, in the terms
-of KG_simple_context's `# Ontology` section: 8 types of object instead of the pipeline's 37 classes.
+[KG_sparql_full](../KG_sparql_full/) with its knowledge graph rewritten in the simple ontology, simpleV2
+([ontology/ontologySimple.ttl](ontology/ontologySimple.ttl), NetworkManagementOntology
+`data/ontology/simpleV2/ontologySimple.ttl`), before it is loaded into GraphDB. The model reads it in SPARQL, in the
+terms of the prompt's `# Ontology` section: 8 types of object instead of the pipeline's 38 classes.
 `KGSparqlSimpleAgent` ([agent.py](agent.py)) is a subclass of `KGSparqlFullAgent`, so a defect fixed there is fixed
 here.
 
 | KG_sparql_full | here |
 |---|---|
-| the pipeline's Turtle loaded as written: 367 nodes, 2,563 triples on campus_small | the same build rewritten (`simple.simplify`), then written in RDF (`rdf.to_graph`): 92 objects, 1,331 triples |
-| prefix `:` the pipeline's ontology, nodes and classes in it (`:L3_firewall_eth1_100`) | `:` the simple ontology's types and keys, `d:` the objects (`d:firewall:eth1.100`), `nm:` what the simple ontology does not declare |
-| the prompt's `# Ontology`: the pipeline's ontology in sentences | KG_simple_context's `# Ontology`, and a `# Reading the graph` for this RDF |
-| 42 query examples, a ShEx shape per class of the pipeline's ontology | 44 query examples, a ShEx shape per type of the simple ontology |
+| the pipeline's Turtle in baseV2, loaded as written: 363 nodes, 2,598 triples on campus_small | the same build rewritten (`simple.simplify`), then written in RDF (`rdf.to_graph`): 109 objects, 1,473 triples |
+| prefix `:` baseV2, nodes and classes in it (`:L3Interface_firewall_eth1_100`) | `:` simpleV2's types and keys, `d:` the objects (`d:firewall:eth1.100`), `nm:` what simpleV2 does not declare |
+| the prompt's `# Ontology`: baseV2 in sentences | a `# Ontology` card of the eight types, written by hand, and a `# Reading the graph` for this RDF |
+| a node and a device named by `rdfs:label` | an object named by `:name` within its device, a device by its `:id` |
+| 17 inverses the ontology names and the graph never stores, read backwards in a query | none: simpleV2 names no inverse |
+| 44 query examples, a ShEx shape per class of baseV2 | 46 query examples, a ShEx shape per type of simpleV2 |
 | repository `network-kg-sparql`, index in `sut/KG_sparql_full/data/index` | repository `network-kg-sparql-simple`, index in `sut/KG_sparql_simple/data/index` |
 | port 8021, variables `KG_SPARQL_FULL_*` | port 8022, variables `KG_SPARQL_SIMPLE_*` |
 
 The rest is KG_sparql_full's:
-- the build, before the first turn and after each change;
+- the build, by its baseV2 pipeline, before the first turn and after each change;
 - the load into GraphDB;
 - the retrieval before the first turn;
 - the three SPARQL tools and the five of KG_full_context;
-- the check of each query;
+- the check of each query, and the warning for a selected variable no pattern binds;
+- the note when a name the query writes for an object it does not select is shared by several objects it matches;
 - the record and the report.
 
-KG_sparql_full's adapter has the hooks for this: its `vocabulary`, `descriptions`, `graph_header`, `graph_text`.
+KG_sparql_full's adapter has the hooks for this: its `vocabulary`, `descriptions`, `graph_header`, `graph_text` and
+`outside_lead`. The vocabulary says which predicates name an object (`names`: `:name` here, `rdfs:label` there) and
+which names a device (`device_name`: `:id` here). The shared-name note then reads, for
+`SELECT ?address WHERE { ?i a :Interface ; :name "eth1" ; :addresses ?address }`:
+
+> "eth1" is the name of 7 nodes this query matches (d:dns-access-4:eth1, d:dns-dmz:eth1, …), and ?i is not selected:
+> a row does not say which of them it comes from, unless another column does. Select ?i, or keep one of them
+> (?i :device/:id "dns-access-4").
 
 ## The graph
 
-Each build is KG_full_context's (the pipeline's Turtle, in the build's directory). `KGSparqlSimpleANIAdapter.build_graph`
-then rewrites its nodes as KG_simple_context rewrites them for its model, and writes the objects in RDF in
-`<build>/simple/graph_simple.ttl`. That file is what GraphDB loads.
+Each build is KG_sparql_full's (the baseV2 Turtle, in the build's directory).
+`KGSparqlSimpleANIAdapter.build_graph` then rewrites its nodes as objects of the simple ontology
+([simple.py](simple.py)), and writes the objects in RDF in `<build>/simple/graph_simple.ttl`. That file is what
+GraphDB loads.
+
+[simple.py](simple.py) is KG_simple_context's rewriting (`simple.py`, 2026-12-09), moved from base to baseV2. What
+baseV2 changes is in its docstring. As simpleV2 writes it:
+
+- **Devices.** A device is rooted at its `:Device`, named by its label, with the chassis it is hosted on. A user
+  endpoint the lab's declared topology alone states is a Device with `:fact_kind "inventory"` and its cabled
+  interfaces only. A device states `:ip_forwarding`, and the times its ARP and MAC tables were read
+  (`:arp_observed_at`, `:mac_observed_at`). Routing is no process any more.
+- **Interfaces.** `:vlans` come from the access and trunk VLANs, and `:addresses` from the interface's addresses,
+  with their prefix length.
+- **Routes.** A route's id is `<device>:route:<vrf>:<destination>`, never its next hop. A connected route names its
+  exit `:interface` and has no `:next_hop`. A next hop is a bare address.
 
 [rdf.py](rdf.py) is NetworkManagementOntology's `src/simple_json_to_ttl.py` (commit `7269ea1`). It is driven by the
-ontology ([ontologySimple.ttl](../KG_simple_context/ontology/ontologySimple.ttl)):
+ontology:
 
 - **Objects.** An object is a node typed with its type, at the IRI of its id, with its id as `:id`.
-- **Values.** A key is one triple per value: an int is `xsd:integer`, a bool `xsd:boolean`, the rest plain strings.
+- **Values.** A key is one triple per value: an int is `xsd:integer`, a bool `xsd:boolean`, a key whose range is
+  `xsd:dateTime` is typed so, and the rest are plain strings.
 - **References.** A reference (an interface's `zone`, `cabled_to`, `bound_to`, a route's `interface`…) is the IRI of
   the object it names.
 - **Parts.** A part written in place (a device's `os`, `vrfs`, `arp_table`…, a ruleset's `rules` and `applied`, a
@@ -46,14 +71,15 @@ ontology ([ontologySimple.ttl](../KG_simple_context/ontology/ontologySimple.ttl)
 What changed from the original is in the file's docstring:
 
 - The namespaces are written in the file.
-- The ontology is KG_simple_context's.
+- The ontology is simpleV2, copied in [ontology/](ontology/).
 - An id keeps in its IRI only what a SPARQL prefixed name keeps as it is: ASCII letters and digits, `_`, `-`, `.` and
   `:`. Everything else is percent-encoded, so that every object is `d:<local>` in a query and in a result:
-  `d:firewall:eth1`, `d:firewall:route:0.0.0.0%2F0%20via%2010.0.3.1`.
+  `d:firewall:eth1`, `d:firewall:route:default:0.0.0.0%2F0`.
 
 The healthy campus_small, written once in [examples/campus_small_healthy/](examples/campus_small_healthy/), comes from
-KG_sparql_full's healthy Turtle. The schema adds it to the ontology, and the examples are checked on it. Write it again
-after a change to the rewriting or the converter with:
+KG_sparql_full's healthy Turtle in baseV2. The schema adds it to the ontology, and the examples are checked on it.
+It conforms to simpleV2's SHACL shapes (NetworkManagementOntology, `src/validate.py simpleV2`: no violation on
+2026-12-09). Write it again after a change to the rewriting, the converter or KG_sparql_full's healthy Turtle with:
 
 ```bash
 .venv/bin/python -m sut.KG_sparql_simple.rdf
@@ -70,21 +96,23 @@ A test fails when it differs.
   healthy graph and the last build hold;
 - the one-line comment of each ShEx shape: the ontology's `rdfs:comment`, except for Device and Interface, whose
   comments speak of the JSON;
+- the predicates that name an object and a device, for the shared-name note;
 - what `compact` writes as `prefix:local` in a result, a SPARQL `PN_LOCAL`.
 
 A part has no IRI, so a result writes it `_:id`.
 
 ## The documents
 
-[examples/network_examples.ttl](examples/network_examples.ttl) holds 44 queries in sparql-llm's SHACL form, written by
+[examples/network_examples.ttl](examples/network_examples.ttl) holds 46 queries in sparql-llm's SHACL form, written by
 Claude for Hugo to review:
 
-- **38 SELECTs:**
-  - the inventory, object counts and an object's keys;
-  - interfaces, cables, uncabled ports, VLANs and port modes;
+- **40 SELECTs:**
+  - the devices, the inventory's user endpoints and their cables, object counts and an object's keys;
+  - interfaces, cables, VLANs and port modes;
   - addresses and subnets;
-  - routes, default and discard routes, VRFs;
-  - ARP and MAC tables, and locating an endpoint;
+  - routes (connected ones included), default and discard routes, next hops no interface holds, VRFs;
+  - ARP and MAC tables with the time they were read, where a user endpoint is attached, and locating an endpoint by
+    its address;
   - zones, zone pairs, rules, blocking rules, rules for a port, hooks and detached rulesets;
   - NAT, DHCP pools and reservations, services, QoS, MLAG;
   - the objects of a type of the graph's own.
@@ -92,9 +120,11 @@ Claude for Hugo to review:
 - **3 DESCRIBEs:** an object by its IRI, the interfaces of a device, an object found by its `:id`.
 
 Each example passes the check with no warning and runs on the healthy graph. Eight find nothing there: interfaces not
-up (SELECT and ASK), discard routes, blocking rules, detached rulesets, hooks, MLAG settings and MLAG ids. On 2026-12-07
-they were run on 325 graphs of past runs converted to the simple ontology, campus_large and SR Linux labs among them,
-and each found something on 26 to 75 of them. The tests run each of the eight on a changed healthy graph.
+up (SELECT and ASK), discard routes, blocking rules, detached rulesets, hooks, MLAG settings and MLAG ids. On 2026-12-07,
+before simpleV2, they were run on 325 graphs of past runs converted to the simple ontology, campus_large and SR Linux
+labs among them, and each found something on 26 to 75 of them. The tests run each of the eight on a changed healthy
+graph. The uncabled ports example is gone: the cables are the lab's declared ones since baseV2, and every port of
+campus_small has one.
 
 Every example finds on GraphDB what it finds in rdflib. GraphDB's DESCRIBE also follows a blank node: a device's ARP
 entry that names a described interface comes with the triple that holds it.
@@ -105,7 +135,7 @@ The examples keep to one list per row (`GROUP_CONCAT`), for two reasons:
 - rdflib, the tests' store, gets two forms wrong that GraphDB answers rightly: `GROUP_CONCAT(DISTINCT …)` over an
   unbound variable is an error, and a subquery inside an `OPTIONAL` multiplies the rows.
 
-The index holds 82 documents: the 44 examples, and 38 shapes, two per type of the simple ontology and one per type of
+The index holds 84 documents: the 46 examples, and 38 shapes, two per type of the simple ontology and one per type of
 `nm:`. It is built at the server's start in `data/index` (git-ignored). It uses KG_sparql_full's embedding model, whose
 download it shares (`sut/KG_sparql_full/data/fastembed`).
 

@@ -102,10 +102,11 @@ def store() -> Store:
     return Store("network-kg-sparql")
 
 
-def write_build(directory: Path, change: Any = None) -> None:
-    """The healthy campus_small Turtle in `directory`, as the `kg` stage writes it; `change(graph)` edits it."""
+def write_build(directory: Path, change: Any = None, source: Path | None = None) -> None:
+    """The healthy campus_small Turtle (`source`, `sparql.HEALTHY` by default) in `directory`, as the `kg` stage
+    writes it; `change(graph)` edits it."""
     directory.mkdir(parents=True, exist_ok=True)
-    for path in sorted(sparql.HEALTHY.glob("*.ttl")):
+    for path in sorted(Path(source or sparql.HEALTHY).glob("*.ttl")):
         if change is None:
             shutil.copy(path, directory / path.name)
             continue

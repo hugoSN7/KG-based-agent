@@ -182,7 +182,7 @@ _READ_PREFIXES = ("get_", "list_", "lookup_", "query_", "search_", "describe_", 
                   "read_", "show_")
 #: Subject tools that read and whose name says so by no prefix above: KG_sparql_full's and
 #: KG_sparql_simple's query of the graph in GraphDB, which refuses any update
-#: (`sut/KG_sparql_full/sparql.py`, `check`).
+#: (`sut/KG_sparql_full/verifications/syntaxical/check.py`, `check`).
 _READ_TOOLS = ("execute_sparql_query",)
 
 

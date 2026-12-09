@@ -89,8 +89,8 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_model="openai/gpt-4o-mini",
         flags=SHARED_FLAGS | {"max_context_chars"},
     ),
-    # KG_full_context's graph loaded into GraphDB at each build, read in SPARQL with
-    # sparql-llm's tools, its query examples and class schemas retrieved before the first
+    # The lab's graph in the baseV2 ontology, loaded into GraphDB at each build, read in SPARQL
+    # with sparql-llm's tools, its query examples and class schemas retrieved before the first
     # turn (sut/KG_sparql_full/README.md). The repository must exist: scripts/graphdb_setup.py.
     Architecture(
         key="KG_sparql_full",
@@ -104,7 +104,7 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_graphdb_url="http://localhost:7200",
         default_graphdb_repository="network-kg-sparql",
     ),
-    # KG_sparql_full with the graph written in KG_simple_context's ontology (8 types of object)
+    # KG_sparql_full with the graph rewritten in the simple ontology (simpleV2, 8 types of object)
     # before it is loaded, in a repository of its own (sut/KG_sparql_simple/README.md). The
     # repository must exist: scripts/graphdb_setup.py.
     Architecture(

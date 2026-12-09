@@ -92,6 +92,25 @@ def test_every_example_finds_on_graphdb_what_it_finds_in_rdflib():
             example.metadata["iri"]
 
 
+@pytest.mark.skipif(REAL.repository_problem(timeout=2.0) is not None,
+                    reason="no GraphDB repository answers (docker compose -f deploy/graphdb/compose.yml up -d, "
+                           "then scripts/graphdb_setup.py)")
+def test_a_named_inverse_read_backwards_finds_on_graphdb_what_the_stored_relation_finds():
+    healthy = sparql.read_turtle(sparql.HEALTHY)
+    assert REAL.load(sparql.HEALTHY, expected=len(healthy))["ok"] is True
+    for named, stored in (
+            ("SELECT ?t ?d WHERE { ?t :macTableOf ?d }", "SELECT ?t ?d WHERE { ?d :hasMACTable ?t }"),
+            ("SELECT ?c ?d WHERE { ?c ^:hosts ?d }", "SELECT ?c ?d WHERE { ?c :hostedOn ?d }"),
+            (f"SELECT ?p ?d WHERE {{ ?p :belongsTo/<{sparql.NS}hosts> ?d }}",
+             "SELECT ?p ?d WHERE { ?p :belongsTo ?c . ?d :hostedOn ?c }")):
+        checked = sparql.check(named, sparql.base_schema())
+        assert checked.inverted and checked.errors == [], named
+        answer = REAL.query(checked.sent, checked.form, 30)
+        assert answer.ok, (named, answer.error)
+        found = found_on_graphdb(checked.form, answer.payload)
+        assert found == len(list(healthy.query(sparql.check(stored, sparql.base_schema()).sent))) > 0, named
+
+
 def found_on_graphdb(form: str | None, payload) -> bool | int:
     """An ASK's boolean, the triples of a CONSTRUCT's or DESCRIBE's Turtle, the rows of a SELECT."""
     if form == "ASK":

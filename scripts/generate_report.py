@@ -1737,10 +1737,12 @@ def sparql_cell(call: Mapping[str, Any]) -> str:
             facts.append(f"graph version {details['graph_version']}")
         if details.get("refusal"):
             facts.append(f"refused: {details['refusal']}")
+        for written, read in [*(details.get("rewritten") or []), *(details.get("inverted") or [])]:
+            facts.append(f"{written} read as {read}")
         parts = [f'<pre class="sparql">{escaped(details.get("query"))}</pre>']
         if facts:
             parts.append(f"<div>{escaped(' · '.join(facts))}</div>")
-        for warning in details.get("validation_errors") or []:
+        for warning in sparql_warnings(details):
             parts.append(f'<div class="warn">⚠ {escaped(warning)}</div>')
         if details.get("fixed_query"):
             parts.append(f'<details><summary>query run</summary><pre class="sparql">'
@@ -1749,6 +1751,15 @@ def sparql_cell(call: Mapping[str, Any]) -> str:
     documents = ", ".join(str(item.get("id")) for item in details.get("documents") or [] if isinstance(item, Mapping))
     return (f"<div>{escaped('; '.join(str(query) for query in details.get('queries') or []))}</div>"
             f"<div>found: {escaped(documents or 'nothing')}</div>")
+
+
+def sparql_warnings(details: Mapping[str, Any]) -> list[str]:
+    """A SPARQL query's warnings: sparql-llm's validation against the schema, each variable it selects and no
+    pattern binds, then each label it writes that several nodes it matches carry, where it does not select them."""
+    return [*(details.get("validation_errors") or []),
+            *(f"?{name} is selected and bound by no pattern" for name in details.get("unbound") or []),
+            *(f'"{item.get("label")}" matches {item.get("nodes")} nodes and ?{item.get("variable")} is not selected'
+              for item in details.get("shared_labels") or [] if isinstance(item, Mapping))]
 
 
 def sparql_html(digest: Mapping[str, Any] | None) -> str:
@@ -1779,7 +1790,7 @@ def sparql_html(digest: Mapping[str, Any] | None) -> str:
             rows.append([
                 escaped(query.get("position")), escaped(query.get("graph_version")),
                 f'<pre class="sparql">{escaped(query.get("query"))}</pre>{fixed}',
-                "".join(f'<div class="warn">⚠ {escaped(item)}</div>' for item in query.get("validation_errors") or [])
+                "".join(f'<div class="warn">⚠ {escaped(item)}</div>' for item in sparql_warnings(query))
                 or escaped(query.get("refusal") or ""),
                 mark(query.get("ok") is True, "ok", "failed"),
                 escaped(query.get("rows")) + (" (truncated)" if query.get("truncated") else ""),

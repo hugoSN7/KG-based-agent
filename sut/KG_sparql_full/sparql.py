@@ -2,15 +2,18 @@
 
 Schema. sparql-llm describes an endpoint by a VoID description: for each class, the predicates its instances carry
 and the classes or datatypes of their objects. The subject writes that description itself (`void_turtle`), from two
-sources: the `rdfs:domain` and `rdfs:range` of the pipeline's ontology (`ONTOLOGY`, each `owl:unionOf` unfolded and
-each class given its superclasses' predicates), and what the graph of the healthy campus_small holds (`HEALTHY`).
+sources: the `rdfs:domain` and `rdfs:range` of the pipeline's ontology (`ONTOLOGY`, baseV2 2.0.0, each `owl:unionOf`
+unfolded and each class given its superclasses' predicates; its named inverses left out, the graph never storing
+them), and what the graph of the healthy campus_small holds (`HEALTHY`).
 The copied loaders read it to write one ShEx shape per class (`sparql_llm/loaders/sparql_void_shapes_loader.py`),
 with the label and comment `labels_turtle` gives each class: the ontology has none.
 
-Check. `check` declares the prefixes a query uses and does not declare (`PREFIXES`), refuses an update, a federated
-query (SERVICE) and a query rdflib cannot parse, and runs sparql-llm's validation against the schema
-(`sparql_llm.validate_sparql`): a class the graph does not have, a predicate a class does not carry. Those are
-warnings: the query still runs, and the model reads them beside its results.
+Check. `check` is the syntactic verification of `verifications/syntaxical` (re-exported here): it declares the
+prefixes a query uses and does not declare (`PREFIXES`), reads a named inverse the graph never stores as the relation
+it is the inverse of walked backwards (`inverses`), refuses an update, a federated query (SERVICE) and a query
+rdflib cannot parse, and runs sparql-llm's validation against the schema (`sparql_llm.validate_sparql`): a class the
+graph does not have, a predicate a class does not carry; and it names a variable a SELECT projects and nothing binds.
+Those are warnings: the query still runs, and the model reads them beside its results.
 
 Results. `format_results` writes a SELECT's rows with every IRI of the graph's namespace as `:local`, at most
 `MAX_ROWS` of them, cut to the characters the subject allows a tool result.
@@ -18,7 +21,7 @@ Results. `format_results` writes a SELECT's rows with every IRI of the graph's n
 Vocabulary. What sets one graph's SPARQL apart is a `Vocabulary`: its namespace and prefixes, its ontology, its
 healthy graph, its query examples and the comments of its classes. `FULL` is this subject's, the pipeline's ontology;
 every function takes it by default, and the module's constants (`NS`, `PREFIXES`, `HEALTHY`...) are its values.
-`sut/KG_sparql_simple` passes its own, the simple ontology of KG_simple_context.
+`sut/KG_sparql_simple` passes its own, the simple ontology of KG_simple_context, with base's healthy graph.
 """
 from __future__ import annotations
 
@@ -32,10 +35,10 @@ from typing import Any, Iterable, Mapping
 import rdflib
 from rdflib.collection import Collection
 from rdflib.namespace import OWL, RDF, RDFS, XSD
-from rdflib.plugins.sparql import prepareQuery
 
 from .sparql_llm.utils import SchemaDict
-from .sparql_llm.validate_sparql import validate_sparql
+from .verifications.syntaxical import check as _syntaxical
+from .verifications.syntaxical.check import FORMS, UPDATE_KEYWORDS, Checked, is_update  # noqa: F401 - re-exported
 
 SUBJECT_DIR = Path(__file__).resolve().parent
 #: The namespace of every class, predicate and node of the graph, the prefix `:` of the queries.
@@ -44,11 +47,13 @@ NS = "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#
 PREFIXES = {"": NS, "rdf": str(RDF), "rdfs": str(RDFS), "owl": str(OWL), "xsd": str(XSD)}
 #: The name sparql-llm's validation and documents give the one graph the subject queries.
 ENDPOINT = "network-kg"
-#: The pipeline's ontology, the one the graph is built in (`sut/KG_full_context/graph_management`).
-ONTOLOGY = SUBJECT_DIR.parent / "KG_full_context" / "ontology" / "ontologyMultiLayers.ttl"
-#: The graph the pipeline built from the healthy campus_small (main09, qwen38-27b-think, KG_full_context's healthy
-#: build of `reports/manual/post_repair_kg` in ibn-agentic-ai-eval): what the schema adds to the ontology, and the
-#: graph the examples are checked on (`tests/test_kg_sparql_full.py`).
+#: The ontology the graph is built in: baseV2 2.0.0 of NetworkManagementOntology
+#: (`data/ontology/baseV2/ontologyMultiLayers.ttl`, commit d2fd0f5), copied. Same term namespace as base.
+ONTOLOGY = SUBJECT_DIR / "ontology" / "ontologyMultiLayers.ttl"
+#: The graph this subject's pipeline (`graph_management/generation`) builds from the healthy campus_small (the
+#: healthy device reads of main08, qwen38-27b-think, in ibn-agentic-ai-eval's `reports/manual/post_repair_kg`, with
+#: the lab's declared topology; `graph.build_snapshot`): what the schema adds to the ontology, and the graph the
+#: examples are checked on (`tests/test_kg_sparql_full.py`).
 HEALTHY = SUBJECT_DIR / "examples" / "campus_small_healthy"
 #: The query examples, in the SHACL form sparql-llm loads (`sh:SPARQLExecutable`).
 EXAMPLES_FILE = SUBJECT_DIR / "examples" / "network_examples.ttl"
@@ -57,30 +62,36 @@ MAX_ROWS = 200
 
 VOID = rdflib.Namespace("http://rdfs.org/ns/void#")
 VOID_EXT = rdflib.Namespace("http://ldf.fi/void-ext#")
-#: The predicates every class carries: a node's label, and where the pipeline took the fact from.
+#: The predicates the pipeline gives a node: its label, and where it took the fact from. A class the healthy graph
+#: has nodes of carries them only if one of its nodes does (`base_schema`): no ZonePairPolicy or MACTableEntry has
+#: a label.
 EVERY_CLASS = (str(RDFS.label), NS + "factKind")
-#: The datatype of a label: every label of the graph is tagged @en.
+#: A language-tagged string's datatype: the labels of graphs written before baseV2 ("firewall"@en).
 LANG_STRING = str(RDF.langString)
 
 #: What each class of the graph is, in a line: the comment of its ShEx shape, which the retrieval searches as one
 #: document. The ontology gives its classes neither label nor comment.
 CLASS_COMMENTS = {
-    "PhysicalChassis": "A device of the lab, its rdfs:label the device name the tools take.",
-    "VirtualMachine": "The system a device runs: its OS, processes, services, ARP and MAC tables, MLAG settings.",
+    "Device": ("A device of the lab, its rdfs:label the device name the tools take: its OS, whether it forwards IP "
+               "(ipForwarding), its processes, services, ARP and MAC tables, MLAG settings. A user endpoint only the "
+               "inventory knows is a Device with factKind \"inventory\"."),
+    "PhysicalChassis": "The hardware a device is hosted on (hostedOn), whose ports belong to it (belongsTo).",
     "NetworkOS": "The operating system a device runs, with its vendor and version.",
-    "NetworkProcess": "A process a device runs, such as forwarding or traffic filtering.",
+    "NetworkProcess": "A process a device runs, such as switching or traffic filtering.",
     "ForwardingL2": "Layer 2 forwarding (switching) run by a device.",
-    "ForwardingL3": "Layer 3 forwarding (routing) run by a device.",
     "TrafficFiltering": "Traffic filtering (a firewall) run by a device.",
     "L1Interface": "A physical port of a device, its cable to another port (isWiredTo) and its admin status.",
-    "L2Interface": "A switching interface bound to a port: its mode (access or trunk), admin status, VLANs, MLAG id.",
-    "L3Interface": "A routed interface: its MTU, admin status, VLAN, VRF, security zone and addresses.",
-    "L3Address": "An IP address with its value, the interface it is attached to and its subnet.",
+    "L2Interface": ("A switching interface bound to a port: its mode (access or trunk), its access VLAN or the VLANs "
+                    "its trunk allows, its admin status when its port does not carry it, MLAG id."),
+    "L3Interface": ("A routed interface: its addresses with their prefix length (interfaceAddress), its subnets "
+                    "(interfaceInSubnet), MTU, admin status when no lower layer of its name carries it, VLAN, VRF, "
+                    "security zone."),
     "MACAddress": "A MAC address and the L2 interface it is attached to.",
-    "Subnet": "An IP subnet (prefix).",
-    "VLANid": "A VLAN by its number, and the L2 interfaces tagged with it.",
+    "Subnet": "An IP subnet, its prefix (subnetPrefix).",
+    "VLANid": "A VLAN by its number, which access ports (accessVlan) and trunks (trunkAllowedVlan) name.",
     "Routing_Table": "A routing instance (VRF) of a device: its name, type (default, ip-vrf, mac-vrf), admin status.",
-    "Route": "A route of a routing table: target subnet, next hop, exit interface, protocol, discard, preference.",
+    "Route": ("A route of a routing table: target subnet, next hop address, exit interface, protocol, discard, "
+              "preference; a connected route is read in the table (factKind \"observed\")."),
     "SecurityZone": "A firewall security zone on a device, with its default action and its interfaces.",
     "RulesetApplication": "Where a firewall ruleset is applied: a zone pair or a hook.",
     "ZonePairPolicy": "A firewall policy from one security zone to another, which uses a ruleset.",
@@ -96,11 +107,12 @@ CLASS_COMMENTS = {
     "NetworkService": "A service a device runs, such as DHCP or DNS.",
     "DHCPService": "A DHCP server on a device, with its pools and the DNS service it hands out.",
     "DNSService": "A DNS service, the resolver a DHCP service hands out.",
-    "DHCPPool": "A DHCP pool: its subnet, default gateway, DNS server, domain name, lease and range.",
+    "DHCPPool": "A DHCP pool: its subnet, default gateway address, DNS server, domain name, lease and range.",
     "DHCPStaticMapping": "A DHCP reservation of an address for a MAC address in a pool.",
-    "ARPTable": "The ARP table of a device.",
+    "ObservedState": "What a device learned and reports, read at one instant: its ARP and MAC tables and entries.",
+    "ARPTable": "The ARP table of a device, read at one instant (observedAt).",
     "ARPEntry": "An ARP entry: IP address, MAC address, interface and type.",
-    "MACTable": "The MAC address table of a switch.",
+    "MACTable": "The MAC address table of a device, read at one instant (observedAt).",
     "MACTableEntry": "A MAC table entry: MAC address, L2 interface and VLAN.",
     "QoSRule": "A QoS (traffic control) rule: what it matches, its priority, rates and ceilings, where it is active.",
     "Discriminant": "What a QoS rule matches: source prefix, DSCP, application, filter preference.",
@@ -134,14 +146,32 @@ class Vocabulary:
     examples_file: Path
     #: The prefix of every example's IRI in `examples_file`.
     example_iri: str
-    #: The predicates every class carries.
+    #: The predicates the graph's nodes carry whatever their class, claimed for a class the healthy graph has no
+    #: node of; a class it has nodes of carries what they carry (`base_schema`).
     every_class: tuple[str, ...]
     #: What each class is, in a line, by its local name: the comment of its ShEx shape.
     class_comments: Mapping[str, str]
     #: Prefixes besides `:` and the standard ones, such as the namespace of the graph's nodes.
     extra_prefixes: Mapping[str, str] = field(default_factory=dict)
+    #: The datatype of the graph's labels: tagged @en before baseV2, plain strings since.
+    label_datatype: str = LANG_STRING
+    #: Whether the ontology names inverses the graph never stores (`owl:inverseOf` on the inverse, baseV2): the
+    #: schema then leaves them out, and a query using one as a step reads the relation it is the inverse of,
+    #: backwards (`inverses`).
+    named_inverses: bool = False
     #: The local names `compact` writes as `prefix:local`.
     local_name: str = LOCAL_NAME
+    #: The predicates that name a node within its device only, such as an interface's name: a value one of them
+    #: has on several nodes, written as a constant for a node the query does not select, is said in the answer
+    #: (`verifications/content`).
+    names: tuple[str, ...] = (str(RDFS.label),)
+    #: The predicate a device's name is written with, by which that answer keeps one of those nodes.
+    device_name: str = str(RDFS.label)
+
+    @property
+    def device_class(self) -> str:
+        """The class of the graph's devices, which a shared label's note ties each node to (`verifications/content`)."""
+        return self.namespace + "Device"
 
     @property
     def prefixes(self) -> dict[str, str]:
@@ -151,7 +181,8 @@ class Vocabulary:
 
 #: The pipeline's ontology, KG_full_context's graph: this subject's vocabulary.
 FULL = Vocabulary(namespace=NS, ontology=ONTOLOGY, healthy=HEALTHY, examples_file=EXAMPLES_FILE,
-                  example_iri=EXAMPLE_IRI, every_class=EVERY_CLASS, class_comments=CLASS_COMMENTS)
+                  example_iri=EXAMPLE_IRI, every_class=EVERY_CLASS, class_comments=CLASS_COMMENTS,
+                  label_datatype=str(XSD.string), named_inverses=True)
 
 
 def local_name(iri: str) -> str:
@@ -201,15 +232,29 @@ def _members(graph: rdflib.Graph, node: Any) -> list[str]:
 
 
 @cache
+def inverses(vocabulary: Vocabulary = FULL) -> dict[str, str]:
+    """The named inverses the graph never stores, each IRI with the IRI of the relation it is the inverse of, which
+    the graph stores: what `check` reads backwards (`verifications.syntaxical.check.rewrite_inverses`). Those of a
+    relation outside the vocabulary's namespace are left out (`:hasComponent`, gUFO's whole-to-part relation, which no
+    node carries either way). None when the vocabulary names no inverse."""
+    if not vocabulary.named_inverses:
+        return {}
+    graph = rdflib.Graph().parse(vocabulary.ontology, format="turtle")
+    return {str(inverse): str(stored) for inverse, stored in graph.subject_objects(OWL.inverseOf)
+            if str(inverse).startswith(vocabulary.namespace) and str(stored).startswith(vocabulary.namespace)}
+
+
+@cache
 def ontology_schema(vocabulary: Vocabulary = FULL) -> SchemaDict:
     """Each class of the vocabulary's ontology with the predicates its `rdfs:domain` gives it, their `rdfs:range`,
-    its superclasses' predicates, and the vocabulary's `every_class`."""
+    and its superclasses' predicates."""
     graph = rdflib.Graph().parse(vocabulary.ontology, format="turtle")
     classes = [str(cls) for cls in graph.subjects(RDF.type, OWL.Class)
                if isinstance(cls, rdflib.URIRef) and str(cls).startswith(vocabulary.namespace)]
     schema: SchemaDict = {cls: {} for cls in sorted(classes)}
+    never_stored = set(graph.subjects(OWL.inverseOf, None)) if vocabulary.named_inverses else set()
     for kind in (OWL.ObjectProperty, OWL.DatatypeProperty):
-        for prop in sorted(set(graph.subjects(RDF.type, kind)), key=str):
+        for prop in sorted(set(graph.subjects(RDF.type, kind)) - never_stored, key=str):
             ranges = [item for node in graph.objects(prop, RDFS.range) for item in _members(graph, node)]
             for node in graph.objects(prop, RDFS.domain):
                 for cls in _members(graph, node):
@@ -220,9 +265,6 @@ def ontology_schema(vocabulary: Vocabulary = FULL) -> SchemaDict:
         for parent in graph.transitive_objects(rdflib.URIRef(cls), RDFS.subClassOf):
             if str(parent) != cls and str(parent) in schema:
                 schema[cls] = merge({cls: schema[cls]}, {cls: schema[str(parent)]})[cls]
-    for cls in schema:
-        for predicate in vocabulary.every_class:
-            schema[cls].setdefault(predicate, [LANG_STRING] if predicate == str(RDFS.label) else [str(XSD.string)])
     return schema
 
 
@@ -250,11 +292,28 @@ def observed_schema(graph: rdflib.Graph) -> SchemaDict:
     return schema
 
 
+def classes_with_nodes(graph: rdflib.Graph) -> set[str]:
+    """The classes the graph has a node of."""
+    return {str(cls) for cls in graph.objects(None, RDF.type) if isinstance(cls, rdflib.URIRef)}
+
+
 @cache
 def base_schema(vocabulary: Vocabulary = FULL) -> SchemaDict:
     """The ontology's schema and what the healthy graph holds: the schema the retrieval's class shapes are written
-    from, and the one every query is checked against with what its own build adds (`schema_for_validation`)."""
-    return merge(ontology_schema(vocabulary), observed_schema(read_turtle(vocabulary.healthy)))
+    from, and the one every query is checked against with what its own build adds (`schema_for_validation`).
+
+    The vocabulary's `every_class` (a label, a factKind) is claimed for a class the healthy graph has no node of
+    only: one it has nodes of carries what they carry. The pipeline gives no ZonePairPolicy and no MACTableEntry a
+    label, and a query asking for theirs found nothing without a word (`?policy a :ZonePairPolicy ; rdfs:label ?name`
+    in reports/manual/connectivity-remove_ip-m1-seed446564138, 2026-12-08: the model concluded the firewall had no
+    policy between its zones). It is now warned that the class does not carry the predicate."""
+    healthy = read_turtle(vocabulary.healthy)
+    ontology = ontology_schema(vocabulary)
+    seen = classes_with_nodes(healthy)
+    unseen = {cls: {predicate: [vocabulary.label_datatype if predicate == str(RDFS.label) else str(XSD.string)]
+                    for predicate in vocabulary.every_class}
+              for cls in ontology if cls not in seen}
+    return merge(ontology, observed_schema(healthy), unseen)
 
 
 def schema_for_validation(graph: rdflib.Graph | None = None, vocabulary: Vocabulary = FULL) -> SchemaDict:
@@ -311,83 +370,16 @@ def labels_turtle(schema: SchemaDict, vocabulary: Vocabulary = FULL) -> str:
     return graph.serialize(format="turtle")
 
 
-#: An update's first keyword, after the prologue (SPARQL 1.1 Update).
-UPDATE_KEYWORDS = ("INSERT", "DELETE", "LOAD", "CLEAR", "CREATE", "DROP", "COPY", "MOVE", "ADD", "WITH")
-_PROLOGUE = re.compile(r"\s*(?:(?:PREFIX\s+[^\s:]*:\s*<[^>]*>|BASE\s*<[^>]*>)\s*)*", re.IGNORECASE)
-_DECLARED = re.compile(r"\bPREFIX\s+([^\s:]*):", re.IGNORECASE)
-#: The algebra's name for each form of query, as the record and the results name it.
-FORMS = {"SelectQuery": "SELECT", "AskQuery": "ASK", "ConstructQuery": "CONSTRUCT", "DescribeQuery": "DESCRIBE"}
-
-
-def _without_comments(query: str) -> str:
-    """The query without its comment lines. A `#` within a line may be an IRI's (`<...#>`): those lines stay."""
-    return "\n".join(line for line in query.splitlines() if not line.lstrip().startswith("#"))
-
-
 def declare_prefixes(query: str, prefixes: Mapping[str, str] | None = None) -> str:
-    """The query with a declaration of each prefix of `prefixes` (`PREFIXES` by default) it uses and does not
-    declare, before it. A prefix the query only seems to use (in a string) gets a declaration it does not need,
-    which changes nothing."""
-    declared = {match.group(1) for match in _DECLARED.finditer(query)}
-    missing = [f"PREFIX {prefix}: <{namespace}>" for prefix, namespace in (prefixes or PREFIXES).items()
-               if prefix not in declared and re.search(rf"(?<![\w<?$:/.#-]){re.escape(prefix)}:[A-Za-z_]", query)]
-    return "\n".join([*missing, query]) if missing else query
-
-
-def is_update(query: str) -> bool:
-    text = _without_comments(query)
-    rest = text[_PROLOGUE.match(text).end():]
-    return bool(re.match(rf"({'|'.join(UPDATE_KEYWORDS)})\b", rest, re.IGNORECASE))
-
-
-def _has_service(node: Any) -> bool:
-    """Whether a parsed query's algebra holds a SERVICE pattern (a federated query)."""
-    if getattr(node, "name", None) == "ServiceGraphPattern":
-        return True
-    if isinstance(node, Mapping):
-        return any(_has_service(value) for value in node.values())
-    if isinstance(node, (list, tuple)):
-        return any(_has_service(value) for value in node)
-    return False
-
-
-@dataclass
-class Checked:
-    """What `check` made of a query: the text that runs, its form, the validation's warnings, or why it is refused."""
-    query: str
-    sent: str
-    form: str | None = None
-    errors: list[str] = field(default_factory=list)
-    refusal: str | None = None
-
-    @property
-    def fixed_query(self) -> str | None:
-        """The query that runs when it differs from the model's: with the prefixes it did not declare."""
-        return self.sent if self.sent != self.query else None
+    """`verifications.syntaxical.declare_prefixes` with this subject's prefixes (`PREFIXES`) by default."""
+    return _syntaxical.declare_prefixes(query, prefixes or PREFIXES)
 
 
 def check(query: str, schema: SchemaDict, vocabulary: Vocabulary = FULL) -> Checked:
-    """The query declared, parsed and validated against `schema`, or refused: an update, a federated query, a
-    query rdflib cannot parse. sparql-llm's validation warns of a class the schema has not or a predicate a class
-    does not carry; it does not refuse."""
-    prefixes = vocabulary.prefixes
-    query = (query or "").strip()
-    if not query:
-        return Checked(query, query, refusal="the query is empty")
-    if is_update(query):
-        return Checked(query, query, refusal="an update is refused: execute_sparql_query reads the graph and never "
-                                             "changes it. The network is changed with the device tools.")
-    sent = declare_prefixes(query, prefixes)
-    try:
-        parsed = prepareQuery(sent)
-    except Exception as exc:  # noqa: BLE001 - pyparsing's and rdflib's errors, answered to the model
-        return Checked(query, sent, refusal=f"the query does not parse: {exc}")
-    if _has_service(parsed.algebra):
-        return Checked(query, sent, refusal="a federated query (SERVICE) is refused: the graph is the only source")
-    output = validate_sparql(sent, ENDPOINT, dict(prefixes), {ENDPOINT: schema})
-    if output.get("fixed_query"):
-        sent = output["fixed_query"]
-    return Checked(query, sent, form=FORMS.get(parsed.algebra.name), errors=sorted(output.get("errors") or []))
+    """The syntactic verification (`verifications.syntaxical.check`) of a query against `schema`, with the
+    vocabulary's prefixes, its named inverses and the graph's endpoint name: the query declared, parsed and
+    validated, or refused (an update, a federated query, a query rdflib cannot parse)."""
+    return _syntaxical.check(query, schema, vocabulary.prefixes, ENDPOINT, inverses(vocabulary))
 
 
 def compact(iri: str, vocabulary: Vocabulary = FULL) -> str:

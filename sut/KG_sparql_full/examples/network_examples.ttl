@@ -1,12 +1,17 @@
 # Query examples of the network knowledge graph, in the SHACL form sparql-llm loads
 # (sut/KG_sparql_full/sparql_llm/loaders/sparql_examples_loader.py): one sh:SPARQLExecutable each, its question
 # in rdfs:comment and its query in sh:select, sh:ask or, for a DESCRIBE (SHACL has none), the spex:describe of
-# sparql-examples, as the loader reads them. Written for KG_sparql_full (2026-12-06) and checked on the
-# healthy campus_small graph (examples/campus_small_healthy, tests/test_kg_sparql_full.py); vrfs' type and
-# interfaces, hook_policies, blocking_rules and the MLAG examples on graphs of SR Linux, of a campus with
-# a hook policy and of campus_large. Each runs as written; the names in it (firewall, TRUST-DMZ, 10.0.0.1)
-# are campus_small's. The ASK and DESCRIBE examples, at the end (2026-12-07), were also run on GraphDB, whose
-# DESCRIBE gives the triples where a node is the object as well as those where it is the subject.
+# sparql-examples, as the loader reads them. Written for KG_sparql_full on the baseV2 ontology
+# (ontology/ontologyMultiLayers.ttl, 2026-12-08) and checked on the healthy campus_small graph
+# (examples/campus_small_healthy, tests/test_kg_sparql_full.py). Each runs as written; the names in it
+# (firewall, TRUST-DMZ, 10.0.0.1) are campus_small's. What campus_small has not (a VRF type, a hook policy, an
+# MLAG pair) follows the mappings of graph_management/generation that write it. baseV2's habits, which every
+# example follows: a device is a :Device whose label is its name (its :PhysicalChassis carries the ports,
+# :belongsTo); labels are plain strings, so rdfs:label "firewall" matches; an L3 interface holds its address
+# as "address/length" (:interfaceAddress) and points at its :Subnet, whose :subnetPrefix is "10.0.0.0/24";
+# a next hop or a DHCP gateway is a bare address literal; a port's VLAN is :accessVlan or :trunkAllowedVlan;
+# the inverse properties (:hosts, :hasL1Interface, :hasL2Interface...) are never stored: walk the stored one
+# backwards (^:hostedOn).
 @prefix ex: <urn:kg-sparql:example:> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -23,35 +28,58 @@ ex:prefixes sh:declare
     [ sh:prefix "xsd" ; sh:namespace "http://www.w3.org/2001/XMLSchema#"^^xsd:anyURI ] .
 
 ex:devices_os a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "List the devices of the lab and the operating system each one runs, with its vendor and version."@en ;
+    rdfs:comment "List the devices of the lab whose configuration was read, the operating system each one runs, with its vendor and version, and whether it forwards IP packets (routes)."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?device ?os ?vendor ?version WHERE {
-  ?chassis a :PhysicalChassis ;
-    rdfs:label ?device .
-  ?system :hostedOn ?chassis ;
+SELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {
+  ?d a :Device ;
+    rdfs:label ?device ;
     :runsOS ?nos .
   ?nos rdfs:label ?os .
   OPTIONAL { ?nos :osVendor ?vendor }
   OPTIONAL { ?nos :osVersion ?version }
+  OPTIONAL { ?d :ipForwarding ?ipForwarding }
 }
 ORDER BY ?device
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
+ex:inventory_devices a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "The devices the graph knows only from the lab inventory (user endpoints, external hosts: factKind \"inventory\", no configuration read), and the device and port each is cabled to."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?device ?port ?peerDevice ?peerPort WHERE {
+  ?d a :Device ;
+    :factKind "inventory" ;
+    rdfs:label ?device ;
+    :hostedOn ?chassis .
+  OPTIONAL {
+    ?l1 :belongsTo ?chassis ;
+      rdfs:label ?port ;
+      :isWiredTo ?peer .
+    ?peer rdfs:label ?peerPort ;
+      :belongsTo/^:hostedOn/rdfs:label ?peerDevice .
+  }
+}
+ORDER BY ?device ?port
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
 ex:device_roles a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "What each device does: the network processes it runs (L2 switching, L3 routing, traffic filtering) and the network services (DHCP, DNS)."@en ;
+    rdfs:comment "What each device does: the network processes it runs (L2 switching, traffic filtering), the network services (DHCP, DNS) and whether it routes (forwards IP packets, :ipForwarding true)."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?kind ?what WHERE {
-  ?chassis a :PhysicalChassis ;
+  ?d a :Device ;
     rdfs:label ?device .
-  ?system :hostedOn ?chassis .
-  { ?system :runsNetworkProcess ?what . BIND("process" AS ?kind) }
+  { ?d :runsNetworkProcess ?what . BIND("process" AS ?kind) }
   UNION
-  { ?system :runsNetworkService ?what . BIND("service" AS ?kind) }
+  { ?d :runsNetworkService ?what . BIND("service" AS ?kind) }
+  UNION
+  { ?d :ipForwarding true . BIND("routing" AS ?kind) BIND("forwards IP packets" AS ?what) }
 }
 ORDER BY ?device ?kind ?what
 """ ;
@@ -71,20 +99,20 @@ ORDER BY ?class
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:node_facts a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Everything the graph says about one node, by its id (here :L3_firewall_eth1_100): its own predicates and values, and the nodes that point at it."@en ;
+    rdfs:comment "Everything the graph says about one node, by its id (here :L3Interface_firewall_eth1_100, an id starting with its class): its own predicates and values, and the nodes that point at it."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 SELECT ?direction ?predicate ?value WHERE {
-  { :L3_firewall_eth1_100 ?predicate ?value . BIND("out" AS ?direction) }
+  { :L3Interface_firewall_eth1_100 ?predicate ?value . BIND("out" AS ?direction) }
   UNION
-  { ?value ?predicate :L3_firewall_eth1_100 . BIND("in" AS ?direction) }
+  { ?value ?predicate :L3Interface_firewall_eth1_100 . BIND("in" AS ?direction) }
 }
 ORDER BY ?direction ?predicate ?value
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:node_by_label a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Find the nodes whose label contains a name, whatever their class (here eth1.100): labels are language-tagged (@en), so compare STR(?label)."@en ;
+    rdfs:comment "Find the nodes whose label contains a name, whatever their class (here eth1.100). Labels are plain strings: a device's label is its name, an interface's the name its device gives it."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -92,7 +120,7 @@ PREFIX owl: <http://www.w3.org/2002/07/owl#>
 SELECT ?node ?class ?label WHERE {
   ?node rdfs:label ?label ;
     a ?class .
-  FILTER(CONTAINS(LCASE(STR(?label)), "eth1.100"))
+  FILTER(CONTAINS(LCASE(?label), "eth1.100"))
   FILTER(?class != owl:NamedIndividual)
 }
 ORDER BY ?node
@@ -100,14 +128,14 @@ ORDER BY ?node
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:device_ports a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The physical ports (L1 interfaces) of one device (here firewall), their administrative status, and the device and port each is cabled to."@en ;
+    rdfs:comment "The physical ports (L1 interfaces) of one device (here firewall), their administrative status, and the device and port each is cabled to. Ports belong to the device's chassis (:hostedOn), not to the device."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?port ?status ?peerDevice ?peerPort WHERE {
-  ?chassis a :PhysicalChassis ;
-    rdfs:label ?device .
-  FILTER(STR(?device) = "firewall")
+  ?d a :Device ;
+    rdfs:label "firewall" ;
+    :hostedOn ?chassis .
   ?l1 a :L1Interface ;
     :belongsTo ?chassis ;
     rdfs:label ?port .
@@ -115,7 +143,7 @@ SELECT ?port ?status ?peerDevice ?peerPort WHERE {
   OPTIONAL {
     ?l1 :isWiredTo ?peer .
     ?peer rdfs:label ?peerPort ;
-      :belongsTo/rdfs:label ?peerDevice .
+      :belongsTo/^:hostedOn/rdfs:label ?peerDevice .
   }
 }
 ORDER BY ?port
@@ -123,7 +151,7 @@ ORDER BY ?port
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:cables a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The cables of the lab: which port of which device is wired to which port of which other device, each cable once."@en ;
+    rdfs:comment "The cables of the lab, as the lab declares them: which port of which device is wired to which port of which other device, each cable once."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -131,9 +159,9 @@ SELECT ?deviceA ?portA ?deviceB ?portB WHERE {
   ?a a :L1Interface ;
     :isWiredTo ?b ;
     rdfs:label ?portA ;
-    :belongsTo/rdfs:label ?deviceA .
+    :belongsTo/^:hostedOn/rdfs:label ?deviceA .
   ?b rdfs:label ?portB ;
-    :belongsTo/rdfs:label ?deviceB .
+    :belongsTo/^:hostedOn/rdfs:label ?deviceB .
   FILTER(STR(?a) < STR(?b) || NOT EXISTS { ?b :isWiredTo ?a })
 }
 ORDER BY ?deviceA ?portA
@@ -141,52 +169,52 @@ ORDER BY ?deviceA ?portA
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:interfaces_not_up a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Interfaces that are not administratively up, at every layer (L1 port, L2 switching interface, L3 routed interface), with their device: a port or interface shut down."@en ;
+    rdfs:comment "Interfaces that are not administratively up, with their device: a port or interface shut down. Each configuration stanza states its admin status once, on its lowest layer: a port (L1) for a physical interface, an L3 interface for a VLAN sub-interface."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?interface ?id ?status WHERE {
   ?id :interfaceAdminStatus ?status ;
     rdfs:label ?interface .
-  FILTER(LCASE(STR(?status)) != "up")
-  OPTIONAL { ?id :belongsTo/rdfs:label ?portDevice }
-  OPTIONAL { ?id (:l2ManagedBy|:l3ManagedBy)/:hostedOn/rdfs:label ?systemDevice }
-  BIND(COALESCE(?portDevice, ?systemDevice) AS ?device)
+  FILTER(LCASE(?status) != "up")
+  OPTIONAL { ?id :belongsTo/^:hostedOn/rdfs:label ?portDevice }
+  OPTIONAL { ?id (:l2ManagedBy|:l3ManagedBy)/rdfs:label ?interfaceDevice }
+  BIND(COALESCE(?portDevice, ?interfaceDevice) AS ?device)
 }
 ORDER BY ?device ?interface
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:vlan_ports a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Which VLANs exist and which switch ports carry each one, with the mode of each port (access or trunk)."@en ;
+    rdfs:comment "Which VLANs exist and which switch ports carry each one: untagged as the access VLAN (:accessVlan) or tagged on a trunk (:trunkAllowedVlan)."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?vlan ?device ?port ?mode WHERE {
-  ?v a :VLANid ;
-    :vlanNumber ?vlan ;
-    :taggedWith ?l2 .
-  ?l2 rdfs:label ?port ;
-    :l2ManagedBy/:hostedOn/rdfs:label ?device .
-  OPTIONAL { ?l2 :interfaceMode ?mode }
+SELECT ?vlan ?device ?port ?carried WHERE {
+  ?l2 a :L2Interface ;
+    rdfs:label ?port ;
+    :l2ManagedBy/rdfs:label ?device .
+  { ?l2 :accessVlan ?v . BIND("access" AS ?carried) }
+  UNION
+  { ?l2 :trunkAllowedVlan ?v . BIND("trunk" AS ?carried) }
+  ?v :vlanNumber ?vlan .
 }
 ORDER BY ?vlan ?device ?port
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:switch_port_modes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The switching interfaces of one switch (here switch-access-1): access or trunk mode, admin status, and the VLANs each carries."@en ;
+    rdfs:comment "The switching interfaces of one switch (here switch-access-1): access or trunk mode, the admin status of the port under each (:logicallyBoundTo), and the VLANs each carries."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=", ") AS ?vlans) WHERE {
   ?l2 a :L2Interface ;
     rdfs:label ?port ;
-    :l2ManagedBy/:hostedOn/rdfs:label ?device .
-  FILTER(STR(?device) = "switch-access-1")
+    :l2ManagedBy/rdfs:label "switch-access-1" .
   OPTIONAL { ?l2 :interfaceMode ?mode }
-  OPTIONAL { ?l2 :interfaceAdminStatus ?status }
-  OPTIONAL { ?v :taggedWith ?l2 ; :vlanNumber ?vlan }
+  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }
+  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }
 }
 GROUP BY ?port ?mode ?status
 ORDER BY ?port
@@ -194,99 +222,90 @@ ORDER BY ?port
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:addresses a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The IP addresses configured on the devices: device, interface, address and subnet."@en ;
+    rdfs:comment "The IP addresses configured on the devices: device, interface, address with its prefix length (\"10.0.0.1/24\") and the prefix of its subnet."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?device ?interface ?ip ?subnet WHERE {
-  ?address a :L3Address ;
-    :hasIpValue ?ip ;
-    :ipAttachedTo ?l3 .
-  ?l3 rdfs:label ?interface ;
-    :l3ManagedBy/:hostedOn/rdfs:label ?device .
-  OPTIONAL { ?address :ipBelongsToSubnet/rdfs:label ?subnet }
+SELECT ?device ?interface ?address ?subnet WHERE {
+  ?l3 a :L3Interface ;
+    rdfs:label ?interface ;
+    :l3ManagedBy/rdfs:label ?device ;
+    :interfaceAddress ?address .
+  OPTIONAL { ?l3 :interfaceInSubnet/:subnetPrefix ?subnet }
 }
-ORDER BY ?device ?interface ?ip
+ORDER BY ?device ?interface ?address
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:who_has_ip a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Which device and interface hold a given IP address (here 10.0.0.1), and its subnet."@en ;
+    rdfs:comment "Which device and interface hold a given IP address (here 10.0.0.1), and its subnet: an interface holds \"address/length\", so compare the part before the slash."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?device ?interface ?subnet WHERE {
-  ?address a :L3Address ;
-    :hasIpValue ?ip .
-  FILTER(STR(?ip) = "10.0.0.1")
-  OPTIONAL { ?address :ipBelongsToSubnet/rdfs:label ?subnet }
-  OPTIONAL {
-    ?address :ipAttachedTo ?l3 .
-    ?l3 rdfs:label ?interface ;
-      :l3ManagedBy/:hostedOn/rdfs:label ?device .
-  }
+SELECT ?device ?interface ?address ?subnet WHERE {
+  ?l3 :interfaceAddress ?address ;
+    rdfs:label ?interface ;
+    :l3ManagedBy/rdfs:label ?device .
+  FILTER(STRBEFORE(?address, "/") = "10.0.0.1")
+  OPTIONAL { ?l3 :interfaceInSubnet/:subnetPrefix ?subnet }
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:routed_interfaces a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The routed (L3) interfaces of one device (here firewall): VLAN, MTU, admin status, security zone and addresses."@en ;
+    rdfs:comment "The routed (L3) interfaces of one device (here firewall): VLAN, MTU, security zone and addresses, and the admin status, its own (a VLAN sub-interface) or that of the port under it (:boundToL2 then :logicallyBoundTo)."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?interface ?vlan ?mtu ?status ?zone (GROUP_CONCAT(?ip; separator=", ") AS ?addresses) WHERE {
+SELECT ?interface ?vlan ?mtu ?status ?portStatus ?zone (GROUP_CONCAT(?address; separator=", ") AS ?addresses) WHERE {
   ?l3 a :L3Interface ;
     rdfs:label ?interface ;
-    :l3ManagedBy/:hostedOn/rdfs:label ?device .
-  FILTER(STR(?device) = "firewall")
+    :l3ManagedBy/rdfs:label "firewall" .
   OPTIONAL { ?l3 :onVlan/:vlanNumber ?vlan }
   OPTIONAL { ?l3 :interfaceMtu ?mtu }
   OPTIONAL { ?l3 :interfaceAdminStatus ?status }
+  OPTIONAL { ?l3 :boundToL2/:logicallyBoundTo/:interfaceAdminStatus ?portStatus }
   OPTIONAL { ?l3 :interfacePartOfZone/rdfs:label ?zone }
-  OPTIONAL { ?address :ipAttachedTo ?l3 ; :hasIpValue ?ip }
+  OPTIONAL { ?l3 :interfaceAddress ?address }
 }
-GROUP BY ?interface ?vlan ?mtu ?status ?zone
+GROUP BY ?interface ?vlan ?mtu ?status ?portStatus ?zone
 ORDER BY ?interface
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:subnet_members a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Which addresses of a subnet (here 10.0.0.0/24) are configured, and on which device and interface: the gateway of a subnet."@en ;
+    rdfs:comment "Which interfaces sit in a subnet (here 10.0.0.0/24) and with which address, on which device: the gateway of a subnet."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?ip ?device ?interface WHERE {
+SELECT ?address ?device ?interface WHERE {
   ?subnet a :Subnet ;
-    rdfs:label ?prefix .
-  FILTER(STR(?prefix) = "10.0.0.0/24")
-  ?address :ipBelongsToSubnet ?subnet ;
-    :hasIpValue ?ip .
-  OPTIONAL {
-    ?address :ipAttachedTo ?l3 .
-    ?l3 rdfs:label ?interface ;
-      :l3ManagedBy/:hostedOn/rdfs:label ?device .
-  }
+    :subnetPrefix "10.0.0.0/24" .
+  ?l3 :interfaceInSubnet ?subnet ;
+    :interfaceAddress ?address ;
+    rdfs:label ?interface ;
+    :l3ManagedBy/rdfs:label ?device .
 }
-ORDER BY ?ip
+ORDER BY ?address
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:device_routes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The routing table of one device (here router-wan): each route's VRF, destination, next hop, exit interface, protocol and whether it discards traffic."@en ;
+    rdfs:comment "The routing table of one device (here router-wan): each route's VRF, destination, next hop, exit interface, protocol, whether it discards traffic, and whether it is configured or observed (a connected route is observed)."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?vrf ?destination ?nextHop ?exitInterface ?protocol ?discard WHERE {
+SELECT ?vrf ?destination ?nextHop ?exitInterface ?protocol ?discard ?factKind WHERE {
   ?route a :Route ;
     :routePartOfTable ?table ;
-    :routeTargetSubnet/rdfs:label ?destination .
+    :routeTargetSubnet/:subnetPrefix ?destination .
   ?table :vrfName ?vrf ;
-    :routingConfiguredOn/:hostedOn/rdfs:label ?device .
-  FILTER(STR(?device) = "router-wan")
-  OPTIONAL { ?route :routeNextHop/:hasIpValue ?nextHop }
+    :routingConfiguredOn/rdfs:label "router-wan" .
+  OPTIONAL { ?route :routeNextHop ?nextHop }
   OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }
   OPTIONAL { ?route :routeProtocol ?protocol }
   OPTIONAL { ?route :routeDiscard ?discard }
+  OPTIONAL { ?route :factKind ?factKind }
 }
 ORDER BY ?vrf ?destination
 """ ;
@@ -299,11 +318,9 @@ ex:default_routes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?nextHop ?exitInterface ?protocol WHERE {
   ?route a :Route ;
-    :routeTargetSubnet ?subnet ;
-    :routePartOfTable/:routingConfiguredOn/:hostedOn/rdfs:label ?device .
-  ?subnet rdfs:label ?prefix .
-  FILTER(STR(?prefix) = "0.0.0.0/0")
-  OPTIONAL { ?route :routeNextHop/:hasIpValue ?nextHop }
+    :routeTargetSubnet/:subnetPrefix "0.0.0.0/0" ;
+    :routePartOfTable/:routingConfiguredOn/rdfs:label ?device .
+  OPTIONAL { ?route :routeNextHop ?nextHop }
   OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }
   OPTIONAL { ?route :routeProtocol ?protocol }
 }
@@ -319,8 +336,8 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?destination ?protocol WHERE {
   ?route a :Route ;
     :routeDiscard true ;
-    :routeTargetSubnet/rdfs:label ?destination ;
-    :routePartOfTable/:routingConfiguredOn/:hostedOn/rdfs:label ?device .
+    :routeTargetSubnet/:subnetPrefix ?destination ;
+    :routePartOfTable/:routingConfiguredOn/rdfs:label ?device .
   OPTIONAL { ?route :routeProtocol ?protocol }
 }
 ORDER BY ?device ?destination
@@ -328,17 +345,19 @@ ORDER BY ?device ?destination
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:next_hops_without_interface a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Routes whose next hop is an address no interface of the graph holds: a next hop outside the lab, or a wrong one."@en ;
+    rdfs:comment "Routes whose next hop is an address no interface of the graph holds: a next hop outside the lab, or a wrong one. A next hop is a bare address; an interface holds \"address/length\"."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?destination ?nextHop WHERE {
   ?route a :Route ;
-    :routeNextHop ?hop ;
-    :routeTargetSubnet/rdfs:label ?destination ;
-    :routePartOfTable/:routingConfiguredOn/:hostedOn/rdfs:label ?device .
-  ?hop :hasIpValue ?nextHop .
-  FILTER NOT EXISTS { ?hop :ipAttachedTo ?anyInterface }
+    :routeNextHop ?nextHop ;
+    :routeTargetSubnet/:subnetPrefix ?destination ;
+    :routePartOfTable/:routingConfiguredOn/rdfs:label ?device .
+  FILTER NOT EXISTS {
+    ?anyInterface :interfaceAddress ?address .
+    FILTER(STRBEFORE(?address, "/") = ?nextHop)
+  }
 }
 ORDER BY ?device ?destination
 """ ;
@@ -352,7 +371,7 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?vrf ?type ?status (GROUP_CONCAT(?interface; separator=", ") AS ?interfaces) WHERE {
   ?table a :Routing_Table ;
     :vrfName ?vrf ;
-    :routingConfiguredOn/:hostedOn/rdfs:label ?device .
+    :routingConfiguredOn/rdfs:label ?device .
   OPTIONAL { ?table :vrfType ?type }
   OPTIONAL { ?table :routingAdminStatus ?status }
   OPTIONAL { ?l3 :interfaceInVrf ?table ; rdfs:label ?interface }
@@ -363,16 +382,16 @@ ORDER BY ?device ?vrf
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:arp_table a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The ARP table of one device (here firewall): which IP address is at which MAC address, on which interface."@en ;
+    rdfs:comment "The ARP table of one device (here firewall), as observed at a given instant (:observedAt): which IP address is at which MAC address, on which interface."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?ip ?mac ?interface ?type WHERE {
-  ?chassis a :PhysicalChassis ;
-    rdfs:label ?device .
-  FILTER(STR(?device) = "firewall")
-  ?system :hostedOn ?chassis ;
-    :hasARPTable/:hasARPEntry ?entry .
+SELECT ?observedAt ?ip ?mac ?interface ?type WHERE {
+  ?d a :Device ;
+    rdfs:label "firewall" ;
+    :hasARPTable ?table .
+  ?table :hasARPEntry ?entry .
+  OPTIONAL { ?table :observedAt ?observedAt }
   ?entry :ip_address ?ip ;
     :mac_address ?mac .
   OPTIONAL { ?entry :interface ?interface }
@@ -383,13 +402,15 @@ ORDER BY ?ip
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:mac_tables a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The MAC address tables of the switches: on which switch, port and VLAN each MAC address was learned."@en ;
+    rdfs:comment "The MAC address tables of the switches, as observed (:observedAt): on which switch, port and VLAN each MAC address was learned."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?device ?vlan ?port ?mac WHERE {
-  ?system :hasMACTable/:hasMACEntry ?entry ;
-    :hostedOn/rdfs:label ?device .
+SELECT ?device ?vlan ?port ?mac ?observedAt WHERE {
+  ?d :hasMACTable ?table ;
+    rdfs:label ?device .
+  ?table :hasMACEntry ?entry .
+  OPTIONAL { ?table :observedAt ?observedAt }
   ?entry :mac_address ?mac .
   OPTIONAL { ?entry :interface_l2 ?port }
   OPTIONAL { ?entry :vlan ?vlan }
@@ -398,22 +419,50 @@ ORDER BY ?device ?vlan ?port
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
+ex:endpoint_attachment a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
+    rdfs:comment "Where a user endpoint of the inventory (here host-access-1) is attached: the switch and port its cable reaches, the access VLAN of that port, and the routed interface that serves that VLAN, the endpoint's gateway."@en ;
+    sh:prefixes ex:prefixes ;
+    sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?switch ?port ?vlan ?gatewayDevice ?gatewayInterface ?gatewayAddress WHERE {
+  ?endpoint a :Device ;
+    rdfs:label "host-access-1" ;
+    :hostedOn ?chassis .
+  ?nic :belongsTo ?chassis ;
+    :isWiredTo ?switchPort .
+  ?switchPort rdfs:label ?port ;
+    :belongsTo/^:hostedOn/rdfs:label ?switch .
+  OPTIONAL {
+    ?l2 :logicallyBoundTo ?switchPort ;
+      :accessVlan ?v .
+    ?v :vlanNumber ?vlan .
+    OPTIONAL {
+      ?gateway :onVlan ?v ;
+        rdfs:label ?gatewayInterface ;
+        :l3ManagedBy/rdfs:label ?gatewayDevice .
+      OPTIONAL { ?gateway :interfaceAddress ?gatewayAddress }
+    }
+  }
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
 ex:locate_endpoint a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Locate a user endpoint by its IP address (here 10.0.0.150): its MAC address from an ARP table, then the switch, port and VLAN where that MAC address was learned."@en ;
+    rdfs:comment "Locate an endpoint by its IP address (here 10.0.0.150), from what the devices observed: its MAC address from an ARP table, then the switch, port and VLAN where that MAC address was learned."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?ip ?mac ?arpDevice ?switch ?port ?vlan WHERE {
   ?arp :ip_address ?ip ;
     :mac_address ?mac .
-  FILTER(STR(?ip) = "10.0.0.150")
-  ?arpSystem :hasARPTable/:hasARPEntry ?arp ;
-    :hostedOn/rdfs:label ?arpDevice .
+  FILTER(?ip = "10.0.0.150")
+  ?observer :hasARPTable/:hasARPEntry ?arp ;
+    rdfs:label ?arpDevice .
   OPTIONAL {
     ?entry :mac_address ?learned .
-    FILTER(LCASE(STR(?learned)) = LCASE(STR(?mac)))
-    ?switchSystem :hasMACTable/:hasMACEntry ?entry ;
-      :hostedOn/rdfs:label ?switch .
+    FILTER(LCASE(?learned) = LCASE(?mac))
+    ?switchDevice :hasMACTable/:hasMACEntry ?entry ;
+      rdfs:label ?switch .
     OPTIONAL { ?entry :interface_l2 ?port }
     OPTIONAL { ?entry :vlan ?vlan }
   }
@@ -429,7 +478,7 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?zone ?defaultAction (GROUP_CONCAT(?interface; separator=", ") AS ?interfaces) WHERE {
   ?z a :SecurityZone ;
     rdfs:label ?zone ;
-    :zoneOnDevice/:hostedOn/rdfs:label ?device .
+    :zoneOnDevice/rdfs:label ?device .
   OPTIONAL { ?z :zoneDefaultAction ?defaultAction }
   OPTIONAL { ?l3 :interfacePartOfZone ?z ; rdfs:label ?interface }
 }
@@ -464,8 +513,7 @@ ex:ruleset_rules a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?order ?action ?protocol ?state ?source ?sourcePrefix ?destination ?destinationPrefix ?port WHERE {
   ?rs a :FirewallRuleset ;
-    rdfs:label ?name .
-  FILTER(STR(?name) = "TRUST-DMZ")
+    rdfs:label "TRUST-DMZ" .
   ?rule :ruleInRuleset ?rs ;
     :fw_order ?order .
   OPTIONAL { ?rule :fw_action ?action }
@@ -488,7 +536,7 @@ SELECT ?ruleset ?order ?action ?protocol ?source ?destination ?port WHERE {
   ?rule a :FirewallRule ;
     :fw_action ?action ;
     :ruleInRuleset/rdfs:label ?ruleset .
-  FILTER(LCASE(STR(?action)) IN ("drop", "reject", "deny"))
+  FILTER(LCASE(?action) IN ("drop", "reject", "deny"))
   OPTIONAL { ?rule :fw_order ?order }
   OPTIONAL { ?rule :fw_flow ?protocol }
   OPTIONAL { ?rule :fwSourceAddress/:addr_prefix ?source }
@@ -505,10 +553,9 @@ ex:rules_for_port a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?from ?to ?ruleset ?order ?action ?protocol ?destination WHERE {
-  ?rule :fwDestinationPort/:port_spec ?port ;
+  ?rule :fwDestinationPort/:port_spec "53" ;
     :ruleInRuleset ?rs ;
     :fw_order ?order .
-  FILTER(STR(?port) = "53")
   ?rs rdfs:label ?ruleset .
   OPTIONAL { ?rule :fw_action ?action }
   OPTIONAL { ?rule :fw_flow ?protocol }
@@ -520,17 +567,23 @@ ORDER BY ?ruleset ?order
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:hook_policies a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Firewall rulesets applied at a hook (netfilter table, chain and order) rather than between two zones, and the device they apply on."@en ;
+    rdfs:comment "Firewall rulesets applied at a hook (netfilter table, chain and order) rather than between two zones, and where they apply: a device, or one interface of a device."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?device ?hook ?table ?chain ?order ?ruleset WHERE {
+SELECT ?device ?interface ?table ?chain ?order ?ruleset WHERE {
   ?hook a :HookPolicy ;
     :policyUsesRuleset/rdfs:label ?ruleset .
   OPTIONAL { ?hook :hookTable ?table }
   OPTIONAL { ?hook :hookChain ?chain }
   OPTIONAL { ?hook :hookOrder ?order }
-  OPTIONAL { ?hook :policyAppliesAt/:hostedOn/rdfs:label ?device }
+  OPTIONAL {
+    ?hook :policyAppliesAt ?at .
+    ?at rdfs:label ?atName .
+    OPTIONAL { ?at (:l2ManagedBy|:l3ManagedBy)/rdfs:label ?interfaceDevice }
+  }
+  BIND(COALESCE(?interfaceDevice, ?atName) AS ?device)
+  BIND(IF(BOUND(?interfaceDevice), ?atName, "") AS ?interface)
 }
 ORDER BY ?device ?order
 """ ;
@@ -569,7 +622,7 @@ SELECT ?device ?rule ?type ?ruleSet ?protocol ?source ?destination ?outbound ?ac
   OPTIONAL {
     ?nat :natOutboundInterface ?out .
     ?out rdfs:label ?outbound ;
-      :l3ManagedBy/:hostedOn/rdfs:label ?device .
+      :l3ManagedBy/rdfs:label ?device .
   }
   OPTIONAL { ?nat :hasNATAction/rdfs:label ?action }
 }
@@ -578,20 +631,24 @@ ORDER BY ?device ?rule
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:dhcp_pools a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The DHCP pools: the server device, the subnet, the default gateway handed out and the interface that holds it, the DNS server, domain name and lease time."@en ;
+    rdfs:comment "The DHCP pools: the server device, the subnet, the default gateway handed out (a bare address) and the interface of the server that holds it, the DNS server, domain name and lease time."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?pool ?subnet ?gateway ?gatewayInterface ?dns ?domain ?lease WHERE {
-  ?system :runsNetworkService ?service ;
-    :hostedOn/rdfs:label ?device .
+  ?server :runsNetworkService ?service ;
+    rdfs:label ?device .
   ?service :managesPool ?p .
   ?p rdfs:label ?pool .
-  OPTIONAL { ?p :managesSubnet/rdfs:label ?subnet }
+  OPTIONAL { ?p :managesSubnet/:subnetPrefix ?subnet }
   OPTIONAL {
-    ?p :assignsDefaultGateway ?gw .
-    ?gw :hasIpValue ?gateway .
-    OPTIONAL { ?gw :ipAttachedTo/rdfs:label ?gatewayInterface }
+    ?p :assignsDefaultGateway ?gateway .
+    OPTIONAL {
+      ?l3 :l3ManagedBy ?server ;
+        :interfaceAddress ?held ;
+        rdfs:label ?gatewayInterface .
+      FILTER(STRBEFORE(?held, "/") = ?gateway)
+    }
   }
   OPTIONAL { ?p :dhcp_dns_server ?dns }
   OPTIONAL { ?p :dhcp_domain_name ?domain }
@@ -610,7 +667,7 @@ SELECT ?pool ?host ?ip ?mac WHERE {
   ?mapping a :DHCPStaticMapping ;
     rdfs:label ?host ;
     :mappingInPool/rdfs:label ?pool .
-  OPTIONAL { ?mapping :reservesAddress/:hasIpValue ?ip }
+  OPTIONAL { ?mapping :reservesAddress ?ip }
   OPTIONAL { ?mapping :reservesForMac/:hasMacValue ?mac }
 }
 ORDER BY ?pool ?host
@@ -623,31 +680,32 @@ ex:network_services a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?service ?resolver WHERE {
-  ?system :runsNetworkService ?service ;
-    :hostedOn/rdfs:label ?device .
-  OPTIONAL { ?service :domainResolutionBy ?resolver }
+  ?d :runsNetworkService ?s ;
+    rdfs:label ?device .
+  ?s rdfs:label ?service .
+  OPTIONAL { ?s :domainResolutionBy/rdfs:label ?resolver }
 }
 ORDER BY ?device ?service
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:qos_classes a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The QoS (traffic control) classes and where they are active: the traffic each matches, its priority, guaranteed rate, class ceiling and the shaping rate of the interface."@en ;
+    rdfs:comment "The QoS (traffic control) classes and where they are active: the traffic each matches, its priority, guaranteed rate, class ceiling, circuit ceiling and the shaping rate of the interface."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?device ?interface ?class ?match ?sourcePrefix ?priority ?rate ?ceiling ?shaping WHERE {
+SELECT ?device ?interface ?class ?match ?sourcePrefix ?priority ?rate ?ceiling ?circuit ?shaping WHERE {
   ?rule a :QoSRule ;
     rdfs:label ?class .
   OPTIONAL {
     ?rule :activatedOnL3 ?l3 .
     ?l3 rdfs:label ?l3Name ;
-      :l3ManagedBy/:hostedOn/rdfs:label ?l3Device .
+      :l3ManagedBy/rdfs:label ?l3Device .
   }
   OPTIONAL {
     ?rule :activatedOnL2 ?l2 .
     ?l2 rdfs:label ?l2Name ;
-      :l2ManagedBy/:hostedOn/rdfs:label ?l2Device .
+      :l2ManagedBy/rdfs:label ?l2Device .
   }
   BIND(COALESCE(?l3Device, ?l2Device) AS ?device)
   BIND(COALESCE(?l3Name, ?l2Name) AS ?interface)
@@ -659,6 +717,7 @@ SELECT ?device ?interface ?class ?match ?sourcePrefix ?priority ?rate ?ceiling ?
   OPTIONAL { ?rule :setPriority/rdfs:label ?priority }
   OPTIONAL { ?rule :setTransmitRate/:rateValue ?rate }
   OPTIONAL { ?rule :enforceClassCeiling/:rateValue ?ceiling }
+  OPTIONAL { ?rule :enforceCircuitCeiling/:rateValue ?circuit }
   OPTIONAL { ?rule :enforceShapingRate/:rateValue ?shaping }
 }
 ORDER BY ?device ?interface ?class
@@ -677,7 +736,7 @@ SELECT ?domain ?mlag ?device ?portChannel WHERE {
   OPTIONAL {
     ?l2 :interfaceTaggedWithMlag ?id ;
       rdfs:label ?portChannel ;
-      :l2ManagedBy/:hostedOn/rdfs:label ?device .
+      :l2ManagedBy/rdfs:label ?device .
   }
 }
 ORDER BY ?domain ?mlag ?device
@@ -685,17 +744,17 @@ ORDER BY ?domain ?mlag ?device
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:mlag_peers a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "The MLAG settings of each switch of an MLAG pair: domain, peer link, peer address and local (keepalive) interface."@en ;
+    rdfs:comment "The MLAG settings of each switch of an MLAG pair: domain, peer link, peer address (the other switch's) and local (keepalive) interface."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?device ?domain ?peerLink ?peerAddress ?localInterface WHERE {
-  ?system :links ?d ;
-    :hostedOn/rdfs:label ?device .
-  ?d rdfs:label ?domain .
-  OPTIONAL { ?system :mlagPeerLink/rdfs:label ?peerLink }
-  OPTIONAL { ?system :mlagPeerAddress/:hasIpValue ?peerAddress }
-  OPTIONAL { ?system :mlagLocalInterface/rdfs:label ?localInterface }
+  ?d :links ?dom ;
+    rdfs:label ?device .
+  ?dom rdfs:label ?domain .
+  OPTIONAL { ?d :mlagPeerLink/rdfs:label ?peerLink }
+  OPTIONAL { ?d :mlagPeerAddress ?peerAddress }
+  OPTIONAL { ?d :mlagLocalInterface/rdfs:label ?localInterface }
 }
 ORDER BY ?device
 """ ;
@@ -704,28 +763,26 @@ ORDER BY ?device
 # --- ASK (true or false) and DESCRIBE (Turtle) -----------------------------------------------------------------
 
 ex:ask_interface_has_address a sh:SPARQLExecutable, sh:SPARQLAskExecutable ;
-    rdfs:comment "Yes or no: does one routed interface of one device (here eth1.100 of firewall) hold an IP address? An ASK answers true or false: a check after a change, such as an address removed or restored. Labels are language-tagged (@en), so compare STR(?label)."@en ;
+    rdfs:comment "Yes or no: does one routed interface of one device (here eth1.100 of firewall) hold an IP address? An ASK answers true or false: a check after a change, such as an address removed or restored."@en ;
     sh:prefixes ex:prefixes ;
     sh:ask """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 ASK {
   ?l3 a :L3Interface ;
-    rdfs:label ?interface ;
-    :l3ManagedBy/:hostedOn/rdfs:label ?device .
-  FILTER(STR(?device) = "firewall" && STR(?interface) = "eth1.100")
-  ?address :ipAttachedTo ?l3 ;
-    :hasIpValue ?ip .
+    rdfs:label "eth1.100" ;
+    :l3ManagedBy/rdfs:label "firewall" ;
+    :interfaceAddress ?address .
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:ask_interface_not_up a sh:SPARQLExecutable, sh:SPARQLAskExecutable ;
-    rdfs:comment "Yes or no: is any interface, at any layer (L1 port, L2 or L3 interface), not administratively up, a port or interface shut down? An ASK answers true or false; when true, a SELECT on the same pattern lists them."@en ;
+    rdfs:comment "Yes or no: is any port or interface not administratively up, shut down? An ASK answers true or false; when true, a SELECT on the same pattern lists them."@en ;
     sh:prefixes ex:prefixes ;
     sh:ask """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 ASK {
   ?interface :interfaceAdminStatus ?status .
-  FILTER(LCASE(STR(?status)) != "up")
+  FILTER(LCASE(?status) != "up")
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
@@ -738,18 +795,17 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 ASK {
   ?a a :L1Interface ;
     :isWiredTo ?b ;
-    :belongsTo/rdfs:label ?deviceA .
-  ?b :belongsTo/rdfs:label ?deviceB .
-  FILTER(STR(?deviceA) = "firewall" && STR(?deviceB) = "switch-access-1")
+    :belongsTo/^:hostedOn/rdfs:label "firewall" .
+  ?b :belongsTo/^:hostedOn/rdfs:label "switch-access-1" .
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:describe_node a sh:SPARQLExecutable ;
-    rdfs:comment "Everything the graph holds about one node, by its id (here :L3_firewall_eth1_100), as Turtle: GraphDB's DESCRIBE gives the triples where the node is the subject and those where it is the object (here its address and the QoS rule active on it)."@en ;
+    rdfs:comment "Everything the graph holds about one node, by its id (here :L3Interface_firewall_eth1_100), as Turtle: GraphDB's DESCRIBE gives the triples where the node is the subject and those where it is the object (here the QoS rule active on it and the route that leaves through it)."@en ;
     sh:prefixes ex:prefixes ;
     spex:describe """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
-DESCRIBE :L3_firewall_eth1_100
+DESCRIBE :L3Interface_firewall_eth1_100
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
@@ -760,22 +816,19 @@ ex:describe_device_interfaces a sh:SPARQLExecutable ;
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 DESCRIBE ?l3 WHERE {
   ?l3 a :L3Interface ;
-    :l3ManagedBy/:hostedOn/rdfs:label ?device .
-  FILTER(STR(?device) = "firewall")
+    :l3ManagedBy/rdfs:label "firewall" .
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .
 
-ex:describe_address a sh:SPARQLExecutable ;
-    rdfs:comment "Everything the graph holds about one IP address (here 10.0.0.1) and the interface it is attached to, as Turtle."@en ;
+ex:describe_subnet a sh:SPARQLExecutable ;
+    rdfs:comment "Everything the graph holds about one subnet (here 10.0.0.0/24) and the interfaces in it, as Turtle."@en ;
     sh:prefixes ex:prefixes ;
     spex:describe """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-DESCRIBE ?address ?l3 WHERE {
-  ?address a :L3Address ;
-    :hasIpValue ?ip .
-  FILTER(STR(?ip) = "10.0.0.1")
-  OPTIONAL { ?address :ipAttachedTo ?l3 }
+DESCRIBE ?subnet ?l3 WHERE {
+  ?subnet a :Subnet ;
+    :subnetPrefix "10.0.0.0/24" .
+  OPTIONAL { ?l3 :interfaceInSubnet ?subnet }
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .

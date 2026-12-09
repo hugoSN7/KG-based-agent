@@ -12,7 +12,7 @@ on rdflib 7.2; their own dependencies (`curies`, `beautifulsoup4`, `fastembed`, 
 
 | Here | sparql-llm | Changes |
 |---|---|---|
-| `validate_sparql.py` | `src/sparql_llm/validate_sparql.py` | imports made relative; no VoID description is fetched (upstream fetched one for every endpoint a pattern names, and named one for a FILTER EXISTS and a GRAPH <iri>, an HTTP request to that IRI): every pattern is checked against the subject's schema; a type left to a variable (`?x a ?class`) is not checked, where upstream reported every predicate of `?x` |
+| `../verifications/syntaxical/validate_sparql.py` (moved there with the subject's syntactic check, 2026-12-08) | `src/sparql_llm/validate_sparql.py` | imports made relative; no VoID description is fetched (upstream fetched one for every endpoint a pattern names, and named one for a FILTER EXISTS and a GRAPH <iri>, an HTTP request to that IRI): every pattern is checked against the subject's schema; a type left to a variable (`?x a ?class`) is not checked, where upstream reported every predicate of `?x`; a step walked backwards (`?x ^:p ?y`) is checked as `?y :p ?x`, where upstream read it as a predicate named `~p` (2026-12-08), and a negated step (`!:p`) is not checked |
 | `utils.py` | `src/sparql_llm/utils.py` | the endpoints metadata manager and its cache file left out |
 | `loaders/sparql_examples_loader.py` | `src/sparql_llm/loaders/sparql_examples_loader.py` | each example keeps its IRI (`iri`), which the record names it by |
 | `loaders/sparql_void_shapes_loader.py` | `src/sparql_llm/loaders/sparql_void_shapes_loader.py` | `labels_file`: the classes' labels read from a Turtle file instead of the endpoint |

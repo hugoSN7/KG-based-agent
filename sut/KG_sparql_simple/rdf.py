@@ -1,12 +1,13 @@
-"""The objects of the simple ontology (KG_simple_context's `simple.simplify`) as RDF: the graph KG_sparql_simple loads.
+"""The objects of the simple ontology (`simple.simplify`) as RDF: the graph KG_sparql_simple loads.
 
 Copied from NetworkManagementOntology, `src/simple_json_to_ttl.py` (commit 7269ea1), which writes the JSON graph
-KG_simple_context hands its model as RDF in the simple ontology. The rewriting is driven by the ontology
-(KG_simple_context's `ontology/ontologySimple.ttl`), not by a key table of its own:
+KG_simple_context hands its model as RDF in the simple ontology. The rewriting is driven by the ontology (simpleV2,
+`ontology/ontologySimple.ttl`), not by a key table of its own:
 
 - an object becomes a node typed with its class, at an IRI made from its id (`iri`), with its id as `:id`;
 - a key whose property is a datatype property is written as literals, one triple per item of a list: an int as
-  xsd:integer, a bool as xsd:boolean, a string as is;
+  xsd:integer, a bool as xsd:boolean, a string as is, unless the property's range is xsd:dateTime (the times the ARP
+  and MAC tables were read, `:arp_observed_at`, `:mac_observed_at`), where it is typed so;
 - a key whose property is an object property whose range is an object class is a reference, written by name in the
   JSON and resolved here as the prompt names things: an interface by its name on the same device, as
   `<device>:<name>` from another; a zone, a pool by their name on the same device; a device by its id;
@@ -22,10 +23,11 @@ graph's name for it (`nm:addr_prefix`). A reference that names no object is writ
 would have.
 
 Changed from the original:
-- the namespaces are written here instead of read from its `variants` module, and the ontology is KG_simple_context's;
+- the namespaces are written here instead of read from its `variants` module, and the ontology is simpleV2's, copied
+  in `ontology/`;
 - an id keeps in its IRI only what a SPARQL prefixed name keeps as is (ASCII letters and digits, `_`, `-`, `.`,
   `:`), everything else percent-encoded (`iri`), so that every object is written `d:<local>` in a query and in its
-  results: `d:firewall:eth1`, `d:firewall:route:0.0.0.0%2F0%20via%2010.0.3.1`;
+  results: `d:firewall:eth1`, `d:firewall:route:default:0.0.0.0%2F0`;
 - no command line of its own: `python -m sut.KG_sparql_simple.rdf` writes the healthy campus_small (`HEALTHY`).
 """
 from __future__ import annotations
@@ -37,11 +39,14 @@ from typing import Any, Iterable, Iterator
 from rdflib import OWL, RDF, RDFS, XSD, BNode, Graph, Literal, Namespace, URIRef
 
 from sut.KG_full_context import graph as _graph
-from sut.KG_simple_context import simple
+from sut.KG_sparql_full import sparql as _full
+
+from . import simple
 
 SUBJECT_DIR = Path(__file__).resolve().parent
-#: The simple ontology: its classes and keys.
-ONTOLOGY = SUBJECT_DIR.parent / "KG_simple_context" / "ontology" / "ontologySimple.ttl"
+#: The simple ontology (simpleV2, NetworkManagementOntology `data/ontology/simpleV2/ontologySimple.ttl`): its
+#: classes and keys.
+ONTOLOGY = SUBJECT_DIR / "ontology" / "ontologySimple.ttl"
 #: The namespace of the simple ontology's terms, the prefix `:` of the queries.
 SIMPLE_NS = "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#"
 #: The base ontology's (the pipeline's), where a type or a key the simple ontology does not declare is written.
@@ -53,9 +58,12 @@ NM = Namespace(NM_NS)
 DATA = Namespace(DATA_NS)
 
 #: The healthy campus_small in the simple ontology: what the schema adds to the ontology, what the query examples
-#: are checked on. Written by `write_healthy` from KG_sparql_full's.
+#: are checked on. Written by `write_healthy` from `PIPELINE_HEALTHY`.
 HEALTHY = SUBJECT_DIR / "examples" / "campus_small_healthy"
 HEALTHY_FILE = "graph_simple.ttl"
+#: What `HEALTHY` is written from: the graph KG_sparql_full's pipeline built from the healthy campus_small, in its
+#: ontology (baseV2), which `simple.simplify` rewrites.
+PIPELINE_HEALTHY = _full.HEALTHY
 #: The folder, beside the pipeline's Turtle, of each build's Turtle in the simple ontology (`HEALTHY_FILE`).
 BUILT_FOLDER = "simple"
 
@@ -230,8 +238,10 @@ class Converter:
                 for item in self.items(value):
                     self.g.add((node, prop, self.reference(prop, item, device)))
             else:
+                typed = XSD.dateTime in self.t.range_of(prop)
                 for item in self.items(value):
-                    self.g.add((node, prop, self.literal(item)))
+                    self.g.add((node, prop, Literal(str(item), datatype=XSD.dateTime) if typed
+                                else self.literal(item)))
 
     # --- objects ------------------------------------------------------------------
 
@@ -296,10 +306,9 @@ def write(graph: Graph, directory: str | Path, name: str = HEALTHY_FILE) -> Path
 
 
 def healthy_graph(source: str | Path | None = None) -> Graph:
-    """The healthy campus_small in the simple ontology, written from KG_sparql_full's Turtle (the pipeline's)."""
-    from sut.KG_sparql_full import sparql as _full_sparql
-
-    nodes, _triples = _graph.graph_nodes(Path(source or _full_sparql.HEALTHY))
+    """The healthy campus_small in the simple ontology, written from KG_sparql_full's pipeline's Turtle
+    (`PIPELINE_HEALTHY`, baseV2)."""
+    nodes, _triples = _graph.graph_nodes(Path(source or PIPELINE_HEALTHY))
     return simple_graph(nodes)[1]
 
 

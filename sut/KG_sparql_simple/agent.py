@@ -1,10 +1,11 @@
-"""KG_sparql_simple: KG_sparql_full with the graph written in the simple ontology (KG_simple_context's).
+"""KG_sparql_simple: KG_sparql_full with the graph written in the simple ontology (simpleV2).
 
-The graph is built as KG_sparql_full builds it (KG_full_context's evidence, pipeline and stages), before the first
-turn and again after each change the model makes to the network. Each build is then rewritten as KG_simple_context
-rewrites it for its model (`simple.simplify`: 92 objects of 8 types instead of 367 nodes of 37 classes on
-campus_small) and written in RDF in the simple ontology (`rdf.to_graph`), and that graph, not the pipeline's, is
-loaded into GraphDB: the model reads it with SPARQL, in the terms of KG_simple_context's `# Ontology` section.
+The graph is built as KG_sparql_full builds it (its own pipeline, in baseV2: the evidence KG_full_context reads, and
+the lab's declared topology for the cables and the user endpoints), before the first turn and again after each change
+the model makes to the network. Each build is then rewritten in the simple ontology's objects (`simple.simplify`,
+KG_simple_context's rewriting moved to baseV2: 109 objects of 8 types instead of 363 nodes of 38 classes on
+campus_small) and written in RDF in simpleV2 (`rdf.to_graph`, ontology/ontologySimple.ttl), and that graph, not the
+pipeline's, is loaded into GraphDB: the model reads it with SPARQL, in the terms of the prompt's `# Ontology` section.
 
 Everything else is KG_sparql_full's (`KGSparqlFullAgent`), so a defect fixed there is fixed here: the three tools of
 sparql-llm's MCP server and KG_full_context's five, the retrieval before the first turn, the check of each query
@@ -26,12 +27,11 @@ from benchmarks.platforms.containerlab import ContainerLabANI
 from sut.common.langchain.baseline_tools import ExecuteValidationArguments as V2ExecuteValidationArguments
 from sut.common.langchain.baseline_tools import ValidationCheck as V2ValidationCheck
 from sut.common.langchain.v2_tools import UpdateObjectArguments as V2UpdateObjectArguments
-from sut.KG_simple_context import simple
 from sut.KG_sparql_full import agent as _full
 from sut.KG_sparql_full import index as _index
 from sut.KG_sparql_full import sparql
 
-from . import rdf
+from . import rdf, simple
 from .graphdb import DEFAULT_REPOSITORY, GraphDB
 from .vocabulary import SIMPLE
 
@@ -62,8 +62,15 @@ def graph_header(built: str = BUILT_BEFORE_FIRST_TURN) -> str:
 GRAPH_HEADER = graph_header()
 
 #: Said before the device names: the names the tools take, which are the ids of the Devices.
-DEVICES_LEAD = ("Devices, by the name the tools take (the :id of each :Device, and the :device of each of its objects; "
-                "an Interface's id, device:interface, is not a device name): ")
+DEVICES_LEAD = ("Devices whose configuration the graph holds, by the name the tools take (the :id of each :Device, "
+                "and the :device of each of its objects; an Interface's id, device:interface, is not a device name): ")
+#: Said before the lab's nodes whose configuration was not read: the user endpoints, which the graph holds as
+#: inventory devices (`simple.devices`).
+OUTSIDE_LEAD = ("Nodes of the lab whose configuration the graph does not hold (user endpoints), by the name the tools "
+                "take: the graph has each from the lab's declared topology only, as a :Device with :fact_kind "
+                "\"inventory\" and its cabled interfaces, and shows its addresses only as entries in the ARP and MAC "
+                "tables of the devices that learnt them. Each with the ports it shares a segment with, as the declared "
+                "topology gives them (the lab as designed, not its state):")
 
 #: How a node is named where v2 says "as get_topology_simple lists it".
 NODE = "One node name: the :id of a :Device of the graph, which every object of that device names as its :device."
@@ -92,9 +99,10 @@ DESCRIPTIONS = {
         "their values). Returns the relevant schemas in ShEx format."),
     "execute_sparql_query": (
         "Execute a SPARQL query on the lab's knowledge graph. The query is checked first: undeclared prefixes of "
-        "the graph (:, d, nm, rdf, rdfs, owl, xsd) are declared, an update or a federated query (SERVICE) is "
-        "refused, and a type the graph does not have or a key a type does not carry comes back as a warning beside "
-        "the results. If the query returns no results, make it less restrictive (e.g. case-insensitive CONTAINS or "
+        "the graph (:, d, nm, rdf, rdfs, owl, xsd) are declared, a name of one of them written after `:` "
+        "(`:rdfs:label`) is read with its own prefix (`rdfs:label`), an update or a federated query (SERVICE) is "
+        "refused, and a type the graph does not have, a key a type does not carry or a selected variable no "
+        "pattern binds comes back as a warning beside the results. If the query returns no results, make it less restrictive (e.g. case-insensitive CONTAINS or "
         "REGEX instead of exact string match, no variable overridden with BIND), or break it down in smaller parts "
         "and check them one by one. Returns, for a SELECT, its columns and rows (at most "
         f"{sparql.MAX_ROWS}, with the total number of rows), each IRI of the graph written prefix:local "
@@ -113,6 +121,8 @@ class KGSparqlSimpleConfig(KGSparqlFullConfig):
 class KGSparqlSimpleANIAdapter(KGSparqlFullANIAdapter):
     """KG_sparql_full's adapter, which loads each build written in the simple ontology."""
 
+    #: The user endpoints are inventory Devices, in the simple ontology's words.
+    outside_lead: ClassVar[str] = OUTSIDE_LEAD
     vocabulary: ClassVar[sparql.Vocabulary] = SIMPLE
     descriptions: ClassVar[dict[str, str]] = DESCRIPTIONS
     update_object_arguments: ClassVar[type] = UpdateObjectArguments
@@ -150,13 +160,17 @@ class KGSparqlSimpleANIAdapter(KGSparqlFullANIAdapter):
         objects = simple.simplify(nodes).objects
         return _full.graph_lines(nodes, report, load, outside, built, rebuilt, header=graph_header,
                                  devices_lead=DEVICES_LEAD, names=simple.device_names(objects),
-                                 counted=f"{len(objects)} objects")
+                                 counted=f"{len(objects)} objects", outside_lead=self.outside_lead)
 
 
 class KGSparqlSimpleAgent(KGSparqlFullAgent):
     identity = "KG_sparql_simple"
     #: 1.0.0 (2026-12-07, Hugo): KG_sparql_full 1.0.0 with the graph in KG_simple_context 1.3.0's ontology.
-    version = "1.0.0"
+    #: 2.0.0 (2026-12-09, Hugo): KG_sparql_full 2.0.0's build (baseV2) written in simpleV2 (NetworkManagementOntology
+    #: 2.0.0): the user endpoints as inventory Devices, the connected routes, a route's id without its next hop, the
+    #: times the ARP and MAC tables were read; and KG_sparql_full's checks (inverses aside: simpleV2 names none),
+    #: with the note on a name several matched objects share (`:name`).
+    version = "2.0.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlSimpleANIAdapter
 

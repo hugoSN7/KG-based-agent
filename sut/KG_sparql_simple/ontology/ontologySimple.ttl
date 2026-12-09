@@ -1,0 +1,781 @@
+@prefix : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#> .
+@prefix nm: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix gufo: <http://purl.org/nemo/gufo#> .
+@base <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple-v2> .
+
+#################################################################
+#    The simple ontology of KG_simple_context
+#    -------------------------------------------------------------
+#    The ontology the `# Ontology` section of the KG_simple_context
+#    prompt describes (ibn-agentic-ai-eval, sut/step-back/
+#    KG_simple_context/prompts/default.txt): the same network as the
+#    base ontology, written as EIGHT types of object instead of 37
+#    classes, every value devices share written where it is used.
+#
+#    Not a variant of the T-Box like intent / dataplane, and that is
+#    why it has its OWN term namespace (…-simple#) where those share
+#    the base one. It reuses base names with another meaning: a base
+#    :Route points at a :Subnet node, a simple :Route writes its
+#    destination as a string. Sharing the namespace would make every
+#    base shape fire on every simple object -- RouteShape alone would
+#    demand a :routeTargetSubnet of each simple Route.
+#
+#    Two kinds of class, and the difference is the one the prompt
+#    draws:
+#      - the 8 OBJECTS (Device, Interface, Zone, Ruleset, Route,
+#        NATRule, DHCPPool, QoSRule): each has an `id` and a `type`,
+#        stated here as owl:hasKey ( :id ) -- the id IS the object;
+#      - the PARTS WRITTEN IN PLACE (a device's OS, services, VRFs,
+#        ARP and MAC entries and MLAG settings; a ruleset's rules and
+#        applications; a pool's static mappings; a QoS rule's match):
+#        a record inside its object in the JSON, with no id and no
+#        type of its own. They are classes here because RDF needs a
+#        node for them and SHACL a type to check them against, not
+#        because the prompt counts them: the JSON still shows 8 types.
+#
+#    Every key is the JSON key, so that the RDF form of a graph reads
+#    like the message the model reads. Two exceptions, each because
+#    one JSON key would have carried two different things:
+#      - `type` inside a VRF and an ARP entry -> :vrf_type, :arp_type
+#        (an object's own `type` is rdf:type);
+#      - `admin_status` / `mtu` written per layer ({"L1": .., "L3": ..})
+#        -> :admin_status_L1 .. _L3, :mtu_L1 .. _L3, as a datatype
+#        property cannot hold a record.
+#
+#    :writtenFrom names, for each term, the terms of the base ontology
+#    (the pipeline's graph) it is written from: the mapping of
+#    KG_simple_context/simple.py, stated where the term is declared.
+#
+#    simpleV2: the simple ontology written from baseV2 instead of base,
+#    lot by lot with it and under the same version (data/ontology/
+#    README.md). Its :writtenFrom name baseV2's terms, which share
+#    base's namespace; its vocabulary follows at 2.0.0. simple itself
+#    does not change: it is what KG_simple_context reads up to main08.
+#    Same term namespace as simple, its own document IRI.
+#
+#    Instance labels (baseV2's rule, 2.0.0-lot1): the label of an
+#    individual is its identifier, a plain string with no language tag.
+#    It asks nothing here: a simple object is named by :id and :name,
+#    plain strings already, and carries no rdfs:label.
+#
+#    Names (baseV2's rule, 2.0.0): an :id names its object as the device
+#    names it, and holds no value a change can make stale -- a Route's id
+#    is its device, routing instance and destination, plus a branch number
+#    under ECMP, never its next hop (RouteIdShape).
+#################################################################
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple-v2> rdf:type owl:Ontology ;
+    owl:imports <http://purl.org/nemo/gufo#/1.0.0> ;
+    owl:versionInfo "2.0.0" ;
+    owl:versionIRI <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple-v2/2.0.0> ;
+    owl:priorVersion <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple> ;
+    rdfs:comment "Simple network ontology, version 2 (simpleV2, written from baseV2) - the network written as 8 types of object (Device, Interface, Zone, Ruleset, Route, NATRule, DHCPPool, QoSRule), each value devices share written where it is used; dashed nodes are parts written in place inside an object" .
+
+#################################################################
+#    Annotation and structural properties
+#################################################################
+
+# The base terms a simple term is written from. An annotation, not an
+# equivalence: a simple :Interface is the union of three base interfaces of
+# one name, and stating owl:equivalentClass to any of them would be false.
+:writtenFrom rdf:type owl:AnnotationProperty ;
+    rdfs:label "written from (base ontology term)"@en .
+
+# Whether an operator writes a key's value in the device's configuration (2.0.0,
+# baseV2's point 8); the values are in the last block of this file. A key simple
+# merges from several base properties is configurable when one of its configured
+# uses is (:mac on a static mapping, :protocol on a rule): the parts a device
+# reports, :ARPEntry and :MACEntry, carry false themselves, for every key read on
+# them; :mac on an Interface and :protocol on a Route stay what the device reports.
+:configurable rdf:type owl:AnnotationProperty ; rdfs:label "configurable"@en ; rdfs:range xsd:boolean .
+
+# The whole-to-part direction of gufo:isComponentOf. gUFO declares the part-to-
+# whole direction only, while the JSON writes a part INSIDE its whole (`rules`
+# inside the Ruleset): the keys of this ontology run whole -> part, so they are
+# sub-properties of the inverse. Named rather than written as an anonymous
+# [ owl:inverseOf gufo:isComponentOf ] so that every tool reading the T-Box sees
+# one property, and carrying no domain or range of its own: it is the parent of
+# the parthood keys below, never used on data.
+:hasComponent rdf:type owl:ObjectProperty ;
+    owl:inverseOf gufo:isComponentOf ;
+    rdfs:label "has component (whole to part)"@en .
+
+#################################################################
+#    Object Properties (references between objects)
+#################################################################
+
+### --- Ownership: the device an object belongs to ---
+# Every object of a device but the Device itself names it, by the name the tools
+# take. Functional: KG_full_context's grouping gives each node one device.
+# Domain = the union of the seven objects of a device, not one of them: they
+# are pairwise disjoint (axiome_reasoner_simple.ttl), so naming one would infer
+# its type onto the six others.
+:device rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :Zone :Ruleset :Route :NATRule :DHCPPool :QoSRule ) ] ;
+    rdfs:range :Device ;
+    rdfs:label "device"@en ;
+    :writtenFrom nm:belongsTo , nm:l2ManagedBy , nm:l3ManagedBy , nm:zoneOnDevice , nm:routingConfiguredOn .
+
+### --- Interfaces ---
+# The interface at the other end of the cable. Symmetric and irreflexive, as
+# :isWiredTo is in the base, and from the same source since 2.0.0-lot2: the lab's
+# declared topology, so a port that learns nothing keeps its cable. Not functional, as :isWiredTo is not: a singular key
+# may hold several values when the graph has several, and a port with two cables
+# is a fault to show, not a graph to reject.
+:cabled_to rdf:type owl:ObjectProperty , owl:SymmetricProperty , owl:IrreflexiveProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Interface ; rdfs:range :Interface ;
+    rdfs:label "cabled to"@en ;
+    :writtenFrom nm:isWiredTo .
+# A sub-interface's port, a port channel's member. Two base relations, one per
+# layer, and one key here: the layers are one Interface. Not functional, although
+# baseV2's :boundToL2 is since 2.0.0: the key also carries :logicallyBoundTo, and a
+# port channel has several members. What is functional there is checked here: an
+# interface on a VLAN rests on at most one interface (BoundToOneShape), and a VLAN
+# interface on none of the ports of its VLAN.
+:bound_to rdf:type owl:ObjectProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Interface ; rdfs:range :Interface ;
+    rdfs:label "bound to"@en ;
+    :writtenFrom nm:logicallyBoundTo , nm:boundToL2 .
+:zone rdf:type owl:ObjectProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Interface ; rdfs:range :Zone ;
+    rdfs:label "zone"@en ;
+    :writtenFrom nm:interfacePartOfZone .
+# The interface a route leaves by, a QoS rule is active on, an ARP or MAC entry
+# was learnt on. One key in the JSON for the four, hence one property with the
+# union as domain. Not functional: only a route's exit interface is (enforced in
+# SHACL), a QoS rule may sit on several.
+:interface rdf:type owl:ObjectProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Route :QoSRule :ARPEntry :MACEntry ) ] ;
+    rdfs:range :Interface ;
+    rdfs:label "interface"@en ;
+    :writtenFrom nm:routeExitInterface , nm:activatedOnL2 , nm:activatedOnL3 , nm:interface , nm:interface_l2 .
+# Source NAT keys on the interface traffic leaves by, destination NAT on the one
+# it arrives on. Functional, as :natOutboundInterface / :natInboundInterface are.
+:inbound_interface rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :NATRule ; rdfs:range :Interface ;
+    rdfs:label "inbound interface"@en ;
+    :writtenFrom nm:natInboundInterface .
+:outbound_interface rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :NATRule ; rdfs:range :Interface ;
+    rdfs:label "outbound interface"@en ;
+    :writtenFrom nm:natOutboundInterface .
+
+### --- Rulesets: where a ruleset is applied ---
+# A ruleset is applied to a zone pair or at a hook, and the application is
+# written inside the ruleset (`applied`). Not a parthood, as it is not in the
+# base (:policyUsesRuleset is material): the application is a relator mediating
+# the ruleset and the zones or the hook point, not a component of the ruleset.
+:applied rdf:type owl:ObjectProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Ruleset ; rdfs:range :Application ;
+    rdfs:label "applied"@en ;
+    :writtenFrom nm:policyUsesRuleset .
+# The ordered zone pair. Functional and mediations, as :policyFromZone /
+# :policyToZone are: an application is one pair, and from == to is the intra-zone case.
+:from_zone rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf gufo:mediates ; rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Application ; rdfs:range :Zone ;
+    rdfs:label "from zone"@en ;
+    :writtenFrom nm:policyFromZone .
+:to_zone rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf gufo:mediates ; rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Application ; rdfs:range :Zone ;
+    rdfs:label "to zone"@en ;
+    :writtenFrom nm:policyToZone .
+# Where a hook attaches: the device for a base chain (VyOS), an interface for an
+# ACL binding (SR Linux). The base leaves :policyAppliesAt without a range, the two
+# ends being disjoint Kinds; a union range says the same without inferring a
+# wrong type, and lets the shapes generator check both.
+:at rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf gufo:mediates ; rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Application ;
+    rdfs:range [ rdf:type owl:Class ; owl:unionOf ( :Device :Interface ) ] ;
+    rdfs:label "at"@en ;
+    :writtenFrom nm:policyAppliesAt .
+
+### --- Device parts that point at objects ---
+# The pools a DHCP service serves, by their name on the same device.
+:pools rdf:type owl:ObjectProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :Service ; rdfs:range :DHCPPool ;
+    rdfs:label "pools"@en ;
+    :writtenFrom nm:managesPool .
+# The MLAG peer link and keepalive interface. Functional, as in the base.
+:peer_link rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :MLAG ; rdfs:range :Interface ;
+    rdfs:label "MLAG peer link"@en ;
+    :writtenFrom nm:mlagPeerLink .
+:local_interface rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdf:type gufo:MaterialRelationshipType ;
+    rdfs:domain :MLAG ; rdfs:range :Interface ;
+    rdfs:label "MLAG local (keepalive) interface"@en ;
+    :writtenFrom nm:mlagLocalInterface .
+
+#################################################################
+#    Object Properties (parts written in place, whole -> part)
+#################################################################
+
+# Functional: a device runs one NOS (:runsOS is functional in the base).
+:os rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Device ; rdfs:range :OS ;
+    rdfs:label "os"@en ;
+    :writtenFrom nm:runsOS .
+:services rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Device ; rdfs:range :Service ;
+    rdfs:label "services"@en ;
+    :writtenFrom nm:runsNetworkService .
+:vrfs rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Device ; rdfs:range :VRF ;
+    rdfs:label "vrfs"@en ;
+    :writtenFrom nm:routingConfiguredOn .
+# The learnt entries are the device's state, not its configuration: the base
+# marks them :factKind "observed", here they are the only parts that are.
+:arp_table rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Device ; rdfs:range :ARPEntry ;
+    rdfs:label "ARP table"@en ;
+    :writtenFrom nm:hasARPTable , nm:hasARPEntry .
+:mac_table rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Device ; rdfs:range :MACEntry ;
+    rdfs:label "MAC table"@en ;
+    :writtenFrom nm:hasMACTable , nm:hasMACEntry .
+# One record by construction: simple.py gathers a device's MLAG settings in one.
+:mlag rdf:type owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Device ; rdfs:range :MLAG ;
+    rdfs:label "mlag"@en ;
+    :writtenFrom nm:links .
+:rules rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :Ruleset ; rdfs:range :Rule ;
+    rdfs:label "rules"@en ;
+    :writtenFrom nm:ruleInRuleset .
+:static_mappings rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :DHCPPool ; rdfs:range :StaticMapping ;
+    rdfs:label "static mappings"@en ;
+    :writtenFrom nm:mappingInPool .
+:match rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf :hasComponent ; rdf:type gufo:ComponentParthoodRelationType ;
+    rdfs:domain :QoSRule ; rdfs:range :Match ;
+    rdfs:label "match"@en ;
+    :writtenFrom nm:applyTo .
+
+#################################################################
+#    Data Properties
+#################################################################
+
+### --- Identity and names ---
+# The object's identity, and its key (owl:hasKey below): a Device's name, the
+# `<device>:<name>` of an Interface, `<device>:route:...` of a Route. A part
+# written in place has none, which is what makes it a part.
+:id rdf:type owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Device :Interface :Zone :Ruleset :Route :NATRule :DHCPPool :QoSRule ) ] ;
+    rdfs:range xsd:string ; rdfs:label "id"@en .
+:name rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :Zone :Ruleset :NATRule :DHCPPool :QoSRule :OS :Match :StaticMapping ) ] ;
+    rdfs:range xsd:string ; rdfs:label "name"@en ; :writtenFrom rdfs:label .
+
+### --- Device ---
+# When the device's ARP and MAC tables were read (baseV2's :observedAt, on its
+# tables): one instant per read, on the device, since the JSON writes the entries
+# in place with no table node of their own. KG_simple_context hands the whole JSON.
+:arp_observed_at rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Device ; rdfs:range xsd:dateTime ;
+    rdfs:label "ARP table observed at"@en ; :writtenFrom nm:observedAt .
+:mac_observed_at rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Device ; rdfs:range xsd:dateTime ;
+    rdfs:label "MAC table observed at"@en ; :writtenFrom nm:observedAt .
+# Whether the device routes between its interfaces (baseV2's :ipForwarding, 2.0.0):
+# read on every device, where the "ForwardingL3" process said it by being listed.
+:ip_forwarding rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Device ; rdfs:range xsd:boolean ;
+    rdfs:label "IP forwarding"@en ; :writtenFrom nm:ipForwarding .
+# "inventory" on a device the lab's declared inventory alone knows (a user endpoint, in
+# the graph for its cable), and on no other: a device without this mark runs an :os.
+# The exception is marked rather than read off an absent :os, which a model would take
+# for an unknown OS. Functional, as nm:factKind; set on those devices only (2.0.0-lot2).
+:fact_kind rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Device ; rdfs:range xsd:string ;
+    rdfs:label "fact kind"@en ; :writtenFrom nm:factKind .
+# A process is written by its SubKind's name; the vocabulary is closed in SHACL.
+:processes rdf:type owl:DatatypeProperty ; rdfs:domain :Device ; rdfs:range xsd:string ;
+    rdfs:label "processes"@en ; :writtenFrom nm:runsNetworkProcess .
+:vendor rdf:type owl:DatatypeProperty ; rdfs:domain :OS ; rdfs:range xsd:string ;
+    rdfs:label "vendor"@en ; :writtenFrom nm:osVendor .
+:version rdf:type owl:DatatypeProperty ; rdfs:domain :OS ; rdfs:range xsd:string ;
+    rdfs:label "version"@en ; :writtenFrom nm:osVersion .
+# DHCP, DNS -- the SubKind of the base :NetworkService, without its suffix.
+:service rdf:type owl:DatatypeProperty ; rdfs:domain :Service ; rdfs:range xsd:string ;
+    rdfs:label "service"@en .
+:listens_on rdf:type owl:DatatypeProperty ; rdfs:domain :Service ; rdfs:range xsd:string ;
+    rdfs:label "listens on"@en ; :writtenFrom nm:listensOn .
+# The DNS service a DHCP service hands out, by its label: a service is a part
+# of the device that runs it, not an object, so it has no id to point at.
+:resolver rdf:type owl:DatatypeProperty ; rdfs:domain :Service ; rdfs:range xsd:string ;
+    rdfs:label "resolver"@en ; :writtenFrom nm:domainResolutionBy .
+:label rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Service :Rule ) ] ;
+    rdfs:range xsd:string ; rdfs:label "label"@en ; :writtenFrom rdfs:label .
+# The routing instance's name, 'default' for the main table. Also how an
+# Interface and a Route name the instance they are in: a VRF is a part of its
+# device, written by its name where it is used.
+:vrf rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :Route :VRF ) ] ;
+    rdfs:range xsd:string ; rdfs:label "vrf"@en ;
+    :writtenFrom nm:vrfName , nm:routePartOfTable , nm:interfaceInVrf .
+# The instance type as the device states it: mac-vrf, ip-vrf, default. The JSON
+# key is `type`; renamed because an object's `type` is its rdf:type.
+:vrf_type rdf:type owl:DatatypeProperty ; rdfs:domain :VRF ; rdfs:range xsd:string ;
+    rdfs:label "vrf type (JSON key `type`)"@en ; :writtenFrom nm:vrfType .
+# up | down, on an Interface or a VRF. Functional, as :interfaceAdminStatus and
+# :routingAdminStatus are. On an Interface it is the value of every layer that
+# states one; when the layers differ the JSON writes one per layer, below. Since
+# 2.0.0 baseV2 states one status per interface name (on its lowest layer), so a
+# graph written from it has no layers that differ: the per-layer keys stay for the
+# graphs written before, and for the MTU, whose layers keep their own meaning.
+:admin_status rdf:type owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :VRF ) ] ;
+    rdfs:range xsd:string ; rdfs:label "admin status"@en ;
+    :writtenFrom nm:interfaceAdminStatus , nm:routingAdminStatus .
+:ip rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :ARPEntry :StaticMapping ) ] ;
+    rdfs:range xsd:string ; rdfs:label "ip"@en ;
+    :writtenFrom nm:ip_address , nm:reservesAddress .
+:mac rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :ARPEntry :MACEntry :StaticMapping ) ] ;
+    rdfs:range xsd:string ; rdfs:label "mac"@en ;
+    :writtenFrom nm:attachTo , nm:mac_address , nm:reservesForMac .
+:arp_type rdf:type owl:DatatypeProperty ; rdfs:domain :ARPEntry ; rdfs:range xsd:string ;
+    rdfs:label "ARP entry type (JSON key `type`)"@en ; :writtenFrom nm:arp_type .
+# The VLAN a sub-interface or a VLAN interface is on, or a MAC entry was learnt
+# in. Functional, as :onVlan is: an interface sits on one VLAN.
+:vlan rdf:type owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :MACEntry ) ] ;
+    rdfs:range xsd:integer ; rdfs:label "vlan"@en ;
+    :writtenFrom nm:onVlan , nm:vlan .
+:domain rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG domain"@en ; :writtenFrom nm:links .
+# Since 2.0.0-lot1 both peer addresses are written from a literal of baseV2, which now
+# states the same value twice (:mlagPeerAddress, :mlag_peer_address): an open question.
+:peer_address rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG peer address"@en ; :writtenFrom nm:mlagPeerAddress .
+:peer_address_value rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG peer address (as configured)"@en ; :writtenFrom nm:mlag_peer_address .
+:local_interface_name rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG local interface (as configured)"@en ; :writtenFrom nm:mlag_local_interface .
+:heartbeat_address rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG heartbeat peer address"@en ; :writtenFrom nm:mlag_heartbeat_address .
+:dual_primary_action rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG dual-primary action"@en ; :writtenFrom nm:mlag_dual_primary_action .
+:reload_delay rdf:type owl:DatatypeProperty ; rdfs:domain :MLAG ; rdfs:range xsd:string ;
+    rdfs:label "MLAG reload delay"@en ; :writtenFrom nm:mlag_reload_delay .
+
+### --- Interface ---
+# The MTU in bytes, an integer for the reason :interfaceMtu gives: it is only
+# ever compared along a path. Functional, one value per layer.
+:mtu rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:integer ;
+    rdfs:label "mtu"@en ; :writtenFrom nm:interfaceMtu .
+# One per layer, when the layers differ: an SVI shut over a live port, a jumbo
+# port under a 1500-byte IP interface. The JSON writes them as one record
+# ({"L1": "up", "L3": "down"}); a datatype property cannot hold a record, hence
+# one property per layer. SHACL requires them to differ, or the single key.
+:admin_status_L1 rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:string ;
+    rdfs:label "admin status of the L1 side"@en ; :writtenFrom nm:interfaceAdminStatus .
+:admin_status_L2 rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:string ;
+    rdfs:label "admin status of the L2 side"@en ; :writtenFrom nm:interfaceAdminStatus .
+:admin_status_L3 rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:string ;
+    rdfs:label "admin status of the L3 side"@en ; :writtenFrom nm:interfaceAdminStatus .
+:mtu_L1 rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:integer ;
+    rdfs:label "port MTU (L1 side)"@en ; :writtenFrom nm:interfaceMtu .
+:mtu_L2 rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:integer ;
+    rdfs:label "L2 MTU"@en ; :writtenFrom nm:interfaceMtu .
+:mtu_L3 rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Interface ; rdfs:range xsd:integer ;
+    rdfs:label "IP MTU (L3 side)"@en ; :writtenFrom nm:interfaceMtu .
+# access (untagged, bridged into one VLAN) | trunk (802.1Q-tagged).
+:mode rdf:type owl:DatatypeProperty ; rdfs:domain :Interface ; rdfs:range xsd:string ;
+    rdfs:label "mode"@en ; :writtenFrom nm:interfaceMode .
+# The VLANs a port is in: one triple per VLAN, an integer each. Its access VLAN or its
+# trunk's list, which :mode tells apart; written from the port since 2.0.0-lot2, where
+# baseV2 states the membership.
+:vlans rdf:type owl:DatatypeProperty ; rdfs:domain :Interface ; rdfs:range xsd:integer ;
+    rdfs:label "vlans"@en ; :writtenFrom nm:accessVlan , nm:trunkAllowedVlan .
+# Each address with the prefix length of its subnet ("10.0.0.1/24"): the subnet is
+# written in the address rather than as a node, a value devices share. Since
+# 2.0.0-lot1 baseV2 states it the same way, so the term is copied rather than joined.
+:addresses rdf:type owl:DatatypeProperty ; rdfs:domain :Interface ; rdfs:range xsd:string ;
+    rdfs:label "addresses"@en ; :writtenFrom nm:interfaceAddress .
+:shaping_rate rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Interface :QoSRule ) ] ;
+    rdfs:range xsd:string ; rdfs:label "shaping rate"@en ;
+    :writtenFrom nm:hasShapingRateL2 , nm:hasShapingRateL3 , nm:enforceShapingRate .
+:mlag_id rdf:type owl:DatatypeProperty ; rdfs:domain :Interface ; rdfs:range xsd:string ;
+    rdfs:label "MLAG id"@en ; :writtenFrom nm:interfaceTaggedWithMlag .
+
+### --- Zone and Ruleset ---
+# What a zone does with traffic no zone pair covers, or a ruleset with a packet
+# none of its rules matched: two facts one level apart in the base
+# (:zoneDefaultAction, :rulesetDefaultAction), one key in the JSON.
+:default_action rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Zone :Ruleset ) ] ;
+    rdfs:range xsd:string ; rdfs:label "default action"@en ;
+    :writtenFrom nm:zoneDefaultAction , nm:rulesetDefaultAction .
+# A rule's rank in its ruleset, or a hook's rank on its chain: first match wins
+# in both, and an integer for the reason :fw_order gives ("100" < "20" as text).
+:order rdf:type owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Rule :Application ) ] ;
+    rdfs:range xsd:integer ; rdfs:label "order"@en ;
+    :writtenFrom nm:fw_order , nm:hookOrder .
+:action rdf:type owl:DatatypeProperty ; rdfs:domain :Rule ; rdfs:range xsd:string ;
+    rdfs:label "action"@en ; :writtenFrom nm:fw_action .
+# The connection states a rule matches on, one triple per state, as :fw_state.
+:state rdf:type owl:DatatypeProperty ; rdfs:domain :Rule ; rdfs:range xsd:string ;
+    rdfs:label "state"@en ; :writtenFrom nm:fw_state .
+:destination_port rdf:type owl:DatatypeProperty ; rdfs:domain :Rule ; rdfs:range xsd:string ;
+    rdfs:label "destination port"@en ; :writtenFrom nm:fwDestinationPort .
+# The hook's name, and its place: the table (classification space) and the chain
+# (traversal point).
+:hook rdf:type owl:DatatypeProperty ; rdfs:domain :Application ; rdfs:range xsd:string ;
+    rdfs:label "hook"@en ; :writtenFrom rdfs:label .
+:table rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Application ; rdfs:range xsd:string ;
+    rdfs:label "hook table"@en ; :writtenFrom nm:hookTable .
+:chain rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Application ; rdfs:range xsd:string ;
+    rdfs:label "hook chain"@en ; :writtenFrom nm:hookChain .
+
+### --- Matchers shared by rules, NAT rules and routes ---
+# An address matcher, written `NAME (prefix, ...)` when it is an address object,
+# as its prefix otherwise; a Route's destination is its prefix.
+:source rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Rule :NATRule ) ] ;
+    rdfs:range xsd:string ; rdfs:label "source"@en ;
+    :writtenFrom nm:fwSourceAddress , nm:natSourceAddress .
+:destination rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Rule :NATRule :Route ) ] ;
+    rdfs:range xsd:string ; rdfs:label "destination"@en ;
+    :writtenFrom nm:fwDestinationAddress , nm:natDestinationAddress , nm:routeTargetSubnet .
+# What a route was learnt by (static, bgp, connected), what a rule or a NAT rule
+# matches on (tcp, udp, any), the protocol a QoS class sets. One key, four
+# vocabularies: each class's shape says which.
+:protocol rdf:type owl:DatatypeProperty ;
+    rdfs:domain [ rdf:type owl:Class ; owl:unionOf ( :Route :Rule :NATRule :QoSRule ) ] ;
+    rdfs:range xsd:string ; rdfs:label "protocol"@en ;
+    :writtenFrom nm:routeProtocol , nm:fw_flow , nm:nat_protocol , nm:setProtocol .
+
+### --- Route ---
+:next_hop rdf:type owl:DatatypeProperty ; rdfs:domain :Route ; rdfs:range xsd:string ;
+    rdfs:label "next hop"@en ; :writtenFrom nm:routeNextHop .
+:preference rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Route ; rdfs:range xsd:integer ;
+    rdfs:label "preference (administrative distance)"@en ; :writtenFrom nm:routePreference .
+:metric rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Route ; rdfs:range xsd:integer ;
+    rdfs:label "metric"@en ; :writtenFrom nm:routeMetric .
+# true when the route discards what it matches: the construct that breaks a
+# forwarding loop over an aggregate, with no next hop and no exit interface.
+:discard rdf:type owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Route ; rdfs:range xsd:boolean ;
+    rdfs:label "discard"@en ; :writtenFrom nm:routeDiscard .
+
+### --- NATRule ---
+:nat_type rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ;
+    rdfs:label "NAT type"@en ; :writtenFrom nm:nat_type .
+:rule_set rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ;
+    rdfs:label "NAT rule set"@en ; :writtenFrom nm:nat_rule_set .
+:translation rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ;
+    rdfs:label "translation"@en ; :writtenFrom nm:hasNATAction .
+:original_port rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ;
+    rdfs:label "original port"@en ; :writtenFrom nm:natOriginalPort .
+:translated_port rdf:type owl:DatatypeProperty ; rdfs:domain :NATRule ; rdfs:range xsd:string ;
+    rdfs:label "translated port"@en ; :writtenFrom nm:natTranslatedPort .
+
+### --- DHCPPool ---
+:subnet rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "subnet"@en ; :writtenFrom nm:managesSubnet .
+:gateway rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "gateway"@en ; :writtenFrom nm:assignsDefaultGateway .
+:dns_servers rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "DNS servers"@en ; :writtenFrom nm:dhcp_dns_server .
+:domain_name rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "domain name"@en ; :writtenFrom nm:dhcp_domain_name .
+:domain_search rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "domain search"@en ; :writtenFrom nm:dhcp_domain_search .
+:lease_seconds rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:integer ;
+    rdfs:label "lease seconds"@en ; :writtenFrom nm:dhcp_lease_seconds .
+:range_low rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "range low"@en ; :writtenFrom nm:dhcp_range_low .
+:range_high rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:string ;
+    rdfs:label "range high"@en ; :writtenFrom nm:dhcp_range_high .
+:subnet_id rdf:type owl:DatatypeProperty ; rdfs:domain :DHCPPool ; rdfs:range xsd:integer ;
+    rdfs:label "subnet id"@en ; :writtenFrom nm:dhcp_subnet_id .
+
+### --- QoSRule ---
+# Rates and priorities are written as the device writes them ("8Mbit", "50%",
+# "2"): the base keeps the spelling of the platform, so does this ontology.
+:priority rdf:type owl:DatatypeProperty ; rdfs:domain :QoSRule ; rdfs:range xsd:string ;
+    rdfs:label "priority"@en ; :writtenFrom nm:setPriority .
+:rate rdf:type owl:DatatypeProperty ; rdfs:domain :QoSRule ; rdfs:range xsd:string ;
+    rdfs:label "rate"@en ; :writtenFrom nm:setTransmitRate .
+:class_ceiling rdf:type owl:DatatypeProperty ; rdfs:domain :QoSRule ; rdfs:range xsd:string ;
+    rdfs:label "class ceiling"@en ; :writtenFrom nm:enforceClassCeiling .
+:circuit_ceiling rdf:type owl:DatatypeProperty ; rdfs:domain :QoSRule ; rdfs:range xsd:string ;
+    rdfs:label "circuit ceiling"@en ; :writtenFrom nm:enforceCircuitCeiling .
+:dscp rdf:type owl:DatatypeProperty ; rdfs:domain :Match ; rdfs:range xsd:string ;
+    rdfs:label "DSCP"@en ; :writtenFrom nm:disc_dscp .
+:application rdf:type owl:DatatypeProperty ; rdfs:domain :Match ; rdfs:range xsd:string ;
+    rdfs:label "application"@en ; :writtenFrom nm:disc_application .
+:source_prefix rdf:type owl:DatatypeProperty ; rdfs:domain :Match ; rdfs:range xsd:string ;
+    rdfs:label "source prefix"@en ; :writtenFrom nm:disc_source_prefix .
+:filter_preference rdf:type owl:DatatypeProperty ; rdfs:domain :Match ; rdfs:range xsd:integer ;
+    rdfs:label "tc filter preference"@en ; :writtenFrom nm:disc_filter_preference .
+
+#################################################################
+#    Classes
+#################################################################
+
+### --- The 8 OBJECTS (each has an id: owl:hasKey below) ---
+:Device rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A network device (switch, router, firewall, WAN edge) or a server providing a service (web, application, DNS). Its id is the device's name, the one the tools take; every other object of the device names it as its device, and comes right after it."@en ;
+    :writtenFrom nm:PhysicalChassis , nm:Device .
+:Interface rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "The physical (L1), switching (L2) and IP (L3) sides of one interface name on one device; a sub-interface, a VLAN interface or a port channel is an Interface of its own. Its id is <device>:<name>; it is named by its name from its own device, as <device>:<name> from another."@en ;
+    :writtenFrom nm:L1Interface , nm:L2Interface , nm:L3Interface .
+:Zone rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A firewall security zone: its name and its default action."@en ;
+    :writtenFrom nm:SecurityZone .
+:Ruleset rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A firewall ruleset: its default action, where it is applied (a zone pair or a hook) and its rules in fw_order."@en ;
+    :writtenFrom nm:FirewallRuleset .
+:Route rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A route of a routing instance: its destination, next hop, exit interface, protocol, preference, metric, and whether it discards what it matches."@en ;
+    :writtenFrom nm:Route .
+:NATRule rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A NAT rule: its type, rule set, protocol, translation, matchers, ports and the interface it keys on."@en ;
+    :writtenFrom nm:NATRule , nm:NATAction .
+:DHCPPool rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A DHCP pool: its subnet, gateway, DNS servers, domain, lease, range, subnet id and static mappings."@en ;
+    :writtenFrom nm:DHCPPool .
+:QoSRule rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "A traffic class on an interface: its match, priority, rate, shaping rate and ceilings."@en ;
+    :writtenFrom nm:QoSRule , nm:Priority , nm:TransmitRate , nm:ShapingRate .
+
+### --- The PARTS WRITTEN IN PLACE (no id: a record inside their object) ---
+# Kinds, as their base counterparts are: a rule, an ARP entry, a reservation is
+# always one and has its own identity in the network, whatever the JSON shows.
+:OS rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Device (key os): the network OS it runs, its name, vendor and version."@en ;
+    :writtenFrom nm:NetworkOS .
+:Service rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Device (key services): a DHCP service (the addresses it listens on, the DNS resolver it hands out, its pools) or a DNS service."@en ;
+    :writtenFrom nm:NetworkService , nm:DHCPService , nm:DNSService .
+:VRF rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Device (key vrfs): a routing instance, its type as the device states it (mac-vrf, ip-vrf, default) and its admin status."@en ;
+    :writtenFrom nm:Routing_Table .
+:ARPEntry rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Device (key arp_table): an entry the device has learnt -- its state, not its configuration."@en ;
+    :writtenFrom nm:ARPTable , nm:ARPEntry .
+:MACEntry rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Device (key mac_table): an entry the device has learnt -- its state, not its configuration."@en ;
+    :writtenFrom nm:MACTable , nm:MACTableEntry .
+:MLAG rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Device (key mlag): its MLAG domain, peer link, local interface and peer address."@en ;
+    :writtenFrom nm:MLAGDomain .
+# A Relator, as :RulesetApplication is in the base: it exists only by relating
+# the ruleset to the zone pair or the hook point that applies it.
+:Application rdf:type owl:Class ; rdfs:subClassOf gufo:Relator ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Ruleset (key applied): where it is applied, a zone pair (from_zone, to_zone) or a hook (table, chain, order, at)."@en ;
+    :writtenFrom nm:RulesetApplication , nm:ZonePairPolicy , nm:HookPolicy .
+:Rule rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a Ruleset (key rules), in fw_order: order, action, protocol, state, source, destination, destination port, label."@en ;
+    :writtenFrom nm:FirewallRule , nm:AddressObject , nm:PortObject .
+:StaticMapping rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a DHCPPool (key static_mappings): a reservation, its name, ip and mac."@en ;
+    :writtenFrom nm:DHCPStaticMapping .
+:Match rdf:type owl:Class ; rdfs:subClassOf gufo:FunctionalComplex ; rdf:type gufo:Kind ;
+    rdfs:comment "Part of a QoSRule (key match): its filter -- name, DSCP, application, source prefix, filter preference."@en ;
+    :writtenFrom nm:Discriminant .
+
+#################################################################
+#    gUFO stereotypes (Punning)
+#################################################################
+
+### --- Endurants Punning ---
+:Device rdf:type owl:NamedIndividual , gufo:Kind .
+:Interface rdf:type owl:NamedIndividual , gufo:Kind .
+:Zone rdf:type owl:NamedIndividual , gufo:Kind .
+:Ruleset rdf:type owl:NamedIndividual , gufo:Kind .
+:Route rdf:type owl:NamedIndividual , gufo:Kind .
+:NATRule rdf:type owl:NamedIndividual , gufo:Kind .
+:DHCPPool rdf:type owl:NamedIndividual , gufo:Kind .
+:QoSRule rdf:type owl:NamedIndividual , gufo:Kind .
+
+:OS rdf:type owl:NamedIndividual , gufo:Kind .
+:Service rdf:type owl:NamedIndividual , gufo:Kind .
+:VRF rdf:type owl:NamedIndividual , gufo:Kind .
+:ARPEntry rdf:type owl:NamedIndividual , gufo:Kind .
+:MACEntry rdf:type owl:NamedIndividual , gufo:Kind .
+:MLAG rdf:type owl:NamedIndividual , gufo:Kind .
+:Application rdf:type owl:NamedIndividual , gufo:Kind .
+:Rule rdf:type owl:NamedIndividual , gufo:Kind .
+:StaticMapping rdf:type owl:NamedIndividual , gufo:Kind .
+:Match rdf:type owl:NamedIndividual , gufo:Kind .
+
+### --- Relations Punning ---
+:device rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:cabled_to rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:bound_to rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:zone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:interface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:inbound_interface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:outbound_interface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:applied rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:from_zone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:to_zone rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:at rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:pools rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:peer_link rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:local_interface rdf:type owl:NamedIndividual , gufo:MaterialRelationshipType .
+:os rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:services rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:vrfs rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:arp_table rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:mac_table rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:mlag rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:rules rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:static_mappings rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+:match rdf:type owl:NamedIndividual , gufo:ComponentParthoodRelationType .
+
+#################################################################
+#    Point 4: Keys (owl:hasKey)
+#################################################################
+# The id is what the prompt calls an object: one per object, and two objects of
+# one class with the same id are the same object. A part written in place has no
+# key -- it is identified by the object it is written in.
+:Device    owl:hasKey ( :id ) .
+:Interface owl:hasKey ( :id ) .
+:Zone      owl:hasKey ( :id ) .
+:Ruleset   owl:hasKey ( :id ) .
+:Route     owl:hasKey ( :id ) .
+:NATRule   owl:hasKey ( :id ) .
+:DHCPPool  owl:hasKey ( :id ) .
+:QoSRule   owl:hasKey ( :id ) .
+
+#################################################################
+#    What an operator configures (2.0.0, baseV2's point 8)
+#################################################################
+# true: an operator writes the value in the device's configuration; false: the
+# device reports it, the graph build derives it, or the inventory states it.
+:action :configurable true .
+:addresses :configurable true .
+:admin_status :configurable true .
+:admin_status_L1 :configurable true .
+:admin_status_L2 :configurable true .
+:admin_status_L3 :configurable true .
+:application :configurable true .
+:applied :configurable true .
+:at :configurable true .
+:bound_to :configurable true .
+:chain :configurable true .
+:circuit_ceiling :configurable true .
+:class_ceiling :configurable true .
+:default_action :configurable true .
+:destination :configurable true .
+:destination_port :configurable true .
+:device :configurable true .
+:discard :configurable true .
+:dns_servers :configurable true .
+:domain :configurable true .
+:domain_name :configurable true .
+:domain_search :configurable true .
+:dscp :configurable true .
+:dual_primary_action :configurable true .
+:filter_preference :configurable true .
+:from_zone :configurable true .
+:gateway :configurable true .
+:heartbeat_address :configurable true .
+:hook :configurable true .
+:inbound_interface :configurable true .
+:interface :configurable true .
+:ip :configurable true .
+:ip_forwarding :configurable true .
+:label :configurable true .
+:lease_seconds :configurable true .
+:listens_on :configurable true .
+:local_interface :configurable true .
+:local_interface_name :configurable true .
+:mac :configurable true .
+:match :configurable true .
+:mlag :configurable true .
+:mlag_id :configurable true .
+:mode :configurable true .
+:mtu :configurable true .
+:mtu_L1 :configurable true .
+:mtu_L2 :configurable true .
+:mtu_L3 :configurable true .
+:name :configurable true .
+:nat_type :configurable true .
+:next_hop :configurable true .
+:order :configurable true .
+:original_port :configurable true .
+:outbound_interface :configurable true .
+:peer_address :configurable true .
+:peer_address_value :configurable true .
+:peer_link :configurable true .
+:pools :configurable true .
+:preference :configurable true .
+:priority :configurable true .
+:protocol :configurable true .
+:range_high :configurable true .
+:range_low :configurable true .
+:rate :configurable true .
+:reload_delay :configurable true .
+:resolver :configurable true .
+:rule_set :configurable true .
+:rules :configurable true .
+:service :configurable true .
+:services :configurable true .
+:shaping_rate :configurable true .
+:source :configurable true .
+:source_prefix :configurable true .
+:state :configurable true .
+:static_mappings :configurable true .
+:subnet :configurable true .
+:subnet_id :configurable true .
+:table :configurable true .
+:to_zone :configurable true .
+:translated_port :configurable true .
+:translation :configurable true .
+:vlan :configurable true .
+:vlans :configurable true .
+:vrf :configurable true .
+:vrf_type :configurable true .
+:vrfs :configurable true .
+:zone :configurable true .
+# false: observed (what the device reports when read)
+:arp_table :configurable false .
+:mac_table :configurable false .
+:arp_type :configurable false .
+:arp_observed_at :configurable false .
+:mac_observed_at :configurable false .
+:os :configurable false .
+:vendor :configurable false .
+:version :configurable false .
+:metric :configurable false .
+# false: derived by the graph build
+:id :configurable false .
+:processes :configurable false .
+:fact_kind :configurable false .
+# false: stated by the inventory
+:cabled_to :configurable false .
+# The parts a device reports: every key read on them, whatever its other uses.
+:ARPEntry :configurable false .
+:MACEntry :configurable false .
