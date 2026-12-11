@@ -27,6 +27,7 @@ from benchmarks.platforms.containerlab import ContainerLabANI
 from sut.common.langchain.baseline_tools import ExecuteValidationArguments as V2ExecuteValidationArguments
 from sut.common.langchain.baseline_tools import ValidationCheck as V2ValidationCheck
 from sut.common.langchain.v2_tools import UpdateObjectArguments as V2UpdateObjectArguments
+from sut.common.messages import REASONING_TURNS_SENT_BACK
 from sut.KG_sparql_full import agent as _full
 from sut.KG_sparql_full import index as _index
 from sut.KG_sparql_full import sparql
@@ -128,6 +129,10 @@ class KGSparqlSimpleANIAdapter(KGSparqlFullANIAdapter):
     update_object_arguments: ClassVar[type] = UpdateObjectArguments
     execute_validation_arguments: ClassVar[type] = ExecuteValidationArguments
     artifact_name: ClassVar[str] = "kg_sparql_simple"
+    #: The graph is read, never changed: the model changes the devices (KG_sparql_full's tools before its 3.0.0).
+    graph_writes: ClassVar[bool] = False
+    #: Every form, as before KG_sparql_full 3.1.0: here an ASK (`ask_interface_not_up`) is what names the status.
+    first_turn_forms: ClassVar[tuple[str, ...] | None] = None
 
     def build_graph(self, adapter: Any, directory: Path, source: str) -> tuple[list[dict[str, Any]] | None, dict[str, Any]]:
         """KG_sparql_full's build, then the graph in the simple ontology, written in `directory`/simple: the Turtle
@@ -173,6 +178,8 @@ class KGSparqlSimpleAgent(KGSparqlFullAgent):
     version = "2.0.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlSimpleANIAdapter
+    #: The last turns' alone, as before KG_sparql_full 3.2.0 and as the other subjects.
+    reasoning_turns_sent_back: ClassVar[int | None] = REASONING_TURNS_SENT_BACK
 
     def __init__(
         self,

@@ -13,7 +13,14 @@ and the class schemas closest to the task, searched with the intent and each pub
 (`sparql.retrieval_queries`), in a message of their own that no rebuild replaces (`SparqlGraphMessages`).
 
 The model has the three tools of sparql-llm's MCP server, written here: `search_sparql_examples`,
-`search_sparql_classes`, `execute_sparql_query`; and KG_full_context's five, which read no device. A query is checked
+`search_sparql_classes`, `execute_sparql_query`. Since 3.0.0 it changes the network through the graph alone
+(`GRAPH_TOOLS`): `search_sparql_update_examples` and `execute_sparql_update` change the model's copy of the graph,
+each write checked (syntax, write policy, SHACL) before it is kept and loaded; `apply_graph_to_network` compiles the
+difference between the graph built before the first turn and the edited one against the devices read afresh
+(graph_management/kg2network) and sends it as one transaction, once an episode (a dry run sends nothing, as often as
+the model likes); then `execute_validation` and `submit_result`. The ANI's writes (update_config, update_object,
+rollback_config) are not offered. After the application the graph is rebuilt from the devices (`GraphMessages`) and
+no write is taken. A query is checked
 before it runs (`sparql.check`, verifications/syntaxical: prefixes declared, updates and federated queries
 refused, sparql-llm's validation against the graph's schema as warnings), runs without inference within `query_seconds`, and comes back at most
 `sparql.MAX_ROWS` rows, cut to `max_context_chars`. A SELECT's answer says when a label it writes for a node it does
@@ -27,22 +34,27 @@ rest stays this subject's.
 """
 from __future__ import annotations
 
+import collections
 import dataclasses
+import functools
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
+import rdflib
 from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from benchmarks.platforms.containerlab import ContainerLabANI
-from sut.common.ani_report import operation_summary, public_task_for_model
+from sut.common.ani_report import (SUBMISSION_OPERATION, device_changes_from_ani_result, operation_summary,
+                                   public_task_for_model)
 from sut.common.langchain.baseline_tools import ANIArguments, ExecutionBudgetExceeded
 from sut.common.langchain.baseline_tools import ExecuteValidationArguments as V2ExecuteValidationArguments
 from sut.common.langchain.baseline_tools import ValidationCheck as V2ValidationCheck
@@ -55,9 +67,17 @@ from sut.KG_full_context import agent as _full
 from . import graph as _graph
 from . import index as _index
 from . import sparql
+from .graph_management import apply_evidence as _evidence
+from .graph_management import apply_feedback as _feedback
+from .graph_management import apply_graph as _apply
+from .graph_management import working_graph as _working
+from .graph_management import write_policy as _policy
 from .graphdb import DEFAULT_REPOSITORY, DEFAULT_URL, GraphDB
 from .sparql_llm.formatting import format_docs
+from .sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 from .verifications.content import shared_labels as _shared
+from .verifications.structural.gate import StructuralGate, Verdict
+from .verifications.structural.shacl import Violation
 
 KGFullContextAgent = _full.KGFullContextAgent
 KGFullContextANIAdapter = _full.KGFullContextANIAdapter
@@ -69,8 +89,19 @@ outside_attachments = _full.outside_attachments
 
 #: The tools of sparql-llm's MCP server, offered before KG_full_context's.
 SPARQL_TOOLS = ("search_sparql_examples", "search_sparql_classes", "execute_sparql_query")
-#: Every tool the model is handed, in order.
+#: Every tool the model is handed, in order, by a subject that reads the graph and changes the devices
+#: (KG_sparql_simple, and KG_sparql_full before 3.0.0).
 TOOLS = (*SPARQL_TOOLS, *_full.TOOLS)
+#: The tools that change the graph: the update examples, and the update itself, checked then kept.
+WRITE_TOOLS = ("search_sparql_update_examples", "execute_sparql_update")
+#: The tool that carries the graph's changes to the devices, once an episode.
+APPLY_TOOL = "apply_graph_to_network"
+#: The tools of the graph alone: every change to the network goes through the graph.
+GRAPH_TOOLS = (*SPARQL_TOOLS, *WRITE_TOOLS, APPLY_TOOL, "execute_validation", "submit_result")
+#: How many of the triples a write added or removed its answer lists.
+TRIPLES_SHOWN = 40
+#: How many shape violations an answer lists.
+VIOLATIONS_SHOWN = 8
 #: The id of the message with what the retrieval found before the first turn: no rebuild touches it.
 RETRIEVED_ID = "retrieved_docs"
 #: How many documents the retrieval keeps, as sparql-llm's `default_number_of_retrieved_docs`; half of them for each
@@ -156,6 +187,23 @@ class ExecuteSparqlArguments(ANIArguments):
     sparql_query: str = Field(min_length=1, description="One SPARQL query: SELECT, ASK, CONSTRUCT or DESCRIBE.")
 
 
+class SearchUpdateExamplesArguments(ANIArguments):
+    change: str = Field(min_length=1, description="The change to make to the graph, such as 'set the next hop of a "
+                                                  "static route' or 'recreate a deleted firewall rule'.")
+
+
+class ApplyGraphArguments(ANIArguments):
+    dry_run: bool = Field(default=False, description=(
+        "true: compile the graph's changes and show what the network would receive, sending nothing (as often as "
+        "you like). false: send them to the network, which an episode does once."))
+
+
+class ExecuteSparqlUpdateArguments(ANIArguments):
+    sparql_update: str = Field(min_length=1, description=(
+        "One SPARQL update: INSERT DATA, DELETE DATA, DELETE WHERE or DELETE { } INSERT { } WHERE { }; several "
+        "operations separated by `;` are one write, kept whole or not at all."))
+
+
 #: The guidelines of sparql-llm's tools and prompts (`SPARQL_QUERY_GUIDELINES`, `RESOLUTION_INSTRUCTIONS`,
 #: `FIX_QUERY_PROMPT`), for one graph and no endpoint.
 GUIDELINES = ("Base the query on the query examples and the classes schemas, with their prefixes, classes and "
@@ -180,6 +228,44 @@ DESCRIPTIONS = {
         "and check them one by one. Returns, for a SELECT, its columns and rows (at most "
         f"{sparql.MAX_ROWS}, with the total number of rows), each IRI of the graph written :local; for an ASK, a "
         "boolean; for a CONSTRUCT or DESCRIBE, the graph in Turtle. " + GUIDELINES),
+}
+
+
+#: The tools' descriptions where the graph is changed in SPARQL and applied to the network (`GRAPH_TOOLS`).
+GRAPH_DESCRIPTIONS = {
+    **DESCRIPTIONS,
+    "execute_sparql_query": DESCRIPTIONS["execute_sparql_query"].replace(
+        "an update or a federated query (SERVICE) is refused",
+        "an update is refused (execute_sparql_update changes the graph), a federated query (SERVICE) too"),
+    "search_sparql_update_examples": (
+        "Search SPARQL update examples relevant to a change to make to the lab's knowledge graph: each says the "
+        "change it makes (a value replaced, a node created, recreated, copied from a sibling or deleted) and gives "
+        "its update, written with campus_small's IRIs. Use one as a base for execute_sparql_update, with the IRIs "
+        "and values of the nodes you found with execute_sparql_query."),
+    "execute_sparql_update": (
+        "Change the lab's knowledge graph with one SPARQL update: the graph alone changes, no device does "
+        "(apply_graph_to_network carries the graph's changes to the devices, once). The update is checked as a "
+        "query is (prefixes declared, a name of another prefix and a named inverse read as the graph stores them) "
+        "and refused when it is no update, works on whole graphs (LOAD, CLEAR, DROP, CREATE, COPY, MOVE, ADD), names "
+        "a graph (GRAPH, WITH, USING), has a blank node, a template variable its WHERE does not bind, a class or "
+        "predicate the ontology does not have, or a literal of another datatype than its predicate's. It then runs "
+        "on a copy of the graph and is refused when it changes nothing (with why), changes what is no configuration "
+        "(a fact :factKind \"observed\", \"inventory\" or \"deployment-default\"), a node's class or name, or a "
+        "fact the ontology marks not configurable, leaves a link to a node it deleted, creates a node without its "
+        "class, :factKind \"configuration\", the label and the id form of its siblings, changes too many nodes at "
+        "once, or breaks a rule of the graph's shapes (SHACL) that the graph kept before it. Returns the triples it "
+        "added and removed, the shape violations it removed, the graph's changes since your first turn (pending) "
+        "and the update that undoes it."),
+    "apply_graph_to_network": (
+        "Carry the graph's changes to the network. The graph you edited is compared with the graph built before "
+        "your first turn (configuration facts only), the devices are read afresh, and the difference is compiled "
+        "into ordered device commands, each with the commands that undo it; a difference the compiler cannot write "
+        "refuses the whole application, with the problem of each edit it refused, and nothing is sent. "
+        "dry_run=true shows what the network would receive and sends nothing, as often as you like. "
+        "dry_run=false sends it as one transaction, once an episode: a refusal before sending does not use it, a "
+        "transaction sent does, even when a device fails it (the changes that landed are then rolled back). After "
+        "it the graph is rebuilt from the devices and no write is taken: check the network with "
+        "execute_validation."),
 }
 
 
@@ -223,6 +309,13 @@ def inverted_note(inverted: list[tuple[str, str]]) -> str:
             "of, walked backwards with `^`.")
 
 
+def swapped_note(swapped: list[tuple[str, str]]) -> str:
+    """What a write's answer says of the triples whose named inverse `check_update` wrote as the stored relation."""
+    pairs = "; ".join(f"{written} as {stored}" for written, stored in swapped)
+    return (f"wrote {pairs}: the graph never stores a named inverse, and an update that names one is written with the "
+            "relation it is the inverse of, its subject and object swapped.")
+
+
 def unbound_note(unbound: list[str], bound: list[str]) -> str:
     """What the answer says of the variables a SELECT projects and no pattern of its WHERE binds."""
     names = ", ".join(f"?{name}" for name in unbound)
@@ -253,6 +346,75 @@ def shared_label_note(shared: _shared.SharedLabel, vocabulary: sparql.Vocabulary
     return note + "."
 
 
+@functools.cache
+def _update_documents(vocabulary: sparql.Vocabulary) -> tuple[Any, ...]:
+    """The update examples of `vocabulary`, as the index holds them, sorted by IRI."""
+    if vocabulary.update_examples_file is None:
+        return ()
+    docs = SparqlExamplesLoader(sparql.ENDPOINT, examples_file=str(vocabulary.update_examples_file),
+                                doc_type=_index.UPDATES).load()
+    return tuple(sorted(docs, key=lambda doc: str(doc.metadata.get("iri"))))
+
+
+def violation_line(violation: Violation, vocabulary: sparql.Vocabulary = sparql.FULL) -> str:
+    """One shape violation as an answer says it: the node, the predicate and the value, the rule, the shape."""
+    def name(text: str | None) -> str:
+        return sparql.compact(text, vocabulary) if text and "://" in text and not text.startswith('"') else (text or "")
+    where = " ".join(part for part in (name(violation.focus), name(violation.path), violation.value or "") if part)
+    shape = f" ({violation.shape})" if violation.shape else ""
+    return f"{where}: {violation.message}{shape}"
+
+
+def violation_lines(violations: tuple[Violation, ...] | list[Violation],
+                    vocabulary: sparql.Vocabulary = sparql.FULL) -> list[str]:
+    lines = [violation_line(violation, vocabulary) for violation in violations[:VIOLATIONS_SHOWN]]
+    if len(violations) > VIOLATIONS_SHOWN:
+        lines.append(f"... and {len(violations) - VIOLATIONS_SHOWN} more")
+    return lines
+
+
+def shown_triples(lines: list[str]) -> list[str]:
+    more = len(lines) - TRIPLES_SHOWN
+    return lines[:TRIPLES_SHOWN] + ([f"... and {more} more"] if more > 0 else [])
+
+
+def structural_note(verdict: Verdict) -> str:
+    """What an accepted write's answer says of the shapes."""
+    if verdict.checked:
+        remaining = (f"; {verdict.remaining} violation(s) the graph had before your write remain"
+                     if verdict.remaining else "")
+        return f"no rule of the graph's shapes broken{remaining}"
+    if verdict.error:
+        return f"not checked: the shapes could not be validated ({verdict.error})"
+    return "not checked: the structural check is off"
+
+
+#: What an apply's answer says to do next: after a dry run, after the transaction was sent, after it failed.
+PREVIEW_NEXT = ("Nothing was sent. This is what apply_graph_to_network() would send, change by change in this order, "
+                "each with the commands that undo it. Preview again after any further write; apply once, after your "
+                "last write.")
+APPLIED_NEXT = ("The network received the graph's changes. The graph is rebuilt from the devices before your next turn "
+                "and no write is taken any more: check the network with execute_validation, then submit_result.")
+FAILED_NEXT = ("A device failed the transaction{rolled_back}. An episode applies its graph once: the graph is rebuilt "
+               "from the devices before your next turn and no write is taken any more. Check the network with "
+               "execute_validation, then submit_result.")
+#: What a submission sent back for want of an application says.
+UNAPPLIED_PUSHBACK = ("Not submitted: your graph holds {count} change(s) since your first turn (pending) that were "
+                      "never applied to the network: no device has them. apply_graph_to_network carries them to the "
+                      "network (dry_run=true shows what it would send), and execute_validation checks the network "
+                      "after it. If you still want to submit without applying them, submit again: it will be "
+                      "accepted.")
+#: The tool sets of the graph surface, as the record names them (`graph_tool_access`).
+TOOL_SETS = {"sparql_read": SPARQL_TOOLS, "sparql_write": WRITE_TOOLS, "apply": (APPLY_TOOL,)}
+
+
+#: What an accepted write's answer says to do next.
+WRITE_NEXT = ("Only the graph changed: no device did. Read it back with execute_sparql_query if you need to. Once the "
+              "graph holds every change the repair needs, preview what the network would receive with "
+              "apply_graph_to_network(dry_run=true), then apply it once with apply_graph_to_network(): an episode "
+              "applies the graph once, and no write is taken after it.")
+
+
 def retrieved_text(examples: list[dict[str, Any]], classes: list[dict[str, Any]]) -> str:
     """The retrieval's message, sorted by score as sparql-llm sorts it and written by its `format_docs`."""
     docs = sorted([*examples, *classes], key=lambda doc: doc.get("_relevance_score") or 0.0, reverse=True)
@@ -261,11 +423,63 @@ def retrieved_text(examples: list[dict[str, Any]], classes: list[dict[str, Any]]
             + format_docs(docs))
 
 
+def updates_text(catalog: list[tuple[str, str]]) -> str:
+    """What the retrieval adds where the model changes the graph: every update example, by the change it makes. None
+    is given in full: the intent does not say the fault, so those closest to it were the same whatever the fault
+    (VyOS forwarding first), and the model took them for its repair."""
+    return ("Every update example, by the change it makes (search_sparql_update_examples gives its update):\n"
+            + "\n".join(f"- {name}: {change}" for name, change in catalog))
+
+
 def documents_record(docs: list[dict[str, Any]],
                      vocabulary: sparql.Vocabulary = sparql.FULL) -> list[dict[str, Any]]:
-    return [{"id": _index.document_id(doc, vocabulary),
-             "type": "example" if doc.get("doc_type") == _index.EXAMPLES else "class",
+    kinds = {_index.EXAMPLES: "example", _index.UPDATES: "update_example"}
+    return [{"id": _index.document_id(doc, vocabulary), "type": kinds.get(doc.get("doc_type"), "class"),
              "score": round(float(doc.get("_relevance_score") or 0.0), 6)} for doc in docs]
+
+
+def _change_view(change: dict[str, Any]) -> dict[str, Any]:
+    """One change of an ANI transaction as the model reads it: its device, its commands, and how it went."""
+    result = change.get("result") or {}
+    view = {"target": change.get("target"), "commands": change.get("commands") or [], "ok": result.get("ok") is True}
+    detail = str(result.get("stderr") or result.get("reason") or "").strip()
+    if not view["ok"] and detail:
+        view["error"] = detail[:400]
+    return view
+
+
+def applied_view(result: dict[str, Any]) -> dict[str, Any]:
+    """A transaction the apply sent, as the model reads it: each change and how it went, the compensation when a
+    device failed it, and what comes next. The record keeps the ANI's whole result."""
+    ok = result.get("ok") is True
+    view: dict[str, Any] = {"ok": ok, "applied": ok, "transaction_id": result.get("transaction_id"),
+                            "changes": [_change_view(change) for change in result.get("changes") or []
+                                        if isinstance(change, dict)]}
+    if result.get("error"):
+        view["error"] = str(result["error"])[:800]
+    if result.get("indeterminate"):
+        view["indeterminate"] = True
+    plan = result.get("graph_plan") or {}
+    view["graph_plan"] = {key: plan[key] for key in ("change_count", "commands", "devices", "rolled_back",
+                                                     "rollback_skipped") if key in plan}
+    rollback = result.get("rollback")
+    if isinstance(rollback, dict):
+        view["rollback"] = {"ok": rollback.get("ok") is True,
+                            "changes": [_change_view(change) for change in rollback.get("changes") or []
+                                        if isinstance(change, dict)],
+                            **({"error": str(rollback["error"])[:400]} if rollback.get("error") else {})}
+    rolled_back = (", and the changes that landed were rolled back" if plan.get("rolled_back") else
+                   ", and its rollback failed" if "rollback" in view else "")
+    view["next"] = APPLIED_NEXT if ok else FAILED_NEXT.format(rolled_back=rolled_back)
+    return view
+
+
+def fitted(view: dict[str, Any], limit: int) -> str:
+    """The answer as JSON, cut at `limit` characters with a line saying so."""
+    text = json.dumps(view, ensure_ascii=False)
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f" [cut: {len(text) - limit} more characters]"
 
 
 @dataclass(frozen=True)
@@ -279,6 +493,11 @@ class KGSparqlFullConfig(KGFullContextConfig):
     #: Where the retrieval's index is kept, and the model it is embedded with.
     index_directory: str = str(_index.DEFAULT_DIRECTORY)
     embedding_model: str = _index.DEFAULT_MODEL
+    #: The structural gate of the graph's writes (verifications/structural): off for an ablation.
+    shacl: bool = True
+    #: How much one write may change (`write_policy.check_delta`, `too_broad`).
+    max_write_triples: int = _policy.MAX_WRITE_TRIPLES
+    max_write_subjects: int = _policy.MAX_WRITE_SUBJECTS
 
     @classmethod
     def from_env(cls) -> "KGSparqlFullConfig":
@@ -291,6 +510,9 @@ class KGSparqlFullConfig(KGFullContextConfig):
             query_seconds=float(os.getenv(f"{prefix}_QUERY_SECONDS") or cls.query_seconds),
             index_directory=os.getenv(f"{prefix}_INDEX_DIRECTORY") or cls.index_directory,
             embedding_model=os.getenv(f"{prefix}_EMBEDDING_MODEL") or cls.embedding_model,
+            shacl=(os.getenv(f"{prefix}_SHACL") or "on").strip().lower() not in ("off", "0", "false", "no"),
+            max_write_triples=int(os.getenv(f"{prefix}_MAX_WRITE_TRIPLES") or cls.max_write_triples),
+            max_write_subjects=int(os.getenv(f"{prefix}_MAX_WRITE_SUBJECTS") or cls.max_write_subjects),
         )
 
 
@@ -302,13 +524,20 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     #: The graph's terms: its queries' prefixes, its schema, its documents (KG_sparql_simple has its own).
     vocabulary: ClassVar[sparql.Vocabulary] = sparql.FULL
     #: The SPARQL tools' descriptions, and the arguments of the two v2 tools that name a node.
-    descriptions: ClassVar[dict[str, str]] = DESCRIPTIONS
+    descriptions: ClassVar[dict[str, str]] = GRAPH_DESCRIPTIONS
     update_object_arguments: ClassVar[type] = UpdateObjectArguments
     execute_validation_arguments: ClassVar[type] = ExecuteValidationArguments
     #: Said before the lab's nodes whose configuration the graph does not hold.
     outside_lead: ClassVar[str] = OUTSIDE_LEAD
     #: Where the builds are written, under the artifact directory.
     artifact_name: ClassVar[str] = "kg_sparql_full"
+    #: Whether the model changes the graph (`execute_sparql_update`) rather than the devices: KG_sparql_simple reads
+    #: the graph and changes the devices.
+    graph_writes: ClassVar[bool] = True
+    #: The forms of the query examples the retrieval before the first turn keeps, None for all of them. The ASKs and
+    #: DESCRIBEs check or detail what a SELECT already found, and took the place of the SELECTs that survey the lab
+    #: (`routed_interfaces`, the interfaces and their admin status). `search_sparql_examples` still finds them.
+    first_turn_forms: ClassVar[tuple[str, ...] | None] = ("SELECT",)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -316,6 +545,8 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.index: _index.Index | None = None
         self.query_seconds = 60.0
         self.graph_call_limit: int | None = None
+        #: Whether `configure` ran: it runs once an episode.
+        self.configured = False
         #: The directory of the last build, which the load reads.
         self.built_directory: Path | None = None
         #: The build the repository holds: 0 for the one before the first turn, n after the n-th rebuild; None while
@@ -331,11 +562,31 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         #: The SPARQL calls made, and those refused past `graph_call_limit`.
         self.graph_calls = 0
         self.graph_refused = 0
+        #: The graph the model edits, and the one it started from (`graph_management/working_graph`): set when the
+        #: graph built before the first turn is loaded.
+        self.working: _working.WorkingGraph | None = None
+        #: The structural check of each write, against the shapes (verifications/structural).
+        self.gate = StructuralGate(enabled=False)
+        self.max_write_triples = _policy.MAX_WRITE_TRIPLES
+        self.max_write_subjects = _policy.MAX_WRITE_SUBJECTS
+        #: Held by a write from its check to its load, and by a query: none reads the store while it is reloaded.
+        self.graph_lock = threading.RLock()
+        #: The application of the graph to the network, once it was sent (`apply_graph_to_network`).
+        self.applied: dict[str, Any] | None = None
+        #: Every apply call, as the record files it (`apply_feedback.apply_call_record`, `graph_apply.history`).
+        self.apply_history: list[dict[str, Any]] = []
+        #: The one submission sent back while the graph held changes never applied, or None.
+        self.unapplied_pushback: dict[str, Any] | None = None
 
     def configure(self, *, graphdb: GraphDB, index: _index.Index, query_seconds: float,
-                  graph_call_limit: int | None) -> None:
+                  graph_call_limit: int | None, shacl: bool = True,
+                  max_write_triples: int = _policy.MAX_WRITE_TRIPLES,
+                  max_write_subjects: int = _policy.MAX_WRITE_SUBJECTS) -> None:
+        self.configured = True
         self.graphdb, self.index = graphdb, index
         self.query_seconds, self.graph_call_limit = query_seconds, graph_call_limit
+        self.gate = StructuralGate(enabled=shacl and self.graph_writes)
+        self.max_write_triples, self.max_write_subjects = max_write_triples, max_write_subjects
 
     # --- the graph -------------------------------------------------------------------------
 
@@ -362,8 +613,14 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.graph = turtle
         if self.graphdb is None:
             return {"ok": False, "error": "no GraphDB is configured"}
-        load = self.graphdb.load(directory, expected=len(turtle))
-        self.graph_version = version if load.get("ok") else None
+        with self.graph_lock:
+            load = self.graphdb.load(directory, expected=len(turtle))
+            self.graph_version = version if load.get("ok") else None
+            if version == 0 and self.graph_writes and load.get("ok"):
+                # The graph the episode starts from: sealed, the model's copy made of it, and its shapes' baseline
+                # validated in a thread while the model reads.
+                self.working = _working.WorkingGraph(turtle, directory, self.vocabulary.namespace)
+                self.gate.prime(turtle)
         return {**load, "graph_version": self.graph_version}
 
     def graph_header(self, built: str) -> str:
@@ -421,9 +678,11 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
                 raise RuntimeError("no index is configured")
             if not queries:
                 raise RuntimeError("the task has no intent nor success criterion to search with")
-            examples = self.index.search(queries, _index.EXAMPLES, limit)
+            examples = self.index.search(queries, _index.EXAMPLES, limit, self.first_turn_forms)
             classes = self.index.search(queries, _index.CLASSES, RETRIEVED_CLASSES)
             message = retrieved_text(examples, classes)
+            if self.graph_writes:
+                message += "\n\n" + updates_text(self.update_catalog())
             record.update(ok=True, documents=documents_record(sorted(
                 [*examples, *classes], key=lambda doc: doc.get("_relevance_score") or 0.0, reverse=True),
                 self.vocabulary))
@@ -438,10 +697,15 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     # --- the SPARQL tools --------------------------------------------------------------------
 
     def _sparql_call(self, operation: str, arguments: dict[str, Any], run: Any) -> str:
-        """One SPARQL tool call: refused past the deadline, after the submission or past `graph_call_limit`, then
-        run, answered to the model as JSON and filed in `ani_operations` with its `sparql` object."""
+        """One SPARQL read: `_graph_call`, its record under `sparql`."""
+        return self._graph_call(operation, arguments, run, "sparql")
+
+    def _graph_call(self, operation: str, arguments: dict[str, Any], run: Any, record: str) -> str:
+        """One graph tool call, read or write: refused past the deadline, after the submission or past
+        `graph_call_limit`, then run, answered to the model as JSON and filed in `ani_operations` with its object
+        under `record` (`sparql` for a read, `graph_write` for a write)."""
         if self.deadline is not None and time.monotonic() >= self.deadline:
-            raise ExecutionBudgetExceeded("execution budget exhausted before a SPARQL tool call")
+            raise ExecutionBudgetExceeded("execution budget exhausted before a graph tool call")
         started = time.monotonic()
         if self.trace.submission is not None:
             answer, details = {"ok": False, "error": "the episode ended with submit_result; this call was not sent",
@@ -457,7 +721,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         result = {"operation": operation, **answer}
         event = operation_summary(operation, result, time.monotonic() - started, arguments)
         event["artifact_ref"] = None
-        event["sparql"] = details
+        event[record] = details
         if answer.get("ok") and "text" in answer:
             # The documents a search found, as sparql-llm writes them: their queries and shapes stay readable.
             reply = str(answer["text"])
@@ -484,12 +748,17 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
                                                  "documents": documents_record(docs, self.vocabulary)}
 
     def _execute(self, query: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        with self.graph_lock:
+            return self._execute_query(query)
+
+    def _execute_query(self, query: str) -> tuple[dict[str, Any], dict[str, Any]]:
         checked = sparql.check(query, self.schema, self.vocabulary)
         details: dict[str, Any] = {
             "query": query, "fixed_query": checked.fixed_query, "form": checked.form,
             "rewritten": [list(pair) for pair in checked.rewritten],
             "inverted": [list(pair) for pair in checked.inverted],
-            "validation_errors": checked.errors, "unbound": checked.unbound, "shared_labels": [], "graph_version": self.graph_version,
+            "validation_errors": checked.errors, "unbound": checked.unbound, "shared_labels": [],
+            "graph_version": self.graph_version, "edit": self.working.version if self.working else None,
             "repository": self.graphdb.repository if self.graphdb else None,
             "rows": None, "rows_shown": None, "truncated": False, "graphdb_seconds": None}
         if checked.refusal is not None:
@@ -533,6 +802,309 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         body = results.text if checked.form in ("CONSTRUCT", "DESCRIBE") else json.loads(results.text)
         return {**head, "results": body}, details
 
+    # --- the graph's writes -------------------------------------------------------------------
+
+    def _write(self, update: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        with self.graph_lock:
+            return self._write_graph(update)
+
+    def _write_graph(self, update: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        """One write, kept whole or not at all: checked (`sparql.check_update`), run on a copy of the graph
+        (`WorkingGraph.trial`), its delta checked (`write_policy.check_delta`, the structural gate), then kept and
+        loaded into GraphDB (`WorkingGraph.commit`)."""
+        started = time.monotonic()
+        work = self.working
+        details: dict[str, Any] = {
+            "update": update, "fixed_update": None, "operations": [], "rewritten": [], "inverted": [],
+            "schema_warnings": [], "kind": None, "refusal": None, "policy": [], "added": 0, "removed": 0,
+            "nodes": [], "shacl": None, "edit": work.version if work else None, "graph_version": self.graph_version,
+            "seconds": {}}
+
+        def refused(kind: str, reason: str, **extra: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+            details.update(kind=kind, refusal=reason)
+            details["seconds"]["total"] = round(time.monotonic() - started, 3)
+            return {"ok": False, "dispatched": False, "kind": kind, "error": f"refused: {reason}", **extra}, details
+
+        if self.applied is not None:
+            return refused("applied", "the graph was applied to the network: the graph now read is the network's, "
+                                      "rebuilt from the devices, and is no longer changed. Check the network with "
+                                      "execute_validation.")
+        if work is None or self.graph_version is None:
+            reason = ((self.knowledge_graph or {}).get("graphdb") or {}).get("error") or (
+                self.knowledge_graph or {}).get("error") or "no graph was loaded"
+            return refused("no_graph", f"the graph is not loaded in the SPARQL store: {reason}"[:600])
+        checked = sparql.check_update(update, self.schema, self.vocabulary)
+        details.update(fixed_update=checked.fixed_update, operations=list(checked.operations),
+                       rewritten=[list(pair) for pair in checked.rewritten],
+                       inverted=[list(pair) for pair in checked.inverted], schema_warnings=list(checked.warnings))
+        if checked.refusal is not None:
+            return refused(checked.kind or "syntax", checked.refusal)
+        clock = time.monotonic()
+        try:
+            after, delta = work.trial(checked.prepared)
+        except Exception as exc:  # noqa: BLE001 - rdflib could not run it: the model reads why
+            return refused("evaluation", f"the update could not be run: {type(exc).__name__}: {exc}"[:600])
+        details["seconds"]["trial"] = round(time.monotonic() - clock, 3)
+        details.update(added=len(delta.added), removed=len(delta.removed),
+                       nodes=sorted(sparql.compact(str(node), self.vocabulary) for node in delta.subjects))
+        if delta.empty:
+            return refused("no_change", "the update changes nothing: "
+                           + _working.no_change_reason(checked.prepared, work.graph, self.vocabulary.namespace))
+        clock = time.monotonic()
+        problems = _policy.check_delta(work.graph, after, set(delta.added), set(delta.removed), self.write_policy(),
+                                       max_triples=self.max_write_triples, max_subjects=self.max_write_subjects)
+        details["seconds"]["policy"] = round(time.monotonic() - clock, 3)
+        if problems:
+            details["policy"] = [{"kind": problem.kind, "message": problem.message} for problem in problems]
+            return refused(problems[0].kind, " ".join(problem.message for problem in problems),
+                           **({"refusals": sorted({problem.kind for problem in problems})} if len(problems) > 1
+                              else {}))
+        verdict = self.gate.judge(after)
+        details["shacl"] = {"checked": verdict.checked, "new": len(verdict.new), "fixed": len(verdict.fixed),
+                            "remaining": verdict.remaining, "seconds": verdict.seconds, "error": verdict.error,
+                            "new_by_origin": dict(sorted(collections.Counter(
+                                item.origin or "shapes" for item in verdict.new).items())),
+                            "violations": [dataclasses.asdict(item) for item in verdict.new[:VIOLATIONS_SHOWN]]}
+        if verdict.blocked:
+            return refused("shacl", "the graph it leaves breaks rules of the graph's shapes that held before it: "
+                           + "; ".join(violation_lines(verdict.new, self.vocabulary)))
+        clock = time.monotonic()
+        loaded = work.commit(after, delta, checked.sent, self._load_edit,
+                             {"call": self.graph_calls, "update": checked.sent[:2000]})
+        details["seconds"]["load"] = round(time.monotonic() - clock, 3)
+        if not loaded.get("ok"):
+            if not loaded.get("restored"):
+                self.graph_version = None
+            restored = ("the graph before it is loaded again: nothing changed" if loaded.get("restored") else
+                        "the graph before it could not be loaded again either: a query may miss facts")
+            return refused("store", f"the store could not load the graph it leaves ({loaded.get('error')}); "
+                                    f"{restored}"[:600])
+        self.gate.accept(verdict)
+        self.graph = after
+        self.schema = sparql.schema_for_validation(after, self.vocabulary)
+        details.update(edit=work.version, directory=loaded.get("directory"))
+        namespace = self.vocabulary.namespace
+        answer: dict[str, Any] = {"ok": True, "edit": work.version}
+        if checked.fixed_update:
+            answer["update_run"] = checked.sent
+        if checked.rewritten:
+            answer["rewritten"] = rewritten_note(checked.rewritten)
+        if checked.inverted:
+            answer["inverted"] = swapped_note(checked.inverted)
+        if checked.warnings:
+            answer["schema_warnings"] = checked.warnings
+        answer["added"] = shown_triples(_working.triple_lines(delta.added, namespace))
+        answer["removed"] = shown_triples(_working.triple_lines(delta.removed, namespace))
+        answer["structural_check"] = structural_note(verdict)
+        if verdict.fixed:
+            answer["violations_removed"] = violation_lines(verdict.fixed, self.vocabulary)
+        answer["pending"] = work.pending()
+        answer["undo"] = _working.undo_text(delta, namespace)
+        answer["next"] = WRITE_NEXT
+        details["seconds"]["total"] = round(time.monotonic() - started, 3)
+        return answer, details
+
+    def _load_edit(self, directory: Path, expected: int) -> dict[str, Any]:
+        if self.graphdb is None:
+            return {"ok": False, "error": "no GraphDB is configured"}
+        return self.graphdb.load(directory, expected=expected)
+
+    # --- the application to the network ------------------------------------------------------
+
+    def covered_devices(self) -> list[str]:
+        """The devices the graph built before the first turn was read from: those an apply reads again. The build's
+        record names them; else the graph does, as the labels of its :Device nodes whose configuration was read."""
+        collected = (self.knowledge_graph or {}).get("nodes_collected")
+        if collected:
+            return sorted(collected)
+        if self.working is None:
+            return []
+        graph, ns = self.working.initial, rdflib.Namespace(self.vocabulary.namespace)
+        return sorted({str(label) for device in graph.subjects(rdflib.RDF.type, ns.Device)
+                       if (device, ns.factKind, rdflib.Literal(INVENTORY)) not in graph
+                       for label in graph.objects(device, rdflib.RDFS.label)})
+
+    def expected_kinds(self) -> dict[str, str]:
+        """Each lab node's platform as the lab declares it, which the fresh read must give again; empty when the ANI
+        does not say."""
+        nodes = getattr(getattr(getattr(self.ani, "env", None), "config", None), "nodes", None)
+        if not isinstance(nodes, dict):
+            return {}
+        return {name: str(node.kind) for name, node in nodes.items() if getattr(node, "kind", None)}
+
+    def _apply_evidence(self) -> tuple[dict[str, str], dict[str, Any]]:
+        data = _evidence.refresh_apply_evidence(self, self.covered_devices(), self.expected_kinds())
+        return {name: record["kind"] for name, record in data.items()}, data
+
+    def _apply(self, dry_run: bool) -> tuple[str, dict[str, Any]]:
+        with self.graph_lock:
+            return self._apply_graph(dry_run)
+
+    def _apply_graph(self, dry_run: bool) -> tuple[str, dict[str, Any]]:
+        """One apply call: its outcome (`apply_feedback.APPLY_OUTCOMES`) and the answer. The graph built before the
+        first turn and the model's last edit, read from their sealed bytes, are compiled against the devices read
+        afresh (`apply_graph.prepare`); a dry run answers the plan, a real apply sends it (`apply_graph.dispatch`)
+        and is the episode's one application, sent or failed."""
+        def refused(outcome: str, error: str) -> tuple[str, dict[str, Any]]:
+            return outcome, {"ok": False, "operation": APPLY_TOOL, "applied": False, "dispatched": False,
+                             "error": error}
+
+        if self.applied is not None:
+            return refused("already_applied", (
+                f"Nothing was sent: the graph was applied to the network ({self.applied['outcome']}, transaction "
+                f"{self.applied.get('transaction_id')}), and an episode applies its graph once. The graph now read "
+                "is the network's, rebuilt from the devices: check the network with execute_validation."))
+        work = self.working
+        if work is None:
+            reason = ((self.knowledge_graph or {}).get("graphdb") or {}).get("error") or (
+                self.knowledge_graph or {}).get("error") or "no graph was loaded"
+            return refused("no_graph", f"Nothing was sent: there is no graph to apply: {reason}"[:600])
+        if not work.version:
+            return refused("not_edited", "Nothing was sent: no write was kept, so your graph is the graph built "
+                                         "before your first turn (execute_sparql_update changes it).")
+        try:
+            initial = _apply.sealed_graph(work.initial_directory, work.initial_seal)
+            edited = _apply.sealed_graph(work.directory, work.seals[work.version])
+            prepared = _apply.prepare(initial, edited, self._apply_evidence)
+            if isinstance(prepared, _apply.Refusal):
+                return prepared.outcome, prepared.result
+            if dry_run:
+                return "previewed", prepared.preview()
+            result = _apply.dispatch(prepared, self.ani, task=self.task)
+        except _apply.ApplyError as exc:
+            return refused("error", f"Nothing was sent: {exc}"[:600])
+        except Exception as exc:  # noqa: BLE001 - nothing was sent, and the model reads why
+            return refused("error", f"Nothing was sent: the compilation failed: {type(exc).__name__}: {exc}"[:600])
+        if result.get("dispatched") is False:
+            # Refused by the ANI before any device saw it (its interaction limit): the application is not used.
+            return refused("ani_refused", f"Nothing was sent: {result.get('error')}"[:600])
+        outcome = "applied" if result.get("ok") is True else "device_failed"
+        self.applied = {"outcome": outcome, "transaction_id": result.get("transaction_id"), "edit": work.version,
+                        "directory": str(work.directory), "fingerprint": prepared.fingerprint,
+                        "index": len(self.trace.operations)}
+        work.sealed = True
+        return outcome, result
+
+    def _apply_call(self, dry_run: bool) -> str:
+        """`apply_graph_to_network`: refused past the deadline or after the submission, then run, answered to the
+        model and filed in `ani_operations` with its record under `graph_apply`. Not counted in `graph_call_limit`:
+        the transaction it sends goes through the ANI, whose own limit counts it. A transaction sent is filed as the
+        ANI's `update_config` result (category `mutation`), its device changes and its compensation (a row with
+        `source: apply_compensation_rollback`) as `_invoke` files a write's."""
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise ExecutionBudgetExceeded("execution budget exhausted before apply_graph_to_network")
+        started = time.monotonic()
+        arguments = {"dry_run": dry_run}
+        if self.trace.submission is not None:
+            outcome, answer = "after_submission", {"ok": False, "operation": APPLY_TOOL, "dispatched": False,
+                                                   "error": "the episode ended with submit_result; this call was "
+                                                            "not sent"}
+        else:
+            outcome, answer = self._apply(dry_run)
+        elapsed = time.monotonic() - started
+        record = _feedback.apply_call_record(outcome, dry_run, answer)
+        event = operation_summary(APPLY_TOOL, answer, elapsed, arguments)
+        event["artifact_ref"] = None
+        event["graph_apply"] = record
+        if outcome == "previewed":
+            view = {**answer, "next": PREVIEW_NEXT}
+        elif outcome in ("applied", "device_failed"):
+            view = applied_view(answer)
+        else:
+            # The compiler's reasons again (`unrepresentable`) stay in the record: the problems state them.
+            view = {key: value for key, value in answer.items()
+                    if not (key == "unrepresentable" and answer.get("problems"))}
+        reply = fitted(view, self.max_context_chars)
+        index = len(self.trace.operations)
+        self.trace.record(event, answer=reply)
+        self.apply_history.append({"index": index, **record, "seconds": round(elapsed, 3),
+                                   **({"transaction_id": answer.get("transaction_id")}
+                                      if outcome in ("applied", "device_failed") else {})})
+        if not answer.get("ok"):
+            self.trace.failed_operations += 1
+        if outcome in ("applied", "device_failed"):
+            self._after_dispatch(answer, index)
+        return reply
+
+    def _after_dispatch(self, result: dict[str, Any], index: int) -> None:
+        """What a sent transaction leaves in the record, as `_invoke` leaves a write's: its device changes (the
+        compensation's too), the public validation before it consumed, the row noted when nothing landed (no graph is
+        rebuilt after it), and the compensation filed as the subject's own rollback."""
+        changes = device_changes_from_ani_result(result)
+        self.trace.device_changes.extend(changes)
+        landed = any(change["operation"] == "update_config" and (change.get("result") or {}).get("ok") is True
+                     for change in changes)
+        if landed:
+            self.trace.repeated_requests.changed(index)
+        elif not result.get("indeterminate"):
+            self.not_applied.add(index)
+        self._backing_validation = None
+        self.trace.final_validation = None
+        if any(not bool((change.get("result") or {}).get("safe", True)) for change in result.get("changes") or []
+               if isinstance(change, dict)):
+            self.trace.unsafe_operations += 1
+        rollback = result.get("rollback")
+        if isinstance(rollback, dict) and rollback.get("operation") == "rollback_config":
+            compensation = operation_summary("rollback_config", rollback, 0.0)
+            compensation.update(category="mutation", artifact_ref=None, source=_apply.APPLY_COMPENSATION_SOURCE)
+            self.trace.record(compensation)
+
+    def graph_apply_tool(self) -> BaseTool:
+        adapter = self
+
+        @tool(APPLY_TOOL, args_schema=ApplyGraphArguments, description=adapter.descriptions[APPLY_TOOL])
+        def apply_graph_to_network(dry_run: bool = False) -> str:
+            return adapter._apply_call(bool(dry_run))
+
+        return apply_graph_to_network
+
+    # --- the submission -----------------------------------------------------------------------
+
+    def _unapplied_edits_pushback(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """Send back, once, a submission while the graph holds changes never applied to the network."""
+        if (not self.graph_writes or self.deadline is None or self.unapplied_pushback is not None
+                or self.applied is not None or self.working is None):
+            return None
+        pending = self.working.pending()
+        if not pending:
+            return None
+        self.unapplied_pushback = {"remaining_seconds": round(self.deadline - time.monotonic(), 1),
+                                   "status": str(arguments.get("status", "")).strip().lower(),
+                                   "pending": len(pending)}
+        return {"ok": False, "operation": SUBMISSION_OPERATION, "submitted": False,
+                "error": UNAPPLIED_PUSHBACK.format(count=len(pending))}
+
+    def _unverified_completion_pushback(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """v2 sends no submission back (`PlainANIAdapter`); graph only, a submission whose graph changes never
+        reached the network is sent back once, whatever its status (`_unapplied_edits_pushback`)."""
+        return self._unapplied_edits_pushback(arguments)
+
+    def update_catalog(self) -> list[tuple[str, str]]:
+        """Every update example of the vocabulary, as `(update:<name>, the change it makes)`."""
+        return [(_index.document_id(doc.metadata, self.vocabulary), doc.page_content)
+                for doc in _update_documents(self.vocabulary)]
+
+    def write_policy(self) -> _policy.PolicyTerms:
+        return _policy.policy_terms(self.vocabulary.ontology, sparql.ontology_terms(self.vocabulary))
+
+    def graph_write_tools(self) -> list[BaseTool]:
+        """The tools that change the graph."""
+        adapter = self
+
+        @tool("search_sparql_update_examples", args_schema=SearchUpdateExamplesArguments,
+              description=adapter.descriptions["search_sparql_update_examples"])
+        def search_sparql_update_examples(change: str) -> str:
+            return adapter._graph_call("search_sparql_update_examples", {"change": change},
+                                       lambda: adapter._search([change], _index.UPDATES), "sparql")
+
+        @tool("execute_sparql_update", args_schema=ExecuteSparqlUpdateArguments,
+              description=adapter.descriptions["execute_sparql_update"])
+        def execute_sparql_update(sparql_update: str) -> str:
+            return adapter._graph_call("execute_sparql_update", {"sparql_update": sparql_update},
+                                       lambda: adapter._write(sparql_update), "graph_write")
+
+        return [search_sparql_update_examples, execute_sparql_update]
+
     def sparql_tools(self) -> list[BaseTool]:
         adapter = self
 
@@ -564,13 +1136,20 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
                 item.args_schema = self.update_object_arguments
             if item.name == "execute_validation":
                 item.args_schema = self.execute_validation_arguments
-        return [*self.sparql_tools(), *surface]
+        if not self.graph_writes:
+            return [*self.sparql_tools(), *surface]
+        # Graph only: every change to the network goes through the graph and its one application, so the ANI's
+        # writes (update_config, update_object, rollback_config) are not offered.
+        offered = {item.name: item for item in [*self.sparql_tools(), *self.graph_write_tools(),
+                                                 self.graph_apply_tool(), *surface]}
+        return [offered[name] for name in GRAPH_TOOLS]
 
     # --- the record --------------------------------------------------------------------------
 
     def sparql_record(self, operations: list[dict[str, Any]]) -> dict[str, Any]:
         """The SPARQL calls of the episode, counted, and the graph limit's state."""
-        rows = [row for row in operations if row.get("operation") in SPARQL_TOOLS and not row.get("source")]
+        rows = [row for row in operations if row.get("operation") in (*SPARQL_TOOLS, "search_sparql_update_examples")
+                and not row.get("source")]
         queries = [row for row in rows if row["operation"] == "execute_sparql_query"]
         return {
             "calls": len(rows),
@@ -586,6 +1165,81 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             "graph_limit": {"limit": self.graph_call_limit, "used": self.graph_calls, "refused": self.graph_refused,
                             "reached": self.graph_call_limit is not None and self.graph_calls >= self.graph_call_limit},
         }
+
+    def graph_writes_record(self, operations: list[dict[str, Any]]) -> dict[str, Any]:
+        """The model's writes to the graph: how many, refused by kind, kept, with what the structural check said."""
+        rows = [row for row in operations if row.get("operation") == "execute_sparql_update" and not row.get("source")]
+        refusals: dict[str, int] = {}
+        for row in rows:
+            kind = (row.get("graph_write") or {}).get("kind")
+            if kind:
+                refusals[kind] = refusals.get(kind, 0) + 1
+        work = self.working
+        return {
+            "calls": len(rows),
+            "kept": sum(row.get("ok") is True for row in rows),
+            "refused": sum(refusals.values()),
+            "refused_by_kind": dict(sorted(refusals.items())),
+            "edits": list(work.history) if work is not None else [],
+            "pending": work.pending() if work is not None else [],
+            "initial_directory": str(work.initial_directory) if work is not None else None,
+            "limits": {"triples": self.max_write_triples, "nodes": self.max_write_subjects},
+            "shacl": self.gate.state(),
+        }
+
+
+    def graph_validation_record(self, operations: list[dict[str, Any]]) -> dict[str, Any]:
+        """What the structural check said of the writes, in the shape the evaluation reads (`graph_validation`): one
+        round per write it judged, and the checks that refused one (`shacl` for the shapes, `owl` for the shapes
+        written from the ontology's axioms)."""
+        rounds = []
+        for index, row in enumerate(operations):
+            check = (row.get("graph_write") or {}).get("shacl") if row.get("operation") == "execute_sparql_update" \
+                else None
+            if not check:
+                continue
+            rounds.append({"index": index, "checked": check.get("checked") is True,
+                           "ok": check.get("checked") is True and not check.get("new"),
+                           "new": check.get("new"), "fixed": check.get("fixed"), "remaining": check.get("remaining"),
+                           "new_by_origin": check.get("new_by_origin") or {}, "seconds": check.get("seconds"),
+                           "error": check.get("error")})
+        counts = {"shacl": 0, "owl": 0}
+        for item in rounds:
+            for origin, count in item["new_by_origin"].items():
+                counts["owl" if origin == "axioms" else "shacl"] += int(count)
+        gate = self.gate.state()
+        checks = {name: {"status": "failed" if count else "passed", "violation_count": count}
+                  for name, count in counts.items()}
+        return {"checked": self.gate.enabled and any(item["checked"] for item in rounds),
+                "available": not any(item["error"] for item in rounds) and not gate.get("error"),
+                "enabled": self.gate.enabled, "failed_checks": [name for name, count in counts.items() if count],
+                "checks": checks, "baseline": gate, "rounds": rounds}
+
+    def graph_apply_record(self) -> dict[str, Any]:
+        """Every apply call (`graph_apply`): outcomes, history, and the episode's one application (`one_shot`)."""
+        outcomes = collections.Counter(item["outcome"] for item in self.apply_history)
+        applied = self.applied or {}
+        return {"calls": len(self.apply_history),
+                "dry_runs": sum(item["dry_run"] is True for item in self.apply_history),
+                "outcomes": dict(sorted(outcomes.items())), "history": list(self.apply_history),
+                "one_shot": {"used": self.applied is not None, "outcome": applied.get("outcome"),
+                             "transaction_id": applied.get("transaction_id"), "index": applied.get("index"),
+                             "edit": applied.get("edit"), "fingerprint": applied.get("fingerprint")},
+                "unapplied_pushback": self.unapplied_pushback}
+
+    def graph_tool_access(self) -> dict[str, Any]:
+        """The graph tools the model was handed (`graph_tool_access`): graph only, through the one application."""
+        return {"tool_sets": list(TOOL_SETS), "tools": {name: list(tools) for name, tools in TOOL_SETS.items()},
+                "graph_tools": [*SPARQL_TOOLS, *WRITE_TOOLS], "apply_tool": True, "graph_only": True}
+
+    def scenario_graphs(self) -> dict[str, Any]:
+        """Where the episode's graphs are kept (`scenario_graphs`): the one built before the first turn, each kept
+        edit, the one applied, and each rebuilt after the application."""
+        work = self.working
+        return {"initial": str(work.initial_directory) if work else str(self.first_directory or "") or None,
+                "edits": [item["directory"] for item in work.history] if work else [],
+                "applied": (self.applied or {}).get("directory"),
+                "rebuilt": [item.get("directory") for item in self.graph_rebuilds]}
 
 
 class SparqlGraphMessages(GraphMessages):
@@ -609,9 +1263,26 @@ class KGSparqlFullAgent(KGFullContextAgent):
     #: :Device for a device, plain labels, addresses on the interfaces, cables and user endpoints from the declared
     #: topology, observed tables stamped; the examples and the # Ontology section rewritten for it, and the syntactic
     #: verification moved to verifications/syntaxical.
-    version = "2.0.0"
+    #: 3.0.0 (2026-12-10, Hugo): graph only. The model changes the graph in SPARQL (`execute_sparql_update`, with
+    #: its update examples), each write checked (syntax, write policy, SHACL against the shapes and the ontology's
+    #: axioms), and carries the graph's changes to the network once (`apply_graph_to_network`: the kg2network
+    #: compiler, ported to baseV2, compiles diff(graph before the first turn, edited graph) against the devices read
+    #: afresh into one transaction, rolled back when a device fails it). update_config, update_object and
+    #: rollback_config are no longer offered; the record has graph_writes, graph_validation, graph_apply,
+    #: graph_tool_access and scenario_graphs.
+    #: 3.1.0 (2026-12-11, Hugo): the retrieval before the first turn searches the SELECT examples only
+    #: (`first_turn_forms`): the ASKs and DESCRIBEs had put `routed_interfaces` out of it.
+    #: 3.2.0 (2026-12-11, Hugo): what the model is sent. The prompt has it validate before its first query, for the
+    #: pairs that fail (`lab_connectivity` names none); no update example is given in full before the first turn, the
+    #: list alone (`updates_text`); every past turn goes back with its reasoning (`reasoning_turns_sent_back`).
+    version = "3.2.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlFullANIAdapter
+    #: Every turn's. A model that thinks writes no words beside its calls, and older reads are stubs
+    #: (`keep_recent_reads`): with the last 3 turns' alone, what it had concluded was nowhere in what it was sent
+    #: (2026-12-11, seed655283172: the missing route found at turn 58, denied at turn 70). Without thinking those
+    #: conclusions are its words, which always stay.
+    reasoning_turns_sent_back: ClassVar[int | None] = None
 
     def __init__(
         self,
@@ -630,8 +1301,13 @@ class KGSparqlFullAgent(KGFullContextAgent):
                                            vocabulary=self.adapter_class.vocabulary)
 
     def _tools(self, adapter: KGSparqlFullANIAdapter) -> list[Any]:
-        adapter.configure(graphdb=self.graphdb, index=self.index, query_seconds=self.config.query_seconds,
-                          graph_call_limit=self.config.graph_call_limit)
+        # Once an episode: the diagnosis turn after an episode with no conclusion asks for the tools again
+        # (`v2_agent`), and configuring again would replace the structural gate and its baseline.
+        if not adapter.configured:
+            adapter.configure(graphdb=self.graphdb, index=self.index, query_seconds=self.config.query_seconds,
+                              graph_call_limit=self.config.graph_call_limit, shacl=self.config.shacl,
+                              max_write_triples=self.config.max_write_triples,
+                              max_write_subjects=self.config.max_write_subjects)
         return super()._tools(adapter)
 
     def _middleware(self, adapter: KGSparqlFullANIAdapter) -> list[Any]:
@@ -647,4 +1323,11 @@ class KGSparqlFullAgent(KGFullContextAgent):
                                      "index": self.index.state}
         if adapter is not None:
             execution["interaction_limits"]["graph"] = execution["sparql"]["graph_limit"]
+        if adapter is not None and adapter.graph_writes:
+            operations = report["ani_operations"]
+            report["graph_writes"] = adapter.graph_writes_record(operations)
+            report["graph_validation"] = adapter.graph_validation_record(operations)
+            report["graph_apply"] = adapter.graph_apply_record()
+            report["graph_tool_access"] = adapter.graph_tool_access()
+            report["scenario_graphs"] = adapter.scenario_graphs()
         return report

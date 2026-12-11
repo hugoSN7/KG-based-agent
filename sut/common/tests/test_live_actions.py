@@ -107,5 +107,36 @@ def test_the_models_words_follow_its_response_line(tmp_path, log_lines):
     from sut.common.trace import EXCERPT_PREFIX
     assert log_lines[0].rstrip("\n").splitlines() == [
         f"SUT model response (turn 2) · whole in {path.name}", f"{EXCERPT_PREFIX}Let me check the routes."]
-    # No words, no second line: the model only called tools, and the action lines say which.
+    # Neither words nor reasoning, no second line: the model only called tools, and the action lines say which.
     assert log_lines[1].strip() == f"SUT model response (turn 3) · whole in {path.name}"
+
+
+def test_a_thinking_models_reasoning_follows_its_response_line(tmp_path, log_lines):
+    """A model that thinks returns its reasoning apart and no words beside its calls: without a line of its own the
+    log of such an episode said nothing of why each call was made (2026-12-11)."""
+    from types import SimpleNamespace
+
+    from langchain_core.messages import AIMessage
+    from langchain_core.outputs import ChatGeneration, LLMResult
+
+    from sut.common.langchain.baseline_agent import REASONING_EXCERPT, RunUsageCallback
+    from sut.common.trace import EXCERPT_PREFIX, REASONING_PREFIX
+
+    tracer = Tracer("full", tmp_path)
+    path = tracer.begin_episode("episode")
+    callback = RunUsageCallback(tracer)
+
+    def answers(words: str, reasoning: str | None) -> list[str]:
+        log_lines.clear()
+        message = AIMessage(words, additional_kwargs={"reasoning_content": reasoning} if reasoning else {})
+        callback.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]), run_id=SimpleNamespace())
+        return log_lines[0].rstrip("\n").splitlines()
+
+    assert answers("", "No route to\n10.0.2.0/24.\n")[1:] == [f"{REASONING_PREFIX}No route to 10.0.2.0/24."]
+    assert answers("Checking.", "Why?")[1:] == [f"{REASONING_PREFIX}Why?", f"{EXCERPT_PREFIX}Checking."]
+    assert answers("Checking.", None)[1:] == [f"{EXCERPT_PREFIX}Checking."]
+    [cut] = answers("", "x" * 60_000)[1:]
+    assert len(cut) == len(REASONING_PREFIX) + REASONING_EXCERPT and cut.endswith("…")
+    # The file keeps it whole.
+    last = json.loads(path.read_text().splitlines()[-1])
+    assert len(last["payload"]["generations"][0]["reasoning_content"]) == 60_000

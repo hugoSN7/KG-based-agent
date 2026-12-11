@@ -58,3 +58,22 @@ def test_a_recorded_selection_without_the_subject_report_is_still_shown() -> Non
 def test_a_subject_without_tool_sets_has_no_tool_access() -> None:
     assert tool_access({"provenance": {"model_parameters": {"model": "m"}}, "sut_result": {}}) is None
     assert tool_access_rows(None) == {}
+
+
+def test_a_sparql_update_and_an_apply_are_shown_as_kg_sparql_full_records_them() -> None:
+    from scripts.generate_report import call_step, kg_call_kind, sparql_cell
+
+    assert kg_call_kind("execute_sparql_update", "tool") == "graph_write"
+    assert kg_call_kind("search_sparql_update_examples", "tool") == "graph_read"
+    write = call_step(3, {"operation": "execute_sparql_update", "category": "tool", "ok": False,
+                          "arguments": {"sparql_update": "DELETE DATA { :a :b 1 }"},
+                          "graph_write": {"update": "DELETE DATA { :a :b 1 }", "kind": "no_change",
+                                          "refusal": "the update changes nothing", "shacl": None}})
+    cell = sparql_cell(write)
+    assert "DELETE DATA { :a :b 1 }" in cell and "refused (no_change)" in cell
+    applied = call_step(4, {"operation": "apply_graph_to_network", "category": "tool", "ok": False,
+                            "arguments": {"dry_run": False},
+                            "graph_apply": {"outcome": "compiler_refused", "dry_run": False,
+                                            "kinds": {"not_expressible": 2}, "commands": None}})
+    assert "application: compiler_refused" in sparql_cell(applied)
+    assert "not_expressible ×2" in sparql_cell(applied)

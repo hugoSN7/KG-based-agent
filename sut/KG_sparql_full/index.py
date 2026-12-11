@@ -1,8 +1,11 @@
-"""The documents KG_sparql_full retrieves from, as sparql-llm indexes them: the query examples and one ShEx shape per class.
+"""The documents KG_sparql_full retrieves from, as sparql-llm indexes them: the query examples, the update examples and
+one ShEx shape per class.
 
 The documents are those of sparql-llm's own indexing (`sparql_llm/loaders`): each example of `EXAMPLES_FILE`, its
-question embedded and its query as the answer; each class of the schema (`sparql.base_schema`), its label and its
-comment embedded and its ShEx shape as the answer. They are stored in `directory` and searched by sparql-llm's hybrid
+question embedded and its query as the answer; each update example of the vocabulary's `update_examples_file`
+(KG_sparql_full's, `examples/network_update_examples.ttl`; KG_sparql_simple has none), the change it makes embedded
+and its update as the answer, a type of its own (`UPDATES`); each class of the schema (`sparql.base_schema`), its
+label and its comment embedded and its ShEx shape as the answer. A search reads the documents of one type. They are stored in `directory` and searched by sparql-llm's hybrid
 search (dense vectors and BM25, fused by RRF, `sparql_llm/vectordb.py`: LanceDB's, done without LanceDB since
 2026-12-07), embedded locally by fastembed.
 
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tempfile
 import threading
 import time
@@ -36,8 +40,18 @@ DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 FASTEMBED_CACHE = DATA / "fastembed"
 EXAMPLES = "SPARQL endpoints query examples"
 CLASSES = "SPARQL endpoints classes schema"
+UPDATES = "SPARQL endpoints update examples"
 #: The prefix of every example's IRI (`examples/network_examples.ttl`).
 EXAMPLE_IRI = sparql.EXAMPLE_IRI
+#: A query's form: its first keyword past its prologue (prefixes, base, comments).
+_FORM = re.compile(r"\s*(?:(?:PREFIX\s+[^\s<]*\s*<[^>]*>|BASE\s*<[^>]*>|#[^\n]*)\s*)*(SELECT|ASK|CONSTRUCT|DESCRIBE)\b",
+                   re.IGNORECASE)
+
+
+def query_form(query: str) -> str | None:
+    """SELECT, ASK, CONSTRUCT or DESCRIBE; None for what is no query (an update, a class's shape)."""
+    found = _FORM.match(query)
+    return found.group(1).upper() if found else None
 
 
 def ordered_shape(shex: str) -> str:
@@ -59,10 +73,13 @@ def ordered_shape(shex: str) -> str:
 
 
 def document_id(doc: dict[str, Any], vocabulary: sparql.Vocabulary = sparql.FULL) -> str:
-    """How the record names a document: `example:<name>` for an example, the class as `:Class` for a shape."""
+    """How the record names a document: `example:<name>` for an example, `update:<name>` for an update example, the
+    class as `:Class` for a shape."""
     iri = str(doc.get("iri") or "")
     if iri.startswith(vocabulary.example_iri):
         return "example:" + iri[len(vocabulary.example_iri):]
+    if iri.startswith(vocabulary.update_iri):
+        return "update:" + iri[len(vocabulary.update_iri):]
     return sparql.compact(iri, vocabulary) if iri else str(doc.get("question") or "")[:80]
 
 
@@ -92,10 +109,12 @@ class Index:
         return str(getattr(self._embedder, "name", None) or self.model)
 
     def documents(self) -> list[Document]:
-        """The query examples and the shape of each class, as sparql-llm's loaders write them."""
+        """The query examples, the update examples and the shape of each class, as sparql-llm's loaders write them."""
         vocabulary = self.vocabulary
         schema = sparql.base_schema(vocabulary)
         examples = SparqlExamplesLoader(sparql.ENDPOINT, examples_file=str(vocabulary.examples_file)).load()
+        updates = SparqlExamplesLoader(sparql.ENDPOINT, examples_file=str(vocabulary.update_examples_file),
+                                       doc_type=UPDATES).load() if vocabulary.update_examples_file else []
         with tempfile.TemporaryDirectory(prefix="kg-sparql-schema-") as folder:
             void, labels = Path(folder) / "void.ttl", Path(folder) / "labels.ttl"
             void.write_text(sparql.void_turtle(schema, vocabulary), encoding="utf-8")
@@ -105,6 +124,7 @@ class Index:
         for doc in shapes:
             doc.metadata["answer"] = ordered_shape(str(doc.metadata.get("answer") or ""))
         return sorted(examples, key=lambda doc: str(doc.metadata.get("iri"))) + sorted(
+            updates, key=lambda doc: str(doc.metadata.get("iri"))) + sorted(
             shapes, key=lambda doc: (str(doc.metadata.get("iri")), doc.page_content))
 
     def fingerprint(self, docs: list[Document]) -> str:
@@ -135,19 +155,21 @@ class Index:
             self.state = {"directory": str(self.directory), "model": self.model_name, "documents": len(docs),
                           "examples": sum(doc.metadata.get("doc_type") == EXAMPLES for doc in docs),
                           "classes": sum(doc.metadata.get("doc_type") == CLASSES for doc in docs),
+                          "updates": sum(doc.metadata.get("doc_type") == UPDATES for doc in docs),
                           "built": built, "seconds": round(time.monotonic() - started, 3)}
             return self.state
 
-    def search(self, queries: list[str], doc_type: str, limit: int) -> list[dict[str, Any]]:
+    def search(self, queries: list[str], doc_type: str, limit: int,
+               forms: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
         """sparql-llm's hybrid search for each query among the documents of `doc_type`, deduplicated, each with its
-        RRF score in `_relevance_score`."""
+        RRF score in `_relevance_score`. A type is matched whole: an update example is no query example, nor a
+        class's shape. With `forms`, only the queries of these forms (`query_form`) are ranked: the others take no
+        place among the `limit`."""
         if self.state is None:
             self.warm()
-        if doc_type == EXAMPLES:
-            def where(row: dict[str, str]) -> bool:
-                return row["doc_type"] == EXAMPLES
-        else:
-            def where(row: dict[str, str]) -> bool:
-                return row["doc_type"] != EXAMPLES
+
+        def where(row: dict[str, str]) -> bool:
+            return row["doc_type"] == doc_type and (forms is None or query_form(row["answer"]) in forms)
+
         return vectordb.search_docs([query for query in queries if query.strip()], self.directory, self.embedder,
                                     where=where, limit=limit)

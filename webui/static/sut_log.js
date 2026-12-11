@@ -7,10 +7,16 @@
 const SUT_LINE_KINDS = [
   [/ - SUT prompt to model\b/, "to-model"],
   [/ - SUT model response\b/, "from-model"],
+  // The model's reasoning, when its provider returns it apart from its words (trace.REASONING_PREFIX).
+  [/^ {9}~ /, "reasoning"],
   // The model's words, on the line under its response (trace.EXCERPT_PREFIX).
   [/^ {9}» /, "from-model"],
   // A call the subject made on its own behalf, not one the model asked for.
   [/^\d\d:\d\d:\d\d action +↳ /, "own-call"],
+  // KG_sparql_full's two calls that change something: an edit of the graph, and the
+  // graph applied to the network (or previewed), before any other tool call.
+  [/^\d\d:\d\d:\d\d action \d+\. \[[^\]]*\] execute_sparql_update /, "graph-write"],
+  [/^\d\d:\d\d:\d\d action \d+\. \[[^\]]*\] apply_graph_to_network /, "graph-apply"],
   [/^\d\d:\d\d:\d\d action /, "tool-call"],
   // What the tool sent back, under its call (ani_report.ANSWER_PREFIX).
   [/^ {9}│ /, "tool-answer"],

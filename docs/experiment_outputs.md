@@ -228,6 +228,22 @@ The complete A2A response is stored under `sut_result`.
 | `summary` | Concise model-produced conclusion, when available. |
 | `error` | Timeout, loop guard, validation rejection, provider error, or another SUT-side failure. |
 
+KG_sparql_full, from 3.0.0 (2026-12-10), repairs through its graph only. The model edits the graph in SPARQL and
+applies it once. Its report adds five blocks at the top level of `sut_result`
+([sut/KG_sparql_full/README.md](../sut/KG_sparql_full/README.md), "The record"):
+
+| Field | Meaning |
+|---|---|
+| `graph_tool_access` | The tool sets handed to the model, and `graph_only: true`: `update_config`, `update_object` and `rollback_config` were not offered. |
+| `graph_writes` | Every `execute_sparql_update`: calls, kept, refusals by kind (`refused_by_kind`), and the history. |
+| `graph_validation` | The structural check of the writes: its baseline, one entry per write judged (`rounds`), and the violations the refused writes would have added (`checks.shacl`, `checks.owl`). |
+| `graph_apply` | Every `apply_graph_to_network` call, previews included: outcome, kinds of a refusal, plan size; `one_shot` says whether the episode's one application was used, with its transaction. |
+| `scenario_graphs` | Where the episode's graphs were written: the first one, each kept edit, the one applied, and the rebuilds. |
+
+The application that was sent is the row in `ani_operations` that carries the ANI's `update_config` answer
+(`category: mutation`). Its changes are in `device_changes`, and the rollback after a failure is a row of its own
+(`source: apply_compensation_rollback`).
+
 `sut_result.verified` is useful diagnostic evidence but never replaces the private repair and preservation oracles.
 
 ### 8. Interpret operation counts and cost
@@ -483,8 +499,8 @@ repaired; these tell the agent's diagnosis apart from the path its repair had to
 `unmeasured` holds a failed episode whose faulty device could not be recovered. The
 three graph classes read the apply log the graph subjects keep since 2026-10-09
 (`sut_result.graph_apply`: every `apply_graph_to_network` call, its outcome, and the
-kinds of its refusal); an older record, and a subject without a graph, stop at
-`not_reached`. The refusal kinds are counted over the whole episode, not only over the
+kinds of its refusal), and KG_sparql_full since 3.0.0 (2026-12-10); an older record, and a
+subject without a graph, stop at `not_reached`. The refusal kinds are counted over the whole episode, not only over the
 faulty device's nodes. The campaign page has the table; a task report has the
 episode's class.
 
@@ -497,7 +513,13 @@ would report the agent configuring devices far more often than it did.
 `search`, `check_config`, `apply_config`, `wait`, `model_graph`, `build_graph`,
 `validate`, `unknown`. Membership comes from the graph subjects' tool tuples, kept in
 `scripts/evaluation_parameters.py` as their routers declared them since those subjects were
-removed (2026-11-30): their records stay in `reports/`.
+removed (2026-11-30): their records stay in `reports/`. The SPARQL subjects' tools are filed
+as follows:
+- a search of the examples, the update examples or the classes is `search`;
+- `execute_sparql_query` is `check_config`;
+- KG_sparql_full's `execute_sparql_update` is `model_graph`. The device it went to is read from
+  the names in the update's text (`graph_edit_segments`);
+- `apply_graph_to_network` is `apply_config`, whatever its row's category.
 
 ### Five ways the record misleads a first reading
 

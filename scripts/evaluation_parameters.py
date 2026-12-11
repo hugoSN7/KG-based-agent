@@ -26,6 +26,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 from collections import Counter
@@ -65,7 +66,19 @@ GRAPH_TIER2_TOOLS = (
     "get_qos_rules")
 GRAPH_WRITE_TOOLS = (
     "create_node", "update_node", "create_relationship", "delete_node",
-    "edit_predicate", "merge_node", "set_node_property")
+    "edit_predicate", "merge_node", "set_node_property",
+    # KG_sparql_full from 3.0.0 (2026-12-10): one SPARQL update on the graph, whose
+    # edit travels whole in `arguments.sparql_update` (see graph_edit_segments).
+    "execute_sparql_update")
+#: KG_sparql_full's and KG_sparql_simple's reads (sparql-llm's tools). Searching the
+#: example queries and updates, or the classes, looks the graph's vocabulary up as
+#: `lookup_ontology` does: `search`. A query reads what the devices hold, as the tier-2
+#: tools do: `check_config`.
+SPARQL_SEARCH_TOOLS = ("search_sparql_examples", "search_sparql_classes",
+                       "search_sparql_update_examples")
+SPARQL_QUERY_TOOLS = ("execute_sparql_query",)
+#: The argument a SPARQL update travels in.
+SPARQL_UPDATE_ARGUMENT = "sparql_update"
 BUILD_TOOL = "build_knowledge_graph"
 APPLY_TOOL = "apply_graph_to_network"
 #: Whether the buckets were read from a subject's router: no longer, since its removal. Kept
@@ -126,9 +139,9 @@ def action_bucket(operation: str) -> str:
     if operation in WAIT_OPERATIONS:
         return "wait"
     if (operation in GRAPH_TIER2_TOOLS or operation in LAYER_READ_TOOLS
-            or operation in DEVICE_READS):
+            or operation in DEVICE_READS or operation in SPARQL_QUERY_TOOLS):
         return "check_config"
-    if operation in GRAPH_TIER1_TOOLS:
+    if operation in GRAPH_TIER1_TOOLS or operation in SPARQL_SEARCH_TOOLS:
         return "search"
     return "unknown"
 
@@ -352,6 +365,28 @@ def edited_targets(report: Mapping[str, Any]) -> set[str]:
 GRAPH_NODE_ARGUMENTS = ("node_id", "from_id", "to_id", "label", "name",
                         "from_name", "to_name")
 
+#: In a SPARQL update, what is not an individual's name: a string literal (a label, an
+#: address, whose `::` would read as a prefix) and a comment.
+_SPARQL_LITERAL = re.compile(
+    r'"""[\s\S]*?"""' r"|'''[\s\S]*?'''" r'|"(?:[^"\\\n]|\\.)*"' r"|'(?:[^'\\\n]|\\.)*'")
+#: A full IRI, whose last segment is the individual's local name.
+_SPARQL_IRI = re.compile(r"<([^<>\s]*)>")
+_SPARQL_COMMENT = re.compile(r"#[^\n]*")
+#: A name in the default prefix (`:Route_fw_default_10_9_0_0_24`). A prefixed name of
+#: another prefix (`rdfs:label`) has a word character before its colon and is left out.
+_SPARQL_LOCAL = re.compile(r"(?<![\w>:]):([A-Za-z][\w.-]*)")
+
+
+def sparql_update_names(update: str) -> list[str]:
+    """The local names of the individuals a SPARQL update mentions: its default-prefix
+    names and the last segment of its full IRIs, the literals and comments left out."""
+    text = _SPARQL_LITERAL.sub(" ", update)
+    names = [match.rsplit("#", 1)[-1].rsplit("/", 1)[-1] for match in _SPARQL_IRI.findall(text)]
+    text = _SPARQL_COMMENT.sub(" ", _SPARQL_IRI.sub(" ", text))
+    names.extend(_SPARQL_LOCAL.findall(text))
+    # A local name cannot end with a dot: that one closes the triple.
+    return [name.rstrip(".") for name in names if name.rstrip(".")]
+
 
 def graph_edit_segments(report: Mapping[str, Any]) -> set[str]:
     """Every name segment the agent's own graph writes mention.
@@ -381,6 +416,12 @@ def graph_edit_segments(report: Mapping[str, Any]) -> set[str]:
             # A layer write carries the edit's own arguments one level down.
             arguments = arguments.get("arguments")
         if not isinstance(arguments, Mapping):
+            continue
+        update = arguments.get(SPARQL_UPDATE_ARGUMENT)
+        if isinstance(update, str):
+            # KG_sparql_full's update names its individuals inside the text itself.
+            for name in sparql_update_names(update):
+                segments.update(part for part in name.split("_") if part)
             continue
         for name in GRAPH_NODE_ARGUMENTS:
             value = arguments.get(name)

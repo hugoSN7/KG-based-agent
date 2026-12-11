@@ -4,14 +4,16 @@ A fake ANI and a scripted model as KG_full_context's tests have them, the pipeli
 campus_small Turtle, GraphDB by an rdflib graph behind httpx's MockTransport, fastembed by a bag of words (conftest)."""
 from __future__ import annotations
 
+import gzip
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import rdflib
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from pydantic import Field
 
 from sut.common.self_execute import _is_read_operation
@@ -38,8 +40,18 @@ EMPTY_ON_CAMPUS_SMALL = {"interfaces_not_up", "ask_interface_not_up", "discard_r
                          "detached_rulesets", "hook_policies", "mlag_ids", "mlag_peers"}
 
 
+#: What get_running_config(format=json) answered on campus_small healthy (fixtures/campus_small_devices).
+DEVICES = Path(__file__).parent / "fixtures" / "campus_small_devices" / "healthy"
+
+
+def device_records(directory: Path = DEVICES) -> dict[str, dict]:
+    return {path.name.removesuffix(".json.gz"): json.loads(gzip.decompress(path.read_bytes()))
+            for path in sorted(directory.glob("*.json.gz"))}
+
+
 class FakeANI:
-    """Two nodes, as KG_full_context's tests have them: writes applied, validations passed, submissions accepted."""
+    """Two nodes, as KG_full_context's tests have them: writes applied, validations passed, submissions accepted; a
+    structured read answers campus_small's healthy records, as an apply reads them."""
 
     env = SimpleNamespace(config=SimpleNamespace(nodes={}))
 
@@ -51,6 +63,10 @@ class FakeANI:
 
     def dispatch(self, operation, arguments, *, task=None):
         self.calls.append((operation, arguments))
+        if operation == "get_running_config" and arguments.get("format") == "json":
+            records = device_records()
+            return {"ok": True, "operation": operation, "format": "json",
+                    "nodes": [records[name] for name in arguments["nodes"] if name in records]}
         if operation in ("update_config", "update_object", "rollback_config"):
             return {"ok": True, "operation": operation, "transaction_id": "ani_tx_0",
                     "changes": [{"target": "firewall", "commands": ["command"], "result": {"ok": True}}]}
@@ -88,6 +104,16 @@ def call(tool, position, /, **args):
 
 SUBMIT = call("submit_result", "end", status="failed", summary="x")
 WRITE = {"node": "firewall", "kind": "interface", "name": "eth1", "set": {"admin_state": "disable"}}
+#: The graph's change that takes firewall's eth1 down, which `apply_graph_to_network` carries to the network: the
+#: change the rebuilt graph shows (`port_down`).
+PORT_DOWN = ('DELETE { ?port :interfaceAdminStatus ?old } INSERT { ?port :interfaceAdminStatus "down" } '
+             "WHERE { VALUES ?port { :L1Interface_firewall_eth1 } ?port :interfaceAdminStatus ?old }")
+
+
+def take_port_down(position):
+    """The write, then the apply: two calls, at `position` and the next."""
+    return (call("execute_sparql_update", position, sparql_update=PORT_DOWN),
+            call("apply_graph_to_network", position + 1))
 PORT_STATUS = """SELECT ?status WHERE {
   ?port a :L1Interface ; rdfs:label "eth1" ; :interfaceAdminStatus ?status ; :belongsTo/^:hostedOn/rdfs:label "firewall" .
 }"""
@@ -120,6 +146,9 @@ def builds(monkeypatch, turtle_build):
 
 
 def run(tmp_path, store, index, *messages, **config):
+    # The structural gate validates the graph in a thread as soon as it is loaded: only the tests of the writes
+    # (test_graph_writes.py) need it.
+    config.setdefault("shacl", False)
     model = model_replying(*messages)
     agent = KGSparqlFullAgent(KGSparqlFullConfig(artifact_directory=str(tmp_path), **config), ani=FakeANI(), model=model,
                           graphdb=store.client(), index=index)
@@ -397,11 +426,34 @@ def test_a_search_finds_the_example_of_its_question(words_index):
     assert index_module.document_id(first) == "example:ruleset_rules"
 
 
+def test_the_form_of_every_example_is_the_one_rdflib_parses():
+    parsed = {"SelectQuery": "SELECT", "AskQuery": "ASK", "DescribeQuery": "DESCRIBE"}
+    assert [index_module.query_form(example["answer"]) for example in examples()] == [
+        parsed[example["query_type"]] for example in examples()]
+    assert index_module.query_form("# a comment\nBASE <http://e/>\nprefix : <http://e#>\nask { ?s ?p ?o }") == "ASK"
+    assert index_module.query_form("PREFIX : <http://e#>\nINSERT DATA { :a :b 1 }") is None
+
+
+def test_a_search_of_some_forms_ranks_them_alone(words_index):
+    """The forms left out take no place: the limit is filled with the others."""
+    question = ["Yes or no: is one device cabled to another?"]
+    every = words_index.search(question, index_module.EXAMPLES, 5)
+    selects = words_index.search(question, index_module.EXAMPLES, 5, ("SELECT",))
+    assert "example:ask_devices_cabled" in [index_module.document_id(doc) for doc in every]
+    assert len(selects) == 5 and {index_module.query_form(doc["answer"]) for doc in selects} == {"SELECT"}
+
+
 # --- the episode ----------------------------------------------------------------------------
 
-def test_the_tools_are_sparql_llms_three_then_kg_full_contexts_five(tmp_path, store, words_index):
+def test_the_tools_are_the_graphs_alone_and_the_one_application(tmp_path, store, words_index):
+    """Graph only (3.0.0): sparql-llm's three, the graph's writes, the apply, the validation and the submission; no
+    ANI write, so every change to the network goes through the graph."""
     adapter = KGSparqlFullANIAdapter(FakeANI(), task=TASK, artifact_directory=tmp_path)
-    assert [item.name for item in adapter.tools()] == list(agent_module.TOOLS)
+    names = [item.name for item in adapter.tools()]
+    assert names == list(agent_module.GRAPH_TOOLS) == [
+        *agent_module.SPARQL_TOOLS, *agent_module.WRITE_TOOLS, "apply_graph_to_network", "execute_validation",
+        "submit_result"]
+    assert not {"update_config", "update_object", "rollback_config"} & set(names)
     assert not any(name.startswith("get_") for name in agent_module.TOOLS)
 
 
@@ -409,6 +461,34 @@ def test_the_prompt_reads_the_graph_in_sparql_and_names_no_read_tool():
     prompt = (ROOT / "sut" / "KG_sparql_full" / "prompts" / "default.txt").read_text()
     assert "# Reading the graph" in prompt and sparql.NS in prompt and "# Ontology" in prompt
     assert not any(name in prompt for name in ("get_running_config", "get_state", "get_object", "get_topology"))
+
+
+def test_the_prompt_validates_before_the_first_query_and_again_after_the_apply():
+    """`lab_connectivity` names no endpoint: the pairs that fail come from execute_validation alone, so the prompt asks
+    for it first (3.2.0), and again once the graph is applied."""
+    prompt = (ROOT / "sut" / "KG_sparql_full" / "prompts" / "default.txt").read_text()
+    changing = prompt.split("\n# Changing the graph\n")[1].split("\n# Ontology\n")[0]
+    steps = re.findall(r"^\d\. (.+)$", changing, re.M)
+    assert [line[:1] for line in re.findall(r"^\d\. .+$", changing, re.M)] == list("123456")
+    assert "before your first query, call `execute_validation`" in steps[0]
+    assert "public_success_criteria" in steps[0] and "`lab_connectivity`" in steps[0]
+    assert steps[1].startswith("Find the fault with queries, starting from what failed")
+    assert "again with `execute_validation`" in steps[-1]
+
+
+def test_every_past_turn_goes_back_with_its_reasoning(tmp_path, store, words_index):
+    """3.2.0: what a thinking model concluded is in its reasoning alone, and its older reads are stubs."""
+    config = KGSparqlFullConfig(model="openrouter/qwen/qwen3.5-9b", api_base="http://127.0.0.1:9/v1", api_key="k",
+                                artifact_directory=str(tmp_path))
+    agent = KGSparqlFullAgent(config, ani=FakeANI(), graphdb=store.client(), index=words_index)
+    history = [HumanMessage("repair")]
+    for number in range(8):
+        history += [AIMessage("", additional_kwargs={"reasoning_content": f"think {number}"},
+                              tool_calls=[{"name": "execute_sparql_query", "args": {}, "id": f"c{number}"}]),
+                    ToolMessage("{}", tool_call_id=f"c{number}")]
+    dicts, _params = agent._model()._create_message_dicts(history, None)
+    assert [item.get("reasoning") for item in dicts if item["role"] == "assistant"] == [
+        f"think {number}" for number in range(8)]
 
 
 def test_the_prompts_ontology_section_is_the_ontology_verbalized():
@@ -452,7 +532,13 @@ def test_the_graph_is_loaded_before_the_first_turn_and_the_retrieval_follows_it(
     assert "```sparql" in retrieved and "```shex" in retrieved
     record = report["execution"]["retrieval_before_first_turn"]
     assert record["ok"] is True and record["queries"] == sparql.retrieval_queries(TASK)
-    assert record["chars"] == len(retrieved) and {doc["type"] for doc in record["documents"]} == {"example", "class"}
+    assert record["chars"] == len(retrieved)
+    assert {doc["type"] for doc in record["documents"]} == {"example", "class"}
+    # Every update example by the change it makes, and none in full: the intent does not say which one the fault
+    # calls for, and the model took the closest for its repair.
+    catalog = retrieved[retrieved.index("Every update example, by the change it makes"):]
+    assert "- update:route_next_hop: " in catalog and "- update:vif_admin_up: " in catalog
+    assert "```" not in catalog and "INSERT" not in retrieved and "DELETE" not in retrieved
     # The repository was emptied before the Turtle went in.
     methods = [(request.method, request.url.path.rsplit("/", 1)[-1]) for request in store.requests]
     assert methods[0] == ("DELETE", "statements") and ("POST", "statements") in methods
@@ -501,19 +587,34 @@ def test_the_answer_says_which_inverses_were_read_backwards_and_which_columns_no
     assert record["queries_inverted"] == 1 and record["queries_with_unbound"] == 1 and record["queries_rewritten"] == 0
 
 
+def test_the_retrieval_before_the_first_turn_keeps_the_selects_and_the_tool_finds_every_form(
+        tmp_path, store, words_index, builds, monkeypatch):
+    question = "Yes or no: is one device cabled to another?"
+    monkeypatch.setitem(TASK, "intent", question)
+    report, _model = run(tmp_path, store, words_index, call("search_sparql_examples", 0, question=question), SUBMIT)
+    forms = {f"example:{example['iri'].removeprefix(sparql.EXAMPLE_IRI)}": index_module.query_form(example["answer"])
+             for example in examples()}
+    found = [doc["id"] for doc in report["execution"]["retrieval_before_first_turn"]["documents"]
+             if doc["type"] == "example"]
+    assert len(found) >= agent_module.RETRIEVED_EXAMPLES and {forms[name] for name in found} == {"SELECT"}
+    [searched] = [row for row in report["ani_operations"] if row["operation"] == "search_sparql_examples"]
+    assert "example:ask_devices_cabled" in [doc["id"] for doc in searched["sparql"]["documents"]]
+
+
 def test_a_change_reloads_the_rebuilt_graph_and_keeps_the_retrieval(tmp_path, store, words_index, builds):
-    report, model = run(tmp_path, store, words_index, call("update_object", 0, **WRITE),
-                        call("execute_sparql_query", 1, sparql_query=PORT_STATUS), SUBMIT)
-    assert json.loads(answer_of(model, 2, 1))["results"]["rows"] == [["down"]]
+    report, model = run(tmp_path, store, words_index, *take_port_down(0),
+                        call("execute_sparql_query", 2, sparql_query=PORT_STATUS), SUBMIT)
+    assert json.loads(answer_of(model, 3, 2))["results"]["rows"] == [["down"]]
     [row] = rows(report)
     assert row["sparql"]["graph_version"] == 1
-    later = {message_id: content for _kind, content, message_id in sent(model, 2)}
+    later = {message_id: content for _kind, content, message_id in sent(model, 3)}
     assert later[agent_module.RETRIEVED_ID] == sent(model, 0)[2][1]
-    assert later["knowledge_graph_0"] == superseded(agent_module.BUILT_BEFORE_FIRST_TURN, ["update_object"])
+    assert later["knowledge_graph_0"] == superseded(agent_module.BUILT_BEFORE_FIRST_TURN, ["apply_graph_to_network"])
     assert "Every query reads this graph from now on." in later["knowledge_graph_1"]
     [rebuild] = report["execution"]["knowledge_graph_after_changes"]
     assert rebuild["graphdb"]["ok"] is True and rebuild["graphdb"]["graph_version"] == 1
-    assert sum(request.method == "DELETE" for request in store.requests) == 2
+    # Loaded three times: before the first turn, with the write, rebuilt after the application.
+    assert sum(request.method == "DELETE" for request in store.requests) == 3
 
 
 def test_a_graph_graphdb_could_not_load_is_said_and_no_query_is_sent(tmp_path, make_store, words_index, builds):
@@ -559,12 +660,13 @@ def test_past_three_criteria_each_search_finds_half_the_examples_as_sparql_llm_d
         tmp_path, store, words_index, builds, monkeypatch, criteria, examples):
     searched = []
     search = index_module.Index.search
-    monkeypatch.setattr(index_module.Index, "search", lambda self, queries, doc_type, limit: (
-        searched.append((doc_type, len(queries), limit)) or search(self, queries, doc_type, limit)))
+    monkeypatch.setattr(index_module.Index, "search", lambda self, queries, doc_type, limit, forms=None: (
+        searched.append((doc_type, len(queries), limit)) or search(self, queries, doc_type, limit, forms)))
     monkeypatch.setitem(TASK, "success_criteria", {"all_of": [
         {"type": "observed_icmp_service", "source": f"guest{number}", "destination_ip": "10.0.4.1"}
         for number in range(criteria)]})
     run(tmp_path, store, words_index, SUBMIT)
+    # The update examples are listed, not searched.
     assert searched == [(index_module.EXAMPLES, 1 + criteria, examples),
                         (index_module.CLASSES, 1 + criteria, agent_module.RETRIEVED_CLASSES)]
 
@@ -581,8 +683,8 @@ def test_the_report_shows_the_retrieval_the_queries_in_clear_and_every_load(tmp_
 
     report, _model = run(tmp_path, store, words_index,
                          call("search_sparql_examples", 0, question="port status", steps=[]),
-                         call("update_object", 1, **WRITE),
-                         call("execute_sparql_query", 2, sparql_query="SELECT ?s WHERE { ?s a :VLAN } LIMIT 1"),
+                         *take_port_down(1),
+                         call("execute_sparql_query", 3, sparql_query="SELECT ?s WHERE { ?s a :VLAN } LIMIT 1"),
                          SUBMIT)
     execution = report["execution"]
     first, retrieval = execution["knowledge_graph_before_first_turn"], execution["retrieval_before_first_turn"]
@@ -592,7 +694,8 @@ def test_the_report_shows_the_retrieval_the_queries_in_clear_and_every_load(tmp_
     document = report_document(payload, tmp_path / "result.json", json.dumps(payload).encode(), trace={})
     [query] = document["sparql"]["queries"]
     assert query["graph_version"] == 1 and query["fixed_query"].startswith("PREFIX : <")
-    assert [load["role"] for load in document["sparql"]["loads"]] == ["before turn 1", "after change 1 (update_object)"]
+    assert [load["role"] for load in document["sparql"]["loads"]] == [
+        "before turn 1", "after change 1 (apply_graph_to_network)"]
     html = render_html(document)
     for section in ("Retrieved before the first turn", "SPARQL queries", "GraphDB loads"):
         assert f"<h2>{section}</h2>" in html
@@ -660,6 +763,9 @@ def test_it_reads_its_own_settings(monkeypatch):
     monkeypatch.setenv("KG_SPARQL_FULL_GRAPHDB_REPOSITORY", "elsewhere")
     monkeypatch.setenv("KG_SPARQL_FULL_QUERY_SECONDS", "5")
     monkeypatch.setenv("KG_SPARQL_FULL_MAX_CONTEXT_CHARS", "4096")
+    monkeypatch.setenv("KG_SPARQL_FULL_SHACL", "off")
+    monkeypatch.setenv("KG_SPARQL_FULL_MAX_WRITE_TRIPLES", "20")
     config = KGSparqlFullConfig.from_env()
     assert (config.graphdb_url, config.graphdb_repository, config.query_seconds, config.max_context_chars) == (
         "http://graphdb:7200", "elsewhere", 5.0, 4096)
+    assert (config.shacl, config.max_write_triples, config.max_write_subjects) == (False, 20, 12)

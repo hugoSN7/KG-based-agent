@@ -56,13 +56,44 @@ def test_the_subject_pane_reads_the_markers_the_subject_writes():
     """sut_log.js colours the subject's lines by markers written in Python: a marker changed on
     one side would leave the tool answers and the model's words uncoloured, with no error."""
     from sut.common.ani_report import ANSWER_PREFIX
-    from sut.common.trace import EXCERPT_PREFIX
+    from sut.common.trace import EXCERPT_PREFIX, REASONING_PREFIX
 
     script = (WEBUI / "static" / "sut_log.js").read_text(encoding="utf-8")
-    for prefix in (ANSWER_PREFIX, EXCERPT_PREFIX):
+    for prefix in (ANSWER_PREFIX, EXCERPT_PREFIX, REASONING_PREFIX):
         spaces, marker = len(prefix) - len(prefix.lstrip(" ")), prefix.strip()
         assert f"/^ {{{spaces}}}{marker} /" in script, f"sut_log.js no longer reads {prefix!r}"
     for title in ("SUT prompt to model", "SUT model response"):
         assert title in script
     for page in ("run.html", "campaign_run.html"):
         assert "sut_log.js" in (WEBUI / "templates" / page).read_text(encoding="utf-8")
+
+
+def test_the_models_reasoning_has_a_colour_of_its_own():
+    """A thinking model writes nothing else beside its calls: its reasoning is shown, apart from its words."""
+    assert ".log-reasoning " in (WEBUI / "static" / "app.css").read_text(encoding="utf-8")
+    assert '/, "reasoning"]' in (WEBUI / "static" / "sut_log.js").read_text(encoding="utf-8")
+    for page in ("run.html", "campaign_run.html"):
+        assert 'class="log-reasoning"' in (WEBUI / "templates" / page).read_text(encoding="utf-8")
+
+
+def test_the_graph_edit_and_the_apply_have_colours_of_their_own():
+    """KG_sparql_full's graph edit and its one application are told apart from the other tool calls by
+    patterns on the line `ANITrace.record` prints: the tool names and the line's shape are held here."""
+    import time
+
+    from sut.common.ani_report import operation_line
+    from sut.KG_sparql_full.agent import APPLY_TOOL
+
+    script = (WEBUI / "static" / "sut_log.js").read_text(encoding="utf-8")
+    style = (WEBUI / "static" / "app.css").read_text(encoding="utf-8")
+    rules = re.findall(r'\[/(.+?)/, "([a-z-]+)"\]', script)
+    for tool, kind, category in (("execute_sparql_update", "graph-write", "tool"),
+                                 (APPLY_TOOL, "graph-apply", "mutation")):
+        line = (f"{time.strftime('%H:%M:%S')} action "
+                + operation_line({"operation": tool, "category": category, "arguments": {}, "ok": True}, "4. "))
+        # The first rule that matches decides, as sutLineKind does; JS and Python agree on these patterns.
+        matched = next(found for pattern, found in rules if re.search(pattern.replace("\\/", "/"), line))
+        assert matched == kind, f"{line!r} is coloured as {matched}"
+        assert f".log-{kind} " in style
+        for page in ("run.html", "campaign_run.html"):
+            assert f'class="log-{kind}"' in (WEBUI / "templates" / page).read_text(encoding="utf-8")

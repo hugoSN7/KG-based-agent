@@ -43,6 +43,26 @@ def test_reasoning_moves_to_the_key_vllm_reads_on_the_recent_turns_only(tmp_path
     assert not any("reasoning_content" in message for message in dicts)
 
 
+def test_a_subject_says_how_many_turns_go_back_with_their_reasoning(tmp_path):
+    class EveryTurn(LangChainRepairAgent):
+        reasoning_turns_sent_back = None
+
+    config = LangChainAgentConfig(model="openai/served-model", api_base="http://127.0.0.1:9/v1", api_key="k",
+                                  artifact_directory=str(tmp_path))
+    history = [HumanMessage("repair")] + [
+        AIMessage(content="done", additional_kwargs={"reasoning_content": f"think {index}"}) for index in range(6)]
+    sent = {}
+    for subject in (LangChainRepairAgent, EveryTurn):
+        agent = subject(config, ani=object())
+        dicts, _params = agent._model()._create_message_dicts(history, None)
+        sent[subject] = [message.get(REASONING_KEY) for message in dicts if message["role"] == "assistant"]
+        report = agent._report(None, None, 1.0, 0.0, None)
+        recorded = report["execution"]["model_parameters"]["reasoning_turns_sent_back"]
+        assert recorded == ("all" if subject is EveryTurn else REASONING_TURNS_SENT_BACK)
+    assert sent[LangChainRepairAgent] == [None, None, None, "think 3", "think 4", "think 5"]
+    assert sent[EveryTurn] == [f"think {index}" for index in range(6)]
+
+
 def _vllm_reply(index: int, last: int) -> dict:
     message = {"role": "assistant", "content": None, "reasoning": f"think {index}",
                "tool_calls": [{"id": f"call_{index}", "type": "function",

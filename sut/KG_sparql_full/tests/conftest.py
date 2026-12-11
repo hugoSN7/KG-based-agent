@@ -47,10 +47,14 @@ def words_index(tmp_path_factory) -> index_module.Index:
 class Store:
     """GraphDB's REST protocol on an rdflib graph: the repositories it holds, every request, and failures to give."""
 
-    def __init__(self, *repositories: str, fail: dict[str, int] | None = None) -> None:
+    def __init__(self, *repositories: str, fail: dict[str, int] | None = None,
+                 fail_loads: set[int] | frozenset[int] = frozenset()) -> None:
         self.graphs = {name: rdflib.Graph() for name in repositories}
         #: The status to answer instead, by `METHOD path-suffix` (`POST statements`, `DELETE statements`).
         self.fail = dict(fail or {})
+        #: The loads (counted from 1 by the repository's emptying that starts each) whose Turtle is refused.
+        self.fail_loads = set(fail_loads)
+        self.loads = 0
         self.requests: list[httpx.Request] = []
 
     def transport(self) -> httpx.MockTransport:
@@ -74,8 +78,11 @@ class Store:
         if suffix == "size":
             return httpx.Response(200, text=str(len(graph)))
         if suffix == "statements" and request.method == "DELETE":
+            self.loads += 1
             graph.remove((None, None, None))
             return httpx.Response(204)
+        if suffix == "statements" and request.method == "POST" and self.loads in self.fail_loads:
+            return httpx.Response(500, text="store failure")
         if suffix == "statements" and request.method == "POST":
             graph.parse(data=request.content.decode(), format="turtle")
             return httpx.Response(204)

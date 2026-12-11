@@ -1,0 +1,30 @@
+{
+  "model": "qwen3.5-9b",
+  "experiment": "test_sparsl_full-20261210T102234Z",
+  "subject": "KG_sparql_full",
+  "intent": "medium",
+  "source": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_sparsl_full-20261210T102234Z",
+  "records": 2,
+  "traces": 2,
+  "thinking_audit": "records 2, lying 0, warnings 2, trace gaps 0",
+  "layout": {
+    "index.md": "plate -> report, record, trace, judge log, repair, termination",
+    "records/": "one judge record per episode, named by plate, unchanged",
+    "logs/traces/<plate>/": "the episode's trace split by kind (task.jsonl, prompts.jsonl, model_messages.jsonl, ani_operations.jsonl; index.json says the counts; seq orders them)",
+    "logs/judge/": "the judge's console output per episode, named by plate",
+    "logs/graphs/": "graph subject only: per plate, faulty/ (the graph built from the faulty network, layered Turtle, with the collected device state under network_state/), resolved/ (the graph after the subject's edits) and current/ (its last build) when the episode produced them; healthy/<testbed>/ is the pre-fault graph of each testbed (scripts/build_healthy_graphs.py)",
+    "logs/devices/<plate>/": "records from 2026-09-16 on: the judge's per-device running configuration at healthy, before_sut and after_sut (one text file per device and moment) and the diffs between them; manifest.json lists what changed. From 2026-10-27 on, for a LangChain subject, also <device>/before_sut.json.gz and after_sut.json.gz, the device's get_running_config(format=json) record, from which scripts/build_graph_from_snapshots.py builds the graph of that moment. From 2026-11-10 on, for every subject, these and post_repair.json.gz (the same read at the end of the episode, after convergence, the oracles and priming)",
+    "reports/tasks/<plate>/": {
+      "report.html": "the per-task report of scripts/generate_report.py, readable",
+      "report.json": "the same report as data (report_version 1.0 plus time_by_phase, tokens, validation, evaluation_parameters, report_information, files); the record's own sections are pointers to the record instead of copies",
+      "summary.json": "the numbers: run, evaluations, metrics, operation counts, time by phase, tokens, validation, how the episode counts in the evaluation parameters, the sheet items",
+      "timeline.json": "the model's turns and every call in order, with the reasoning spans from the trace",
+      "tool_calls.json": "every ANI operation with its arguments and result status, and every graph tool call",
+      "knowledge_graph.json": "graph subject only: builds, validation, coverage, artifacts",
+      "evaluation_parameters.json": "how this episode counts in each of the evaluation parameters",
+      "provenance.json": "what ran: model, subject, prompt, thinking, git commit, scenario version",
+      "summary.md": "the short Markdown report: verdict, outcome, execution, operations, the subject's conclusion"
+    },
+    "reports/": "summary.txt/json per scenario, evaluation_parameters.json for the whole cell, this file"
+  }
+}

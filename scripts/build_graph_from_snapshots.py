@@ -47,7 +47,10 @@ if str(ROOT) not in sys.path:
 
 #: The subjects that carry the pipeline, and the record names the one that ran. Until
 #: 2026-11-30 four graph subjects carried identical copies (tool_kg_based_agentic_ai first);
-#: the one left is KG_full_context's, which KG_simple_context also builds with.
+#: the one left is KG_full_context's, which KG_simple_context also builds with. KG_sparql_full's
+#: baseV2 graph is not built here: it needs the lab's declared cables and endpoints beside the
+#: evidence, which its own snapshot build takes (`python -m sut.KG_sparql_full.graph DEVICES OUT
+#: --moment before_sut --topology <containerlab file>`).
 SUBJECTS = ("KG_full_context",)
 MOMENTS = ("before_sut", "after_sut", "post_repair")
 #: The stages that write the graph. `populate` loads it into GraphDB and is left out.

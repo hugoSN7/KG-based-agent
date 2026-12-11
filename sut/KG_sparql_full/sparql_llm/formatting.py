@@ -2,7 +2,8 @@
 
 Copied from sib-swiss/sparql-llm at 42a6f16 (MIT, LICENSE.txt). What changed: a query example's code block carries
 no `#+ endpoint:` line, and a class schema names no endpoint. sparql-llm serves several endpoints and asks the model
-to name the one a query runs on; this subject queries one graph, and `execute_sparql_query` takes no endpoint.
+to name the one a query runs on; this subject queries one graph, and `execute_sparql_query` takes no endpoint. An
+update example (KG_sparql_full's `execute_sparql_update`) is in a `sparql` block, as a query example is.
 """
 from typing import Any
 
@@ -12,7 +13,7 @@ def _format_doc(doc: dict[str, Any]) -> str:
     if doc["answer"]:
         doc_lang = ""
         doc_type = doc["doc_type"].lower()
-        if "query" in doc_type:
+        if "query" in doc_type or "update" in doc_type:
             doc_lang = "sparql"
         elif "schema" in doc_type:
             doc_lang = "shex"

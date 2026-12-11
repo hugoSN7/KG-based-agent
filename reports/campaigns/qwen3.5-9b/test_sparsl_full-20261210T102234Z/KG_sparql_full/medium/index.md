@@ -1,0 +1,8 @@
+# qwen3.5-9b / test_sparsl_full-20261210T102234Z / KG_sparql_full / medium
+
+Per task: `reports/tasks/<plate>/` holds `report.html` (the shared per-task report format), `summary.md` and the report cut into `summary.json`, `timeline.json`, `tool_calls.json`, `knowledge_graph.json`, `evaluation_parameters.json`; `logs/traces/<plate>/` holds the trace split into the task, the prompts, the model messages and the operations.
+
+| plate | repair | termination | model calls | report | record | trace | judge log | devices |
+|---|---|---|---|---|---|---|---|---|
+| connectivity.disable_interface.m1 | False | no_conclusion | 42 | [html](reports/tasks/connectivity.disable_interface.m1/report.html) [md](reports/tasks/connectivity.disable_interface.m1/summary.md) [json](reports/tasks/connectivity.disable_interface.m1/summary.json) | [connectivity.disable_interface.m1.json](records/connectivity.disable_interface.m1.json) | [split](logs/traces/connectivity.disable_interface.m1/) | [connectivity.disable_interface.m1.judge.log](logs/judge/connectivity.disable_interface.m1.judge.log) | [before/after](logs/devices/connectivity.disable_interface.m1/) |
+| connectivity.remove_ip.m1 | False | budget | 192 | [html](reports/tasks/connectivity.remove_ip.m1/report.html) [md](reports/tasks/connectivity.remove_ip.m1/summary.md) [json](reports/tasks/connectivity.remove_ip.m1/summary.json) | [connectivity.remove_ip.m1.json](records/connectivity.remove_ip.m1.json) | [split](logs/traces/connectivity.remove_ip.m1/) | [connectivity.remove_ip.m1.judge.log](logs/judge/connectivity.remove_ip.m1.judge.log) | [before/after](logs/devices/connectivity.remove_ip.m1/) |

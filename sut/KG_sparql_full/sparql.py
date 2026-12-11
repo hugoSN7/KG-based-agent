@@ -38,7 +38,9 @@ from rdflib.namespace import OWL, RDF, RDFS, XSD
 
 from .sparql_llm.utils import SchemaDict
 from .verifications.syntaxical import check as _syntaxical
+from .verifications.syntaxical import check_update as _updates
 from .verifications.syntaxical.check import FORMS, UPDATE_KEYWORDS, Checked, is_update  # noqa: F401 - re-exported
+from .verifications.syntaxical.check_update import CheckedUpdate, Terms  # noqa: F401 - re-exported
 
 SUBJECT_DIR = Path(__file__).resolve().parent
 #: The namespace of every class, predicate and node of the graph, the prefix `:` of the queries.
@@ -57,6 +59,9 @@ ONTOLOGY = SUBJECT_DIR / "ontology" / "ontologyMultiLayers.ttl"
 HEALTHY = SUBJECT_DIR / "examples" / "campus_small_healthy"
 #: The query examples, in the SHACL form sparql-llm loads (`sh:SPARQLExecutable`).
 EXAMPLES_FILE = SUBJECT_DIR / "examples" / "network_examples.ttl"
+#: The update examples, in the same form (`sh:SPARQLUpdateExecutable`, `sh:update`): what the model searches before
+#: it changes the graph (`search_sparql_update_examples`).
+UPDATE_EXAMPLES_FILE = SUBJECT_DIR / "examples" / "network_update_examples.ttl"
 #: The most rows of a SELECT the model reads in one answer.
 MAX_ROWS = 200
 
@@ -125,6 +130,8 @@ CLASS_COMMENTS = {
 }
 #: The prefix of every example's IRI (`examples/network_examples.ttl`).
 EXAMPLE_IRI = "urn:kg-sparql:example:"
+#: The prefix of every update example's IRI (`examples/network_update_examples.ttl`).
+UPDATE_IRI = "urn:kg-sparql:update:"
 #: A local name `compact` writes as `prefix:local`; any other is written `<iri>`.
 LOCAL_NAME = r"[A-Za-z_][\w.-]*"
 #: The prefixes every vocabulary declares besides its own namespace, in the order `check` declares them.
@@ -167,6 +174,11 @@ class Vocabulary:
     names: tuple[str, ...] = (str(RDFS.label),)
     #: The predicate a device's name is written with, by which that answer keeps one of those nodes.
     device_name: str = str(RDFS.label)
+    #: The update examples, for a subject whose model changes the graph (KG_sparql_full); None for one that only
+    #: reads it, whose index then holds no update.
+    update_examples_file: Path | None = None
+    #: The prefix of every update example's IRI in `update_examples_file`.
+    update_iri: str = UPDATE_IRI
 
     @property
     def device_class(self) -> str:
@@ -182,7 +194,7 @@ class Vocabulary:
 #: The pipeline's ontology, KG_full_context's graph: this subject's vocabulary.
 FULL = Vocabulary(namespace=NS, ontology=ONTOLOGY, healthy=HEALTHY, examples_file=EXAMPLES_FILE,
                   example_iri=EXAMPLE_IRI, every_class=EVERY_CLASS, class_comments=CLASS_COMMENTS,
-                  label_datatype=str(XSD.string), named_inverses=True)
+                  label_datatype=str(XSD.string), named_inverses=True, update_examples_file=UPDATE_EXAMPLES_FILE)
 
 
 def local_name(iri: str) -> str:
@@ -242,6 +254,25 @@ def inverses(vocabulary: Vocabulary = FULL) -> dict[str, str]:
     graph = rdflib.Graph().parse(vocabulary.ontology, format="turtle")
     return {str(inverse): str(stored) for inverse, stored in graph.subject_objects(OWL.inverseOf)
             if str(inverse).startswith(vocabulary.namespace) and str(stored).startswith(vocabulary.namespace)}
+
+
+@cache
+def ontology_terms(vocabulary: Vocabulary = FULL) -> Terms:
+    """The ontology's terms an update is checked against (`verifications.syntaxical.check_update`): its classes, the
+    object and datatype properties of its namespace (an inverse of a relation outside it left out: no node carries
+    it either way), the XML Schema range of each datatype property, and its named inverses (`inverses`)."""
+    graph = rdflib.Graph().parse(vocabulary.ontology, format="turtle")
+    namespace = vocabulary.namespace
+    mapped = inverses(vocabulary)
+    unmapped = {str(inverse) for inverse in graph.subjects(OWL.inverseOf, None)} - set(mapped)
+    classes = {str(cls) for cls in graph.subjects(RDF.type, OWL.Class)
+               if isinstance(cls, rdflib.URIRef) and str(cls).startswith(namespace)}
+    properties = {str(prop) for kind in (OWL.ObjectProperty, OWL.DatatypeProperty)
+                  for prop in graph.subjects(RDF.type, kind) if str(prop).startswith(namespace)} - unmapped
+    ranges = {str(prop): str(datatype) for prop in graph.subjects(RDF.type, OWL.DatatypeProperty)
+              for datatype in graph.objects(prop, RDFS.range)
+              if isinstance(datatype, rdflib.URIRef) and str(datatype).startswith(str(XSD))}
+    return Terms(namespace, frozenset(classes), frozenset(properties), ranges, mapped)
 
 
 @cache
@@ -380,6 +411,13 @@ def check(query: str, schema: SchemaDict, vocabulary: Vocabulary = FULL) -> Chec
     vocabulary's prefixes, its named inverses and the graph's endpoint name: the query declared, parsed and
     validated, or refused (an update, a federated query, a query rdflib cannot parse)."""
     return _syntaxical.check(query, schema, vocabulary.prefixes, ENDPOINT, inverses(vocabulary))
+
+
+def check_update(update: str, schema: SchemaDict, vocabulary: Vocabulary = FULL) -> CheckedUpdate:
+    """The syntactic verification of an update (`verifications.syntaxical.check_update`) against `schema` and the
+    vocabulary's ontology: the update declared, parsed, its named inverses written in the stored direction and its
+    terms checked, or refused."""
+    return _updates.check_update(update, schema, vocabulary.prefixes, ENDPOINT, ontology_terms(vocabulary))
 
 
 def compact(iri: str, vocabulary: Vocabulary = FULL) -> str:

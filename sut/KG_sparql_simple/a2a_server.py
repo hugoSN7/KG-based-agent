@@ -165,6 +165,10 @@ def main() -> None:
         query_seconds=env_config.query_seconds,
         index_directory=env_config.index_directory,
         embedding_model=env_config.embedding_model,
+        # KG_sparql_full's checks of the graph's writes: this subject writes no graph, so they check nothing here.
+        shacl=env_config.shacl,
+        max_write_triples=env_config.max_write_triples,
+        max_write_subjects=env_config.max_write_subjects,
     )
     url = args.card_url or f"http://{args.host}:{args.port}/"
     if not config.dry_run and not config.api_key:

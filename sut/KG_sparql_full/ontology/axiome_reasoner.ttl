@@ -1,0 +1,97 @@
+@prefix : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix gufo: <http://purl.org/nemo/gufo#> .
+@base <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-v2-axiomes> .
+
+#################################################################
+#    Validation axioms for the reasoner
+#    -------------------------------------------------------------
+#    Goal: turn the rdfs:domain / rdfs:range (which only INFER
+#    types) into a real detection net.
+#    With these disjointness axioms, a wrong relation (e.g. a Subnet
+#    used where an L3Interface is expected) becomes an
+#    INCONSISTENCY detectable by the reasoner (HermiT, Pellet...).
+#
+#    gUFO rule applied here: every endurant instantiates exactly
+#    ONE Kind => all Kinds are pairwise disjoint.
+#################################################################
+
+<http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-v2-axiomes>
+    rdf:type owl:Ontology ;
+    owl:imports <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-v2> ;
+    rdfs:comment "Disjointness axioms of baseV2 (point 1): detection of bad implementations / reasoner inferences." .
+
+#################################################################
+#    1. Disjointness of all Kinds (mutually disjoint)
+#################################################################
+
+[] rdf:type owl:AllDisjointClasses ;
+   owl:members (
+       :L1Interface
+       :PhysicalChassis
+       :Device
+       :NetworkOS
+       :L2Interface
+       :MACAddress
+       :MlagId
+       :MLAGDomain
+       :L3Interface
+       :Subnet
+       :SecurityZone
+       :Route
+       :FirewallRule
+       :FirewallRuleset
+       :RulesetApplication
+       :AddressObject
+       :PortObject
+       :NATRule
+       :NATAction
+       :NetworkProcess
+       :NetworkService
+       :DHCPPool
+       :DHCPStaticMapping
+       :QoSRule
+       :MACTableEntry
+       :MACTable
+       :ARPTable
+       :ARPEntry
+       :Routing_Table
+       :VLANid
+       :Priority
+       :TransmitRate
+       :ShapingRate
+       :Discriminant
+       :QoSProtocol
+   ) .
+
+#################################################################
+#    2. Disjointness of SubKinds under the same Kind
+#################################################################
+
+# Network processes: L2 forwarding / filtering (L3 forwarding is :ipForwarding since 2.0.0)
+[] rdf:type owl:AllDisjointClasses ;
+   owl:members ( :ForwardingL2 :TrafficFiltering ) .
+
+# Network services: DHCP vs DNS
+[] rdf:type owl:AllDisjointClasses ;
+   owl:members ( :DHCPService :DNSService ) .
+
+# Ruleset applications: the zone model's form vs the chain form it compiles down to.
+# A device states one or the other for a given application, never both: a zone pair is
+# rendered BY the chain form, so a node claiming to be both would be counting the same
+# application twice -- once as the abstraction and once as its own realisation.
+[] rdf:type owl:AllDisjointClasses ;
+   owl:members ( :ZonePairPolicy :HookPolicy ) .
+
+# Address objects: host addresses (address-group) vs prefixes (network-group).
+# VyOS keeps the two in separate namespaces and accepts the same name in both
+# (verified on the device). Under base's IRI scheme, AddressObject_{device}_{name}
+# for both, such a collision silently merged two distinct objects into one node; the
+# naming rule of 2.0.0 prefixes an IRI with its most specific class (AddressGroup_...,
+# NetworkGroup_...), so the two names no longer meet. The axiom stays: it turns any
+# such merge into a reasoner inconsistency instead.
+[] rdf:type owl:AllDisjointClasses ;
+   owl:members ( :AddressGroup :NetworkGroup ) .

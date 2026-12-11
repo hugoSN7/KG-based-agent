@@ -7,21 +7,33 @@ side comes from [sparql-llm](https://github.com/sib-swiss/sparql-llm) (SIB, MIT
 licence): its retrieval of query examples and class schemas, its check of a query against a VoID description, and
 its three MCP tools, written here as tools of the agent. `KGSparqlFullAgent` ([agent.py](agent.py)) is a subclass of
 `KGFullContextAgent`, so a defect fixed there is fixed here.
-[KG_sparql_simple](../KG_sparql_simple/) is this subject with the graph rewritten in the simple ontology (simpleV2).
+
+Since 3.0.0 (2026-12-10) it is **graph only**. The model repairs the network by editing the graph in SPARQL
+(`execute_sparql_update`). Each edit is checked for syntax and then for structure before it is kept. The model then
+applies the graph to the network once (`apply_graph_to_network`): the compiler
+([graph_management/kg2network](graph_management/kg2network/)) turns the difference between the graph built before
+its first turn and the edited graph into device commands, sent as one transaction. The ANI's writes
+(`update_config`, `update_object`, `rollback_config`) are not offered.
+[KG_sparql_simple](../KG_sparql_simple/) is the 2.x subject with the graph rewritten in the simple ontology
+(simpleV2). It reads the graph and changes the devices, and it is unchanged by 3.0.0
+(`tests/test_simple_unchanged.py` in its folder holds it there).
 
 | KG_full_context | here |
 |---|---|
 | the graph's nodes as JSON in the first message: about 90,000 characters on campus_small | a short header (build, repository, counts, prefix, device names), and the graph in GraphDB |
-| no read tool | `search_sparql_examples`, `search_sparql_classes`, `execute_sparql_query`, before the same 5 tools |
-| — | before the first turn, the examples and class schemas closest to the task, in a message of their own |
+| no read tool | `search_sparql_examples`, `search_sparql_classes`, `execute_sparql_query` |
+| `update_config`, `update_object`, `rollback_config` on the devices | `search_sparql_update_examples` and `execute_sparql_update` on the graph, then `apply_graph_to_network`, once |
+| — | before the first turn, the examples and the class schemas closest to the task, and the list of the update examples, in a message of their own |
 | the base ontology, built by KG_full_context's pipeline | baseV2, built by [graph_management/](graph_management/) ([graph.py](graph.py)) |
+
+The model is handed 8 tools, in this order (`GRAPH_TOOLS`): the three reads, the two writes, the apply,
+`execute_validation` and `submit_result`.
 
 The rest is KG_full_context's:
 - the evidence it reads, and its stages (`graph.build_graph`, learned tables primed first);
-- the rebuild after each write that applied a change (`GraphMessages`), each rebuild loaded into GraphDB in place of
-  the graph before;
+- the rebuild after the application (`GraphMessages`), loaded into GraphDB in place of the edited graph;
 - the lines on the lab's nodes whose configuration the graph does not hold;
-- the 5 tools (`update_object`, `execute_validation`, the file tools, `submit_result`), with their argument schemas.
+- `execute_validation` and `submit_result`, with their argument schemas.
 
 ## The graph, in baseV2
 
@@ -67,11 +79,21 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
 2. **Retrieve.** sparql-llm's `retrieve` node, without its `extract_user_question` step, which would cost one more
    model call. The searches are the task's intent and each success criterion's text, as the model reads them
    (`public_task_for_model`). Each search finds its 10 closest examples (5 past 3 criteria, as sparql-llm halves
-   them past 3 steps) and its 5 closest class schemas; what several find is kept once, all sorted by score and
+   them past 3 steps) and its 5 closest class schemas. Since 3.1.0 only the SELECT examples are searched here: the
+   ASKs and DESCRIBEs took the place of the SELECTs that survey the lab. `search_sparql_examples` still finds them,
+   and KG_sparql_simple still searches every form. What several searches find is kept once, all sorted by score and
    formatted by sparql-llm's `format_docs`. On a task of 2 criteria, that was 30 documents, 15,219 characters. They are the message `retrieved_docs`, after the graph's. A
    rebuild never replaces it: the examples and the schema do not depend on the network's state. What was searched
    and found is in `execution.retrieval_before_first_turn`.
-3. **Query.** `execute_sparql_query` checks the query first, in process ([verifications/syntaxical](verifications/syntaxical/check.py)),
+   Since 3.2.0 no update example is given in full here, only their list, one line each. The intent does not say what
+   the fault is: the three closest to it were the same in every episode, VyOS forwarding first, and a model wrote
+   that one about ten times on a firewall that already forwarded. The model searches them
+   (`search_sparql_update_examples`) once it has found the fault.
+3. **Validate, then query.** Since 3.2.0 the prompt has the model call `execute_validation` before its first query:
+   `lab_connectivity` names no endpoint, and the pairs that fail are said nowhere else. It takes about 55 s on
+   campus_small, on the episode's budget. Nothing enforces it.
+
+   `execute_sparql_query` checks the query first, in process ([verifications/syntaxical](verifications/syntaxical/check.py)),
    with sparql-llm's `validate_sparql`:
    - a name of another prefix written after `:` (`:rdfs:label`, valid SPARQL for a predicate no graph holds) is read
      with that prefix (`rdfs:label`), and the answer says so (`rewritten`);
@@ -97,13 +119,62 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
    (?l3 :l3ManagedBy/rdfs:label "dns-access-4").`). An interface's label is unique within its device only; the
    prompt does not say it, the answer does when it matters. A query whose WHERE matches one node only (a device
    named in it) gets no note.
-4. **Change, rebuild, reload.** After a write that applied a change, the graph is rebuilt and loaded again; the
-   queries read it from then on. Each row of a query says which graph it read (`sparql.graph_version`: 0 before the
-   first change, n after the n-th rebuild). A load that fails is said in the message, and the repository may then
-   be empty or partial.
+4. **Edit the graph.** `execute_sparql_update` takes one SPARQL update (`INSERT DATA`, `DELETE DATA`,
+   `DELETE WHERE`, `DELETE … INSERT … WHERE`). It keeps the update whole or not at all, after these checks:
+   1. Syntax ([verifications/syntaxical/check_update.py](verifications/syntaxical/check_update.py)). An update of
+      whole graphs (`LOAD`, `CLEAR`, `DROP`, `CREATE`, `COPY`, `MOVE`, `ADD`) is refused, as are `GRAPH`, `WITH`,
+      `USING` and `SERVICE`, a blank node, a variable in a `DATA` block or one the `WHERE` does not bind, a `:`
+      name the ontology does not declare (with the closest names), a literal of the wrong datatype
+      (`:interfaceMtu "1500"`), and a language tag on a label. A named inverse is read backwards, as in a query.
+   2. A trial on a copy of the graph in rdflib ([graph_management/working_graph.py](graph_management/working_graph.py)),
+      which gives the triples it adds and removes. An update that changes nothing is refused and says why: its
+      `WHERE` matched nothing, or everything was already there.
+   3. The write policy ([graph_management/write_policy.py](graph_management/write_policy.py)). It refuses:
+      - an edit of a fact the compiler would ignore (observed, inventory or deployment default);
+      - a `:configurable false` fact, except the subnet derived from an address;
+      - a change of class;
+      - a new node without its class, `:factKind "configuration"`, a plain label and an IRI that starts with its
+        class;
+      - an unknown IRI;
+      - a deleted node still referenced;
+      - an address whose network is not its subnet's prefix;
+      - more than 80 triples or 12 nodes in one update.
+   4. The structural gate ([verifications/structural](verifications/structural/)): baseV2's SHACL shapes, the
+      generated ones, and the OWL disjointness axioms of [ontology/axiome_reasoner.ttl](ontology/axiome_reasoner.ttl)
+      converted to shapes, in one pyshacl pass. The gate is differential: only a violation that did not hold before
+      the update blocks it, and a violation it removes is named in the answer. The violations of the graph built
+      before the first turn are computed in the background while the model reads.
+
+   A kept update is written to `<first graph>.edit_NNN/` (`graph.ttl`, `update.rq`, `delta.nt`, a manifest) and
+   GraphDB is loaded from it. If that load fails, the previous graph is loaded again and the update is refused. The
+   answer lists the triples added and removed, the structural check, `pending` (every difference from the graph
+   built before the first turn, which is what the apply will compile) and `undo` (the update that reverses it).
+5. **Preview, then apply once.** `apply_graph_to_network(dry_run=true)` compiles that difference and answers the plan:
+   each device's commands and their rollback. Nothing is sent, and a preview can be asked any number of times.
+   `apply_graph_to_network()` sends it ([graph_management/apply_graph.py](graph_management/apply_graph.py)):
+   1. a fresh read of the devices the graph covers (`get_running_config`, JSON), the compiler's evidence;
+   2. the compilation, from the two graphs as sealed: the sha256 of their Turtle is checked before the
+      compilation and again before the transaction is sent;
+   3. one `update_config` with every device's commands. If it fails, the commands that landed are rolled back
+      (`rollback_config`).
+
+   Only one application per episode is allowed. The compiler's refusal does not consume it: nothing was sent, and
+   the answer states each problem in the graph's terms without proposing a fix
+   ([graph_management/apply_feedback.py](graph_management/apply_feedback.py)). A transaction sent consumes it, even
+   if it failed and was rolled back. Some edits cannot become commands at all (a Linux host's forwarding, VyOS QoS,
+   a VLAN's creation, a port's mode, cabling, NAT): they are refused by name
+   ([graph_management/kg2network/README.md](graph_management/kg2network/README.md)).
+6. **Rebuild, validate, submit.** After the application the graph is rebuilt from the network and loaded again; the
+   queries read it from then on, and every write is refused. Each row of a query says which graph it read
+   (`sparql.graph_version`: 0 before the application, n after the n-th rebuild; `sparql.edit`: the edit it read).
+   The model then runs `execute_validation` again and `submit_result`. In an episode with a time budget, a
+   `submit_result` while the graph holds edits never applied is answered once with a reminder, and accepted the
+   second time.
 
 The model is the one to call the tools: the loop is `LangChainAgentV2`'s, as for the other subjects (budget, record,
-`submit_result`, judge). sparql-llm's own agent loop, which asks again until its one answer holds a valid query, is
+`submit_result`, judge), with one difference since 3.2.0: every past turn goes back to the model with its reasoning,
+not the last three alone (`reasoning_turns_sent_back`, recorded in `execution.model_parameters`). A model that thinks
+writes no words beside its calls, so its conclusions were lost after three turns. sparql-llm's own agent loop, which asks again until its one answer holds a valid query, is
 not used; its check is in `execute_sparql_query` instead, and the tool's answer is what its "recall" message was.
 
 ## The record
@@ -119,10 +190,37 @@ its turn in `model_turns`. The judge counts it in no read or write category; a c
   `rows_shown`, `truncated`, `graphdb_seconds`, and `refusal` when it was not sent;
 - for a search: `queries` and the `documents` found (id, type, score).
 
+A write is a row of its own too, `category: "tool"`, and counts against `graph_call_limit`. It holds
+`graph_write`: `update`, `fixed_update`, `operations`, `rewritten`, `inverted`, `schema_warnings`, `added`,
+`removed`, `nodes`, `edit`, `shacl` (`checked`, `new`, `fixed`, `remaining`, `new_by_origin`, the violations),
+`policy`, the `seconds` of each step, and `kind` and `refusal` when it was refused. Its answer never carries
+`"operation": "update_config"`, so a graph write is never counted as a change to a device.
+
+An apply is a row `apply_graph_to_network`, and `graph_apply` holds its `outcome`, `dry_run`, the `kinds` of the
+problems a refusal named, `commands` and `devices`. Its category is set as follows:
+- the transaction it sent is the ANI's `update_config` answer, so that row is `category: "mutation"` and its
+  changes are in `device_changes`;
+- a preview or a refusal is `category: "tool"`, and a refusal carries `dispatched: false`;
+- the device read before it (`source: "apply_evidence_refresh"`) and the rollback after a failure
+  (`source: "apply_compensation_rollback"`) are rows of their own, which the report shows inside the apply.
+
+The outcomes are `applied`, `device_failed`, `previewed`, `compiler_refused`, `nothing_new`, `not_edited`,
+`already_applied`, `no_graph`, `evidence_failed`, `ani_refused`, `after_submission` and `error`.
+
 `execution.sparql` counts the calls, `execution.sparql_store` names GraphDB, the repository and the index, and
-`execution.interaction_limits.graph` is the state of `graph_call_limit`. `scripts/generate_report.py` shows the
-queries in clear in the timeline, and three sections: **Retrieved before the first turn**, **SPARQL queries** and
-**GraphDB loads**.
+`execution.interaction_limits.graph` is the state of `graph_call_limit`. The result's top level adds:
+- `graph_tool_access`: the tool sets, and `graph_only: true`;
+- `graph_writes`: calls, kept, refusals by kind, history;
+- `graph_validation`: the structural gate's state and baseline, each write's check (`rounds`), and the violations
+  the refused writes would have added, by origin (`checks.shacl` for the shapes, `checks.owl` for the axioms);
+- `graph_apply`: outcomes, history, `one_shot` (whether the application was used, its transaction and the edit it
+  applied), and the reminder at submission if one was sent;
+- `scenario_graphs`: the directories of the first graph, each edit, the graph applied and the rebuilds.
+
+`scripts/generate_report.py` shows the queries and the updates in clear in the timeline, and three sections:
+**Retrieved before the first turn**, **SPARQL queries** and **GraphDB loads**. `scripts/evaluation_parameters.py`
+files a write under `model_graph` and the apply under `apply_config`. It reads the device a write went to from the
+names in the update.
 
 ## The documents
 
@@ -143,9 +241,20 @@ queries in clear in the timeline, and three sections: **Retrieved before the fir
   `:factKind` are claimed for a class the healthy graph has no node of only: one it has nodes of carries what they
   carry, so `?policy a :ZonePairPolicy ; rdfs:label ?name` is a warning (no ZonePairPolicy, no MACTableEntry has a
   label). A query is checked against that, and against what the last build holds.
+- [examples/network_update_examples.ttl](examples/network_update_examples.ttl): 26 updates
+  (`sh:SPARQLUpdateExecutable`, `sh:update`), one per kind of repair the scenarios' faults call for. They cover routes
+  (next hop, discard, a deleted route created again), an interface's admin status, address and MTU, VyOS
+  forwarding (its two facts in one update), VLAN membership, zones, rulesets and rules, DHCP options and
+  reservations, a shaping rate, and copying a sibling node with `INSERT … WHERE`. Each is written with
+  campus_small's IRIs. `tests/test_update_examples.py` checks that each one repairs its fault and passes every
+  check; `tests/test_graph_compile.py` checks that it compiles to the native repair and its rollback, against device
+  records that show the same fault.
+  `search_sparql_update_examples` searches them alone; a one-line catalogue of every update is in the message before
+  the first turn.
 
-The index ([index.py](index.py)) holds them: 132 documents, since sparql-llm's loader files each shape twice, under
-its class's label and under its description (88), and a search keeps one hit per shape. They are embedded with
+The index ([index.py](index.py)) holds them. sparql-llm's loader files each shape twice, under its class's label and
+under its description, and a search keeps one hit per shape. A search filters on the document's type exactly, so a
+query example is never answered for an update example. They are embedded with
 `BAAI/bge-small-en-v1.5` (fastembed) and searched with sparql-llm's hybrid search (vector and full text, reciprocal
 rank fusion). sparql-llm keeps them in LanceDB; since 2026-12-07 this subject does without it
 ([sparql_llm/vectordb.py](sparql_llm/vectordb.py) does the same search in numpy, with LanceDB's settings), because
@@ -176,6 +285,27 @@ prefixes, parse, a named inverse read backwards, `SERVICE`, then sparql-llm's va
 and bound by nothing as warnings), which `sparql.check` calls with this subject's vocabulary, and sparql-llm's
 [validate_sparql.py](verifications/syntaxical/validate_sparql.py), which since then also checks a step walked
 backwards (`^:hostedOn`) as the triple it stands for.
+[check_update.py](verifications/syntaxical/check_update.py) is the same check for `execute_sparql_update`
+(episode step 4).
+[verifications/structural](verifications/structural/) checks the graph an update leaves:
+- [shacl.py](verifications/structural/shacl.py) loads the shapes once per process;
+- [gate.py](verifications/structural/gate.py) keeps the baseline and judges each write against it;
+- [axioms_to_shapes.py](verifications/structural/axioms_to_shapes.py) writes
+  `shapes/axioms_generated_baseV2.ttl` from the ontology's disjointness axioms (`--check` says whether it is up to
+  date, `--write` writes it again).
+
+baseV2's label shape is checked natively instead of by pyshacl, with the same rule and message: through pyshacl
+it took 12 of the 16 seconds of a check on campus_small. A check now costs each write, on the graph built from a
+`before_sut` read (2026-12-10, one CPU of a laptop-class VM):
+
+| lab | triples | one check |
+|---|---|---|
+| campus_small | 2,587 | 5 to 6 s |
+| campus_medium | 3,383 | 6.3 s |
+| campus_large | 4,629 | 8.5 s |
+
+None of the three graphs breaks a shape. `shapes/SOURCES.json` names where each shape file comes
+from, with its sha256.
 [verifications/content](verifications/content/) checks what the graph's nodes say of a query once it ran:
 [shared_labels.py](verifications/content/shared_labels.py), a label several nodes carry written where the query does
 not select the node; it runs the query's WHERE again in rdflib, on the Turtle GraphDB was loaded with, with that
@@ -223,8 +353,35 @@ Its own settings, each a flag or a variable:
 | — | `KG_SPARQL_FULL_QUERY_SECONDS` | 60 |
 | — | `KG_SPARQL_FULL_INDEX_DIRECTORY` | `sut/KG_sparql_full/data/index` |
 | — | `KG_SPARQL_FULL_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` |
+| — | `KG_SPARQL_FULL_SHACL` | on (`off` turns the structural gate off, for an ablation) |
+| — | `KG_SPARQL_FULL_MAX_WRITE_TRIPLES` | 80 |
+| — | `KG_SPARQL_FULL_MAX_WRITE_SUBJECTS` | 12 |
 
 The others are KG_full_context's, under `KG_SPARQL_FULL_`.
+
+## Offline bench
+
+[scripts/check_graph_repairs_offline.py](../../scripts/check_graph_repairs_offline.py) checks the graph route
+against recorded faults, without a lab, a model or GraphDB. For each judge result, it:
+1. builds the graph the subject would have started from (the judge's `before_sut` read);
+2. writes the perfect edit, that graph's difference from the healthy graph in configuration facts;
+3. runs the edit through `execute_sparql_update`'s checks;
+4. compiles it as `apply_graph_to_network` would;
+5. compares the plan with the restore commands of the fault the judge injected.
+
+```bash
+.venv/bin/python scripts/check_graph_repairs_offline.py reports/manual --json /tmp/bench.json
+```
+
+On the 6 recorded campus_small episodes (2026-12-10), all 6 plans are exactly the fault's restore commands:
+
+| family | episodes | edit kept | compiled | exact |
+|---|---|---|---|---|
+| connectivity.disable_interface | 2 | 2 | 2 | 2 |
+| connectivity.remove_ip | 4 | 4 | 4 | 4 |
+
+The healthy graph is `examples/campus_small_healthy`, built from another deployment of the lab. The MAC addresses
+containerlab draws at each deployment differ there (168 triples), and the bench sets them aside by name.
 
 ## Tests
 
@@ -233,6 +390,10 @@ The others are KG_full_context's, under `KG_SPARQL_FULL_`.
 ```
 
 They need no lab, no model and no GraphDB: GraphDB is an rdflib graph behind httpx's `MockTransport`, the embedding a
-bag of words, the pipeline the healthy Turtle. `tests/test_graphdb.py` also runs every example on a real GraphDB when
+bag of words, the pipeline the healthy Turtle. The devices are campus_small's recorded reads
+([tests/fixtures](tests/fixtures/), without keys or password hashes): an episode test edits the graph, previews,
+applies, validates and submits against them, with the real compiler
+([tests/test_graph_only_episodes.py](tests/test_graph_only_episodes.py)). The compiler's own suite is in
+[graph_management/kg2network/tests](graph_management/kg2network/tests/). `tests/test_graphdb.py` also runs every example on a real GraphDB when
 one answers with the repository (`KG_SPARQL_FULL_TEST_GRAPHDB_URL`, `KG_SPARQL_FULL_TEST_GRAPHDB_REPOSITORY`), and checks it
 finds what rdflib finds.

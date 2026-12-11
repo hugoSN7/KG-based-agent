@@ -53,13 +53,18 @@ KG_READ_TOOLS: tuple[str, ...] = (
     "get_zone_interfaces", "check_traffic_allowed", "get_qos_rules",
     "read_l1", "read_l2", "read_l3", "read_l4", "read_qos", "read_services",
     # KG_sparql_full and KG_sparql_simple (sut/KG_sparql_full/agent.py): sparql-llm's three tools, on the graph in GraphDB.
-    *("search_sparql_examples", "search_sparql_classes", "execute_sparql_query"))
+    *("search_sparql_examples", "search_sparql_classes", "execute_sparql_query"),
+    # KG_sparql_full from 3.0.0 (2026-12-10): the search of the update examples.
+    "search_sparql_update_examples")
 #: The tool of KG_sparql_full and KG_sparql_simple that runs a query, whose rows carry the query in `sparql`.
 SPARQL_QUERY_TOOL = "execute_sparql_query"
+#: KG_sparql_full's graph write (3.0.0), whose rows carry the update and its checks in `graph_write`.
+SPARQL_UPDATE_TOOL = "execute_sparql_update"
 KG_WRITE_TOOLS: tuple[str, ...] = (
     "create_node", "update_node", "create_relationship", "delete_node", "edit_predicate",
     "merge_node", "set_node_property",
-    "write_l1", "write_l2", "write_l3", "write_l4", "write_qos", "write_services")
+    "write_l1", "write_l2", "write_l3", "write_l4", "write_qos", "write_services",
+    SPARQL_UPDATE_TOOL)
 #: The subdirectory a build keeps its device evidence in, inside its graph directory.
 KG_EVIDENCE_DIR = "network_state"
 
@@ -102,6 +107,13 @@ def kg_call_kind(operation: str, category: Any) -> str | None:
     return None
 
 
+def graph_details(operation: Mapping[str, Any]) -> dict[str, Any]:
+    """KG_sparql_full's own record of a graph write (`graph_write`: the update, its checks and its delta) or of an
+    apply (`graph_apply`: its outcome, the kinds of a refusal and the plan's size), kept when the row carries it."""
+    return {key: dict(operation[key]) for key in ("graph_write", "graph_apply")
+            if isinstance(operation.get(key), Mapping) and operation[key]}
+
+
 def knowledge_graph_calls(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Every call the episode made against the knowledge graph, in order.
 
@@ -134,6 +146,7 @@ def knowledge_graph_calls(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
             "transaction_id": operation.get("transaction_id"),
             # A SPARQL subject's query, its check and its rows, or the documents a search found.
             **({"sparql": operation["sparql"]} if isinstance(operation.get("sparql"), Mapping) else {}),
+            **graph_details(operation),
         })
     return calls
 
@@ -584,6 +597,7 @@ def call_step(position: int, operation: Mapping[str, Any]) -> dict[str, Any]:
         "arguments": operation.get("arguments") if "arguments" in operation else None,
         "error": operation.get("error"),
         **({"sparql": operation["sparql"]} if isinstance(operation.get("sparql"), Mapping) else {}),
+        **graph_details(operation),
         # Set on a row a call made on its own behalf (apply_graph_to_network's evidence
         # refresh or compensating rollback): shown where it happened, timed inside the
         # call that made it, and never counted as a call of its own.
@@ -1722,6 +1736,10 @@ def knowledge_graph_html(digest: Mapping[str, Any]) -> str:
 def sparql_cell(call: Mapping[str, Any]) -> str:
     """A SPARQL call as its reader wants it: the query in clear rather than escaped JSON, its rows, the check's
     warnings and the query that ran; a search's terms and the documents it found. Empty for any other call."""
+    if isinstance(call.get("graph_write"), Mapping):
+        return update_cell(call["graph_write"])
+    if isinstance(call.get("graph_apply"), Mapping):
+        return apply_cell(call["graph_apply"])
     details = call.get("sparql")
     if not isinstance(details, Mapping) or not details:
         # Not a SPARQL call, or one refused before it ran: its arguments say what was asked.
@@ -1751,6 +1769,43 @@ def sparql_cell(call: Mapping[str, Any]) -> str:
     documents = ", ".join(str(item.get("id")) for item in details.get("documents") or [] if isinstance(item, Mapping))
     return (f"<div>{escaped('; '.join(str(query) for query in details.get('queries') or []))}</div>"
             f"<div>found: {escaped(documents or 'nothing')}</div>")
+
+
+def update_cell(details: Mapping[str, Any]) -> str:
+    """A SPARQL update (KG_sparql_full's `execute_sparql_update`): the update in clear, what it changed or why it was
+    refused, and what the structural check found; the update that ran when the check rewrote it."""
+    facts = []
+    if details.get("refusal"):
+        facts.append(f"refused ({details.get('kind')}): {details['refusal']}")
+    else:
+        facts.append(f"+{details.get('added', 0)} / -{details.get('removed', 0)} triples")
+        if details.get("edit") is not None:
+            facts.append(f"edit {details['edit']}")
+    shacl = details.get("shacl")
+    if isinstance(shacl, Mapping) and shacl.get("checked"):
+        facts.append(f"structure: {shacl.get('new', 0)} new, {shacl.get('fixed', 0)} fixed violations")
+    for written, read in [*(details.get("rewritten") or []), *(details.get("inverted") or [])]:
+        facts.append(f"{written} read as {read}")
+    parts = [f'<pre class="sparql">{escaped(details.get("update"))}</pre>',
+             f"<div>{escaped(' · '.join(facts))}</div>"]
+    for warning in details.get("schema_warnings") or []:
+        parts.append(f'<div class="warn">⚠ {escaped(warning)}</div>')
+    if details.get("fixed_update"):
+        parts.append(f'<details><summary>update run</summary><pre class="sparql">'
+                     f'{escaped(details["fixed_update"])}</pre></details>')
+    return "".join(parts)
+
+
+def apply_cell(record: Mapping[str, Any]) -> str:
+    """An apply (KG_sparql_full's `apply_graph_to_network`): preview or application, its outcome, the plan's size
+    and, refused, the kinds of problem the compiler named."""
+    facts = [("preview" if record.get("dry_run") else "application") + f": {record.get('outcome')}"]
+    if record.get("commands") is not None:
+        facts.append(f"{record['commands']} commands on {len(record.get('devices') or [])} devices")
+    kinds = record.get("kinds")
+    if isinstance(kinds, Mapping) and kinds:
+        facts.append("problems: " + ", ".join(f"{kind} ×{count}" for kind, count in kinds.items()))
+    return f"<div>{escaped(' · '.join(facts))}</div>"
 
 
 def sparql_warnings(details: Mapping[str, Any]) -> list[str]:

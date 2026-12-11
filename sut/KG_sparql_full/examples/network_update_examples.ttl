@@ -1,0 +1,396 @@
+# Update examples of the network knowledge graph, in the SHACL form sparql-llm loads
+# (sut/KG_sparql_full/sparql_llm/loaders/sparql_examples_loader.py, `sh:update`): one sh:SPARQLExecutable each, the
+# change it makes in rdfs:comment and its SPARQL update in sh:update. Written for KG_sparql_full's
+# execute_sparql_update on the baseV2 ontology (ontology/ontologyMultiLayers.ttl, 2026-12-09), with the IRIs and
+# values of the campus_small graph (examples/campus_small_healthy); tests/test_update_examples.py runs each on that
+# graph with the fault it repairs injected, and checks that it gives back the healthy graph.
+#
+# What every example follows, as execute_sparql_update checks it:
+# - one graph, the default: no GRAPH, WITH or USING, and no LOAD, CLEAR, DROP, CREATE, COPY, MOVE or ADD (those
+#   work on whole graphs). A node exists by its triples: INSERT DATA creates it, DELETE WHERE deletes it, and
+#   INSERT ... WHERE copies the triples of a sibling;
+# - a node is bound by its IRI (VALUES ?node { :... }), never by a pattern that could match others;
+# - a value is replaced by DELETE { old } INSERT { new } WHERE { old }, so that the old one goes whatever it was;
+# - literals as the graph holds them: a number or a boolean without quotes (1500, true), a plain string in quotes
+#   ("up"), an address "a.b.c.d" and an interface address "a.b.c.d/len";
+# - a new node is complete: its class and owl:NamedIndividual, :factKind "configuration", its label (its name on the
+#   device), an IRI of the form of its siblings', and the links that tie it to its device;
+# - only configuration is edited: no observed table, no fact :configurable false (:routeProtocol...), no class.
+@prefix up: <urn:kg-sparql:update:> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+up:prefixes sh:declare
+    [ sh:prefix "" ; sh:namespace "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#"^^xsd:anyURI ],
+    [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ],
+    [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ],
+    [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ],
+    [ sh:prefix "xsd" ; sh:namespace "http://www.w3.org/2001/XMLSchema#"^^xsd:anyURI ] .
+
+# --- routes ---------------------------------------------------------------------------------------
+
+up:route_next_hop a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change the next hop of a static route: the firewall's route to 10.1.0.0/24 goes through 10.255.254.1 again (a route sent to a wrong or unreachable next hop). The next hop is a bare address literal."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?route :routeNextHop ?old }
+INSERT { ?route :routeNextHop "10.255.254.1" }
+WHERE {
+  VALUES ?route { :Route_firewall_default_10_1_0_0_24 }
+  ?route :routeNextHop ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:route_exit_interface a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change the interface a static route leaves by: the firewall's route to 10.1.0.0/24 leaves by eth7 again, together with its next hop on that interface's segment."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?route :routeExitInterface ?oldInterface ; :routeNextHop ?oldHop }
+INSERT { ?route :routeExitInterface :L3Interface_firewall_eth7 ; :routeNextHop "10.255.254.1" }
+WHERE {
+  VALUES ?route { :Route_firewall_default_10_1_0_0_24 }
+  ?route :routeExitInterface ?oldInterface ; :routeNextHop ?oldHop .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:route_delete a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Delete a static route the configuration should not have, such as a more specific route that discards its traffic (a blackhole, :routeDiscard true) or one that sends it round a loop: every triple of the route node goes. No other node points at a route."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE WHERE { :Route_firewall_default_10_0_3_53_32 ?p ?o }
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:route_recreate_default a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Recreate a deleted static route: the default route (0.0.0.0/0) of the server dns-dmz through its gateway 172.16.3.254 out of eth1, complete as its siblings are: class, factKind, label, routing table, target subnet, next hop, exit interface, protocol \"static\", not discarding."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+INSERT DATA {
+  :Route_dns-dmz_default_0_0_0_0_0 a :Route, owl:NamedIndividual ;
+    :factKind "configuration" ;
+    rdfs:label "dns-dmz default 0.0.0.0/0" ;
+    :routePartOfTable :Routing_Table_dns-dmz_default ;
+    :routeTargetSubnet :Subnet_0_0_0_0_0 ;
+    :routeNextHop "172.16.3.254" ;
+    :routeExitInterface :L3Interface_dns-dmz_eth1 ;
+    :routeProtocol "static" ;
+    :routeDiscard false .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:host_default_gateway a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change the default gateway of a server: the default route of dns-dmz goes through 172.16.3.254 again (a gateway that is no router of its subnet)."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?route :routeNextHop ?old }
+INSERT { ?route :routeNextHop "172.16.3.254" }
+WHERE {
+  VALUES ?route { :Route_dns-dmz_default_0_0_0_0_0 }
+  ?route :routeNextHop ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- interfaces -----------------------------------------------------------------------------------
+
+up:port_admin_up a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Bring a port administratively up again: the firewall's port eth1. A physical port's administrative status is on its :L1Interface (one layer only: the L2 and L3 interfaces bound to it carry none)."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?port :interfaceAdminStatus ?old }
+INSERT { ?port :interfaceAdminStatus "up" }
+WHERE {
+  VALUES ?port { :L1Interface_firewall_eth1 }
+  ?port :interfaceAdminStatus ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:vif_admin_up a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Bring a VLAN subinterface (vif) administratively up again: the firewall's eth1.100. A subinterface's administrative status is on its own :L3Interface, not on the port's :L1Interface."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?vif :interfaceAdminStatus ?old }
+INSERT { ?vif :interfaceAdminStatus "up" }
+WHERE {
+  VALUES ?vif { :L3Interface_firewall_eth1_100 }
+  ?vif :interfaceAdminStatus ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:interface_address_restore a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Give an interface back the address it lost: dns-dmz's eth1 holds 172.16.3.53/24 again. The address is written address/length, and the interface points at the :Subnet of that prefix (:interfaceInSubnet), which must say the same network."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+INSERT DATA {
+  :L3Interface_dns-dmz_eth1 :interfaceAddress "172.16.3.53/24" ;
+    :interfaceInSubnet :Subnet_172_16_3_0_24 .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:interface_address_change a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Replace a wrong address of an interface (a wrong host part, a wrong prefix length, the duplicate of another node's): dns-dmz's eth1 holds 172.16.3.53/24 in subnet 172.16.3.0/24, whatever address and subnet it holds now."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?interface :interfaceAddress ?oldAddress ; :interfaceInSubnet ?oldSubnet }
+INSERT { ?interface :interfaceAddress "172.16.3.53/24" ; :interfaceInSubnet :Subnet_172_16_3_0_24 }
+WHERE {
+  VALUES ?interface { :L3Interface_dns-dmz_eth1 }
+  ?interface :interfaceAddress ?oldAddress .
+  OPTIONAL { ?interface :interfaceInSubnet ?oldSubnet }
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:interface_mtu a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Set the MTU of an interface back to 1500: dns-dmz's eth1 (an MTU too low drops the larger packets). The MTU is a number, without quotes."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?interface :interfaceMtu ?old }
+INSERT { ?interface :interfaceMtu 1500 }
+WHERE {
+  VALUES ?interface { :L3Interface_dns-dmz_eth1 }
+  ?interface :interfaceMtu ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- forwarding -----------------------------------------------------------------------------------
+
+up:vyos_forwarding a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Turn IP forwarding back on on the firewall (VyOS). One setting of the device is stated twice, by the device (:ipForwarding) and by its default routing table (:routingAdminStatus): both change in one update, or the graph says two things of one setting."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?device :ipForwarding ?forwarding . ?table :routingAdminStatus ?status }
+INSERT { ?device :ipForwarding true . ?table :routingAdminStatus "up" }
+WHERE {
+  VALUES (?device ?table) { (:Device_firewall :Routing_Table_firewall_default) }
+  ?device :ipForwarding ?forwarding .
+  ?table :routingAdminStatus ?status .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- VLANs ----------------------------------------------------------------------------------------
+
+up:access_vlan a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Put a switch's access port back in its VLAN: switch-access-1's Ethernet3 carries VLAN 100 untagged (:accessVlan), whatever VLAN it carries now, if any."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?port :accessVlan ?old }
+INSERT { ?port :accessVlan :VLANid_100 }
+WHERE {
+  VALUES ?port { :L2Interface_switch-access-1_Ethernet3 }
+  OPTIONAL { ?port :accessVlan ?old }
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:trunk_vlan a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Allow a VLAN again on a trunk port: switch-access-1's Ethernet1 carries VLAN 110 tagged (:trunkAllowedVlan, one triple per VLAN the trunk allows)."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+INSERT DATA { :L2Interface_switch-access-1_Ethernet1 :trunkAllowedVlan :VLANid_110 }
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- firewall -------------------------------------------------------------------------------------
+
+up:zone_pair_ruleset a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Recreate a zone pair the firewall lost: the traffic from zone TRUST to zone DMZ is filtered by ruleset TRUST-DMZ again (a pair the device no longer holds is absent from the graph, and its traffic falls to the destination zone's default action). A zone pair carries no label, as its siblings carry none."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+INSERT DATA {
+  :ZonePairPolicy_firewall_TRUST_DMZ a :ZonePairPolicy, owl:NamedIndividual ;
+    :factKind "configuration" ;
+    :policyFromZone :SecurityZone_firewall_TRUST ;
+    :policyToZone :SecurityZone_firewall_DMZ ;
+    :policyUsesRuleset :FirewallRuleset_firewall_TRUST-DMZ
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:interface_zone a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Put a firewall interface back in its security zone: the firewall's eth1.100 is in zone TRUST again (an interface in no zone has its traffic dropped)."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+INSERT DATA { :L3Interface_firewall_eth1_100 :interfacePartOfZone :SecurityZone_firewall_TRUST }
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:rule_delete a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Delete a firewall rule the configuration should not have, such as a rule that drops a subnet's traffic or a deny placed before the allows of its ruleset: every triple of the rule node goes. No other node points at a rule."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE WHERE { :FirewallRule_firewall_TRUST-DMZ_5 ?p ?o }
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:rule_action a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change the action of a firewall rule: rule TRUST-DMZ-10 of the firewall accepts its traffic again (\"accept\", \"drop\" or \"reject\")."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?rule :fw_action ?old }
+INSERT { ?rule :fw_action "accept" }
+WHERE {
+  VALUES ?rule { :FirewallRule_firewall_TRUST-DMZ_10 }
+  ?rule :fw_action ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:rule_order a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change where a firewall rule stands in its ruleset (a rule is matched in :fw_order order, lowest first): rule TRUST-DMZ-20 of the firewall stands at 20 again. The order is a number, without quotes."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?rule :fw_order ?old }
+INSERT { ?rule :fw_order 20 }
+WHERE {
+  VALUES ?rule { :FirewallRule_firewall_TRUST-DMZ_20 }
+  ?rule :fw_order ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:ruleset_default_action a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change what a ruleset does with the traffic no rule matches: ruleset TRUST-DMZ of the firewall drops it again (:rulesetDefaultAction). A zone has its own default action (:zoneDefaultAction), changed the same way."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?ruleset :rulesetDefaultAction ?old }
+INSERT { ?ruleset :rulesetDefaultAction "drop" }
+WHERE {
+  VALUES ?ruleset { :FirewallRuleset_firewall_TRUST-DMZ }
+  ?ruleset :rulesetDefaultAction ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:rule_recreate a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Recreate a deleted firewall rule: rule TRUST-DMZ-20 of the firewall (ICMP to the address group SRV-FTP, accepted, order 20), complete as its siblings are: class, factKind, label, ruleset, order, action, flow, source and destination."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+INSERT DATA {
+  :FirewallRule_firewall_TRUST-DMZ_20 a :FirewallRule, owl:NamedIndividual ;
+    :factKind "configuration" ;
+    rdfs:label "TRUST-DMZ-20 (ACCES-FTP-junos-ping dst=SRV-FTP)" ;
+    :ruleInRuleset :FirewallRuleset_firewall_TRUST-DMZ ;
+    :fw_order 20 ;
+    :fw_action "accept" ;
+    :fw_flow "icmp" ;
+    :fwSourceAddress :AddressObject_any ;
+    :fwDestinationAddress :AddressGroup_firewall_SRV-FTP ;
+    :fwDestinationPort :PortObject_any .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:rule_copy_sibling a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Create a firewall rule from a copy of a sibling (what COPY would do for a graph, done for one node): rule TRUST-DMZ-25 of the firewall takes every triple of rule TRUST-DMZ-20 but its label and its order, which it gets of its own; change the other values that differ the same way."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+INSERT { :FirewallRule_firewall_TRUST-DMZ_25 ?p ?o }
+WHERE {
+  :FirewallRule_firewall_TRUST-DMZ_20 ?p ?o .
+  FILTER (?p NOT IN (rdfs:label, :fw_order))
+} ;
+INSERT DATA {
+  :FirewallRule_firewall_TRUST-DMZ_25 rdfs:label "TRUST-DMZ-25 (ACCES-FTP-junos-ping dst=SRV-FTP)" ;
+    :fw_order 25 .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- DHCP -----------------------------------------------------------------------------------------
+
+up:dhcp_gateway a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change the default gateway a DHCP pool hands out: pool KG_VLAN_100 of the firewall gives 10.0.0.1 again (:assignsDefaultGateway, a bare address literal)."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?pool :assignsDefaultGateway ?old }
+INSERT { ?pool :assignsDefaultGateway "10.0.0.1" }
+WHERE {
+  VALUES ?pool { :DHCPPool_firewall_KG_VLAN_100_10_0_0_0_24 }
+  OPTIONAL { ?pool :assignsDefaultGateway ?old }
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:dhcp_dns_server a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Change or add the DNS server a DHCP pool advertises: pool KG_VLAN_100 of the firewall advertises 10.0.3.53 again (:dhcp_dns_server), whatever it advertises now, if anything."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?pool :dhcp_dns_server ?old }
+INSERT { ?pool :dhcp_dns_server "10.0.3.53" }
+WHERE {
+  VALUES ?pool { :DHCPPool_firewall_KG_VLAN_100_10_0_0_0_24 }
+  OPTIONAL { ?pool :dhcp_dns_server ?old }
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:dhcp_pool_recreate a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Recreate a deleted DHCP pool, so that its subnet is served again: pool KG_VLAN_110 of the firewall for 10.0.1.0/24, complete as its siblings are (gateway, DNS server, domain, lease, subnet id, subnet), and managed by the firewall's DHCP service again."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+INSERT DATA {
+  :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 a :DHCPPool, owl:NamedIndividual ;
+    :factKind "configuration" ;
+    rdfs:label "KG_VLAN_110" ;
+    :managesSubnet :Subnet_10_0_1_0_24 ;
+    :assignsDefaultGateway "10.0.1.1" ;
+    :dhcp_dns_server "10.0.3.53" ;
+    :dhcp_domain_name "campus.lab" ;
+    :dhcp_lease_seconds 86400 ;
+    :dhcp_subnet_id 110 .
+  :DHCPService_firewall :managesPool :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+up:dhcp_reservation_recreate a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Recreate a deleted DHCP reservation (a static mapping): host-access-2 gets 10.0.1.150 from pool KG_VLAN_110 of the firewall again, by the MAC address node it is reserved for."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+INSERT DATA {
+  :DHCPStaticMapping_firewall_KG_VLAN_110_10_0_1_0_24_host-access-2 a :DHCPStaticMapping, owl:NamedIndividual ;
+    :factKind "configuration" ;
+    rdfs:label "host-access-2" ;
+    :mappingInPool :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 ;
+    :reservesAddress "10.0.1.150" ;
+    :reservesForMac :MACAddress_02_00_0a_00_01_96 .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .
+
+# --- QoS ------------------------------------------------------------------------------------------
+
+up:qos_class_rate a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
+    rdfs:comment "Give a shaped traffic class its guaranteed rate back: class 1:10 (the assured class) on wan-edge's eth2 is guaranteed 8Mbit again (:rateValue of the :TransmitRate its :QoSRule sets, a string with its unit). The class's ceiling is its :enforceClassCeiling rate, and the interface's own rate its :enforceShapingRate one."@en ;
+    sh:prefixes up:prefixes ;
+    sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
+DELETE { ?rate :rateValue ?old }
+INSERT { ?rate :rateValue "8Mbit" }
+WHERE {
+  :QoSRule_wan-edge_eth2_1_10 :setTransmitRate ?rate .
+  ?rate :rateValue ?old .
+}
+""" ;
+    schema:target <urn:kg-sparql:network-kg> .

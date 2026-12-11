@@ -4,7 +4,7 @@ from typing import Any
 from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning
 from langchain_core.document_loaders.base import BaseLoader
 from langchain_core.documents import Document
-from rdflib.plugins.sparql import prepareQuery
+from rdflib.plugins.sparql import prepareQuery, prepareUpdate
 
 from ..utils import get_prefixes_for_endpoint, logger, query_sparql
 
@@ -15,8 +15,11 @@ SELECT DISTINCT ?sq ?comment ?query
 WHERE {
     ?sq a sh:SPARQLExecutable ;
         rdfs:comment ?comment ;
-        sh:select|sh:ask|sh:construct|spex:describe ?query .
+        sh:select|sh:ask|sh:construct|spex:describe|sh:update ?query .
 } ORDER BY ?sq"""
+
+#: The documents' type, as sparql-llm names its query examples.
+QUERY_EXAMPLES = "SPARQL endpoints query examples"
 
 
 class SparqlExamplesLoader(BaseLoader):
@@ -25,15 +28,18 @@ class SparqlExamplesLoader(BaseLoader):
     Compatible with the LangChain framework.
     """
 
-    def __init__(self, endpoint_url: str, examples_file: str | None = None):
+    def __init__(self, endpoint_url: str, examples_file: str | None = None, doc_type: str = QUERY_EXAMPLES):
         """
         Initialize the SparqlExamplesLoader.
 
         Args:
             endpoint_url (str): URL of the SPARQL endpoint to retrieve SPARQL queries examples from.
+            doc_type (str): KG_sparql_full: the documents' type, so that its update examples (`sh:update`) are
+                searched apart from its query examples.
         """
         self.endpoint_url = endpoint_url
         self.examples_file = examples_file
+        self.doc_type = doc_type
 
     def load(self) -> list[Document]:
         """Load and return documents from the SPARQL endpoint."""
@@ -64,8 +70,12 @@ class SparqlExamplesLoader(BaseLoader):
         query_type = None
         try:
             query_type = prepareQuery(query).algebra.name
-        except Exception as e:
-            logger.warning(f"Could not parse query: {query}. Error: {e}")
+        except Exception:
+            # KG_sparql_full: an update example (`sh:update`) is named by its first operation (Modify, InsertData...).
+            try:
+                query_type = prepareUpdate(query).algebra[0].name
+            except Exception as e:
+                logger.warning(f"Could not parse query: {query}. Error: {e}")
         return Document(
             page_content=comment,
             metadata={
@@ -75,7 +85,7 @@ class SparqlExamplesLoader(BaseLoader):
                 # KG_sparql_full: the example's IRI, which the subject's record names each retrieved example by.
                 "iri": row["sq"]["value"],
                 "query_type": query_type,
-                "doc_type": "SPARQL endpoints query examples",
+                "doc_type": self.doc_type,
             },
         )
 

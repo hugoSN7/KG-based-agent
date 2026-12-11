@@ -115,15 +115,29 @@ def _generation_records(response: Any) -> list[dict[str, Any]]:
 
 #: The most of a model's words the log shows under its response line; the trace file has them whole.
 RESPONSE_EXCERPT = 400
+#: The same for its reasoning. A thinking model writes no words beside its calls, so this line is all
+#: the log says of why it made them; longer than the words', for its conclusion often comes last.
+REASONING_EXCERPT = 1000
+
+
+def _one_line(generations: list[dict[str, Any]], key: str, limit: int) -> str | None:
+    """The generations' `key` on one line, cut to `limit`, or None when they hold none."""
+    text = " ".join(" ".join(str(record.get(key) or "").split()) for record in generations).strip()
+    if not text:
+        return None
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _response_excerpt(generations: list[dict[str, Any]], limit: int = RESPONSE_EXCERPT) -> str | None:
     """What the model wrote besides its tool calls, on one line and cut to `limit`, or None
     when it wrote nothing: its calls are the action lines that follow."""
-    text = " ".join(" ".join(str(record.get("text") or "").split()) for record in generations).strip()
-    if not text:
-        return None
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    return _one_line(generations, "text", limit)
+
+
+def _reasoning_excerpt(generations: list[dict[str, Any]], limit: int = REASONING_EXCERPT) -> str | None:
+    """The reasoning the provider returned apart from the model's words, on one line and cut to
+    `limit`, or None when it returned none."""
+    return _one_line(generations, "reasoning_content", limit)
 
 
 def _conclusion_in_text(state: Any) -> dict[str, Any] | None:
@@ -238,7 +252,7 @@ class RunUsageCallback(UsageMetadataCallbackHandler):
             # fields out rather than dumping the object, whose repr says nothing.
             self.trace("full", "SUT model response",
                        {"turn": self.llm_calls, "generations": generations},
-                       excerpt=_response_excerpt(generations))
+                       excerpt=_response_excerpt(generations), reasoning=_reasoning_excerpt(generations))
         super().on_llm_end(response, **kwargs)
 
     def close_unanswered_turn(self, error: str) -> None:
@@ -338,6 +352,8 @@ class ForcedToolChoiceRelaxed(ChatLiteLLM):
     """
 
     tool_choice_override: str | None = None
+    #: How many of the most recent assistant turns go back with their reasoning; None for every one.
+    reasoning_turns: int | None = REASONING_TURNS_SENT_BACK
 
     def bind_tools(self, tools, tool_choice=None, **kwargs):
         if self.tool_choice_override is not None and tool_choice in (None, "any", "required"):
@@ -357,14 +373,16 @@ class ForcedToolChoiceRelaxed(ChatLiteLLM):
         vLLM reads only `reasoning` from a request message, so that reasoning never reached
         the chat template, and the model saw a run of empty think blocks as the LiteLLM loop
         did (sut.common.messages.REASONING_KEY). Here the reasoning moves to that key and
-        stays on the last REASONING_TURNS_SENT_BACK assistant turns only, as in the loop.
+        stays on the last `reasoning_turns` assistant turns only, REASONING_TURNS_SENT_BACK
+        unless the subject says otherwise, as in the loop.
         """
         message_dicts, params = super()._create_message_dicts(messages, stop)
         for message in message_dicts:
             reasoning = message.pop("reasoning_content", None)
             if message.get("role") == "assistant" and reasoning:
                 message[REASONING_KEY] = reasoning
-        keep_recent_reasoning(message_dicts, REASONING_TURNS_SENT_BACK)
+        if self.reasoning_turns is not None:
+            keep_recent_reasoning(message_dicts, self.reasoning_turns)
         return message_dicts, params
 
 
@@ -378,6 +396,9 @@ class LangChainRepairAgent:
     subject_dir = Path(__file__).resolve().parent
     #: What an episode's ANI calls go through. A subject built on this one may name its own.
     adapter_class: ClassVar[type[LangChainANIAdapter]] = LangChainANIAdapter
+    #: How many of the most recent assistant turns go back to the model with their reasoning; None for
+    #: every one of them.
+    reasoning_turns_sent_back: ClassVar[int | None] = REASONING_TURNS_SENT_BACK
 
     def __init__(
         self,
@@ -444,6 +465,7 @@ class LangChainRepairAgent:
         if self.config.temperature is not None:
             kwargs["temperature"] = self.config.temperature
         kwargs["tool_choice_override"] = self.config.tool_choice
+        kwargs["reasoning_turns"] = self.reasoning_turns_sent_back
         return ForcedToolChoiceRelaxed(**kwargs)
 
     def invoke(self, task_json: str) -> str:
@@ -667,9 +689,11 @@ class LangChainRepairAgent:
                     "tool_result_chars": self.config.tool_result_chars,
                     "context_budget_chars": self.config.context_budget_chars,
                     "max_consecutive_rejections": self.config.max_consecutive_rejections,
-                    # How many past turns went back with their reasoning; unknown for a
-                    # supplied model, which builds its own requests.
-                    "reasoning_turns_sent_back": REASONING_TURNS_SENT_BACK if self.model is None else None,
+                    # How many past turns went back with their reasoning ("all" for every
+                    # one); unknown for a supplied model, which builds its own requests.
+                    "reasoning_turns_sent_back": (
+                        None if self.model is not None else
+                        "all" if self.reasoning_turns_sent_back is None else self.reasoning_turns_sent_back),
                     # How thinking was requested and which mechanism the model
                     # family resolved to, so a result can be read without
                     # inferring it from the model name.

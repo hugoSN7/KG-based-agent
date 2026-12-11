@@ -67,6 +67,12 @@ sqc = Namespace("http://example.org/sqc/")  # SPARQL query check
 
 def sparql_query_to_dict(sparql_query: str, sparql_endpoint: str) -> EndpointsSchemaDict:
     """Convert a SPARQL query string to a dictionary of triples looking like dict[endpoint][subject][predicate] = list[object]"""
+    return algebra_to_dict(prepareQuery(sparql_query).algebra, sparql_endpoint)
+
+
+def algebra_to_dict(algebra: Any, sparql_endpoint: str) -> EndpointsSchemaDict:
+    """The triples of a parsed query's or update's algebra, as `sparql_query_to_dict` gives a query's. KG_sparql_full
+    (2026-12-09): split from it, so that the patterns and templates of an update are checked as a query's are."""
     query_dict: EndpointsSchemaDict = defaultdict(SchemaDict)
     path_var_count = 1
 
@@ -144,7 +150,7 @@ def sparql_query_to_dict(sparql_query: str, sparql_endpoint: str) -> EndpointsSc
             for item in node:
                 extract_triples(item, endpoint)
 
-    extract_triples(prepareQuery(sparql_query).algebra, sparql_endpoint)
+    extract_triples(algebra, sparql_endpoint)
     return query_dict
 
 
@@ -153,8 +159,10 @@ def validate_sparql_with_void(
     endpoint_url: str,
     prefix_converter: curies.Converter | None = None,
     endpoints_void_dict: EndpointsSchemaDict | None = None,
+    query_dict: EndpointsSchemaDict | None = None,
 ) -> set[str]:
-    """Validate SPARQL query using the VoID description of endpoints. Returns a set of human-readable error messages."""
+    """Validate SPARQL query using the VoID description of endpoints. Returns a set of human-readable error messages.
+    KG_sparql_full: `query_dict`, the query's triples already extracted (`algebra_to_dict`), for an update."""
     if prefix_converter is None:
         prefix_converter = get_prefix_converter(get_prefixes_for_endpoint(endpoint_url))
     if endpoints_void_dict is None:
@@ -261,11 +269,12 @@ def validate_sparql_with_void(
         return issues
 
     issues_msgs: set[str] = set()
-    try:
-        query_dict = sparql_query_to_dict(query, endpoint_url)
-    except Exception as e:
-        issues_msgs.add(f"Error parsing the SPARQL query: {e!s}")
-        return issues_msgs
+    if query_dict is None:
+        try:
+            query_dict = sparql_query_to_dict(query, endpoint_url)
+        except Exception as e:
+            issues_msgs.add(f"Error parsing the SPARQL query: {e!s}")
+            return issues_msgs
 
     # Go through the query BGPs and check if they match the VoID description
     for endpoint, subj_dict in query_dict.items():

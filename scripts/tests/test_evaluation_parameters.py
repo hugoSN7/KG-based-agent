@@ -670,3 +670,28 @@ def test_failure_classes_count_the_failures_and_keep_the_unmeasurable_apart(monk
     assert classes["failed"] == 3
     assert classes["classes"] == {"diagnosis": 1, "not_expressible": 1, "unmeasured": 1}
     assert classes["apply_logged"] == 1 and classes["refusal_kinds"] == {"not_expressible": 2}
+
+
+def test_a_sparql_update_to_the_faulty_device_is_going_to_it():
+    """KG_sparql_full (3.0.0) edits the graph in one SPARQL update: the individuals are
+    named inside its text, by default-prefix name or full IRI, not in arguments of their own."""
+    update = ('PREFIX : <http://example.org/net#>\n'
+              '# eth1 of :leaf1 back up\n'
+              'DELETE { :L1Interface_firewall_eth1 :interfaceAdminStatus "down" }\n'
+              'INSERT { :L1Interface_firewall_eth1 :interfaceAdminStatus "up" . '
+              '<http://example.org/net#Route_leaf10_default_10_9_0_0_24> rdfs:label "app1 fe80::a1" }\n'
+              'WHERE { :L1Interface_firewall_eth1 ?p ?o . }')
+    segments = EP.graph_edit_segments({"ani_operations": [
+        op("execute_sparql_update", arguments={"sparql_update": update})]})
+    assert {"L1Interface", "firewall", "eth1", "Route", "leaf10"} <= segments
+    # Neither a comment, a literal nor another prefix's name names an individual.
+    assert not {"leaf1", "app1", "a1", "label", "rdfs"} & segments
+    assert EP.graph_edit_segments({"ani_operations": [
+        op("execute_sparql_query", arguments={"sparql_query": "SELECT * { :Device_fw ?p ?o }"})]}) == set()
+
+
+def test_the_sparql_tools_are_bucketed():
+    assert EP.action_bucket("execute_sparql_update") == "model_graph"
+    assert EP.action_bucket("execute_sparql_query") == "check_config"
+    assert {EP.action_bucket(name) for name in EP.SPARQL_SEARCH_TOOLS} == {"search"}
+    assert EP.action_bucket("apply_graph_to_network") == "apply_config"
