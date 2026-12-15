@@ -109,15 +109,15 @@ ORDER BY ?type
     schema:target <urn:kg-sparql:network-kg> .
 
 ex:object_facts a sh:SPARQLExecutable, sh:SPARQLSelectExecutable ;
-    rdfs:comment "Every key of one object, by its id (here the interface firewall:eth1.100), with each value; a part written in place (a blank node) is opened one level. Matching the :id string works for any id, one with a space or a slash included."@en ;
+    rdfs:comment "Every key of one object, by its id (here the interface firewall:eth1.100), with each value; a part written in place (a rule, a routing instance), which has no id, is opened one level. Matching the :id string works for any id, one with a space or a slash included."@en ;
     sh:prefixes ex:prefixes ;
     sh:select """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>
 SELECT ?key ?value ?part_key ?part_value WHERE {
   ?object :id "firewall:eth1.100" ;
     ?key ?value .
   OPTIONAL {
-    FILTER(isBlank(?value))
     ?value ?part_key ?part_value .
+    FILTER NOT EXISTS { ?value :id ?part_id }
   }
 }
 ORDER BY ?key ?part_key

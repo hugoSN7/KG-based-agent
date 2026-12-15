@@ -3,7 +3,7 @@ one ShEx shape per class.
 
 The documents are those of sparql-llm's own indexing (`sparql_llm/loaders`): each example of `EXAMPLES_FILE`, its
 question embedded and its query as the answer; each update example of the vocabulary's `update_examples_file`
-(KG_sparql_full's, `examples/network_update_examples.ttl`; KG_sparql_simple has none), the change it makes embedded
+(KG_sparql_full's, `examples/network_update_examples.ttl`, or KG_sparql_simple's own), the change it makes embedded
 and its update as the answer, a type of its own (`UPDATES`); each class of the schema (`sparql.base_schema`), its
 label and its comment embedded and its ShEx shape as the answer. A search reads the documents of one type. They are stored in `directory` and searched by sparql-llm's hybrid
 search (dense vectors and BM25, fused by RRF, `sparql_llm/vectordb.py`: LanceDB's, done without LanceDB since

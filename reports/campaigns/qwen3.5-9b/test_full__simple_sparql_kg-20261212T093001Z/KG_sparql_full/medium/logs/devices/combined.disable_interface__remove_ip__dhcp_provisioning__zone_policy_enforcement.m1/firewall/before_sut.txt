@@ -1,0 +1,802 @@
+firewall {
+    global-options {
+        state-policy {
+            established {
+                action accept
+            }
+            related {
+                action accept
+            }
+        }
+    }
+    group {
+        address-group SRV-DNS {
+            address 10.0.3.53
+        }
+        address-group SRV-FTP {
+            address 172.16.1.10
+        }
+        address-group SRV-DNS-DMZ {
+            address 172.16.3.53
+        }
+        network-group BMS {
+            network 10.0.2.0/24
+        }
+        network-group CORP {
+            network 10.0.0.0/24
+        }
+        network-group GUESTS {
+            network 10.0.4.0/24
+        }
+        network-group VOIP {
+            network 10.0.1.0/24
+        }
+    }
+    ipv4 {
+        name DMZ-INTRA {
+            default-action drop
+            rule 10 {
+                action accept
+                description "ALLOW-DNS-dmz-udp dst=SRV-DNS-DMZ"
+                destination {
+                    group {
+                        address-group SRV-DNS-DMZ
+                    }
+                    port 53
+                }
+                protocol udp
+            }
+            rule 15 {
+                action accept
+                description "ALLOW-DNS-dmz-tcp dst=SRV-DNS-DMZ"
+                destination {
+                    group {
+                        address-group SRV-DNS-DMZ
+                    }
+                    port 53
+                }
+                protocol tcp
+            }
+            rule 20 {
+                action accept
+                description ALLOW-UTILS-junos-ping
+                protocol icmp
+            }
+        }
+        name DMZ-LOCAL {
+            default-action drop
+            rule 20 {
+                action accept
+                description ALLOW-GATEWAY-ping
+                protocol icmp
+            }
+        }
+        name DMZ-UNTRUST {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-HTTP-junos-http
+                destination {
+                    port 80
+                }
+                protocol tcp
+            }
+            rule 20 {
+                action accept
+                description ALLOW-HTTP-junos-https
+                destination {
+                    port 443
+                }
+                protocol tcp
+            }
+            rule 30 {
+                action accept
+                description ALLOW-HTTP-junos-http-ext
+                destination {
+                    port 8080
+                }
+                protocol tcp
+            }
+            rule 40 {
+                action accept
+                description ALLOW-UTILS-junos-ping
+                protocol icmp
+            }
+            rule 50 {
+                action accept
+                description ALLOW-UTILS-junos-dns-tcp
+                destination {
+                    port 53
+                }
+                protocol tcp
+            }
+            rule 60 {
+                action accept
+                description ALLOW-UTILS-junos-dns-udp
+                destination {
+                    port 53
+                }
+                protocol udp
+            }
+        }
+        name LOCAL-OUT {
+            default-action accept
+            description "Router own outbound traffic (unfiltered, as before the local zone)"
+        }
+        name MGMT-LOCAL {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-MGMT-ssh
+                destination {
+                    port 22
+                }
+                protocol tcp
+            }
+            rule 20 {
+                action accept
+                description ALLOW-MGMT-https-api
+                destination {
+                    port 443
+                }
+                protocol tcp
+            }
+            rule 30 {
+                action accept
+                description ALLOW-MGMT-ping
+                protocol icmp
+            }
+        }
+        name SITE-LOCAL {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-SITE-ping
+                protocol icmp
+            }
+        }
+        name TRUST-DMZ {
+            default-action drop
+            rule 10 {
+                action accept
+                description "ACCES-FTP-junos-ftp dst=SRV-FTP"
+                destination {
+                    group {
+                        address-group SRV-FTP
+                    }
+                    port 21
+                }
+                protocol tcp
+            }
+            rule 15 {
+                action accept
+                description "ACCES-SFTP-ssh dst=SRV-FTP"
+                destination {
+                    group {
+                        address-group SRV-FTP
+                    }
+                    port 22
+                }
+                protocol tcp
+            }
+            rule 20 {
+                action accept
+                description "ACCES-FTP-junos-ping dst=SRV-FTP"
+                destination {
+                    group {
+                        address-group SRV-FTP
+                    }
+                }
+                protocol icmp
+            }
+            rule 30 {
+                action accept
+                description ALLOW-NFS-APP-NFSv4
+                destination {
+                    port 2049
+                }
+                protocol tcp
+            }
+            rule 40 {
+                action accept
+                description ALLOW-PING-junos-ping
+                protocol icmp
+            }
+            rule 50 {
+                action accept
+                description ALLOW-WEB-junos-http
+                destination {
+                    port 80
+                }
+                protocol tcp
+            }
+            rule 60 {
+                action accept
+                description "ACCES-DNS-udp dst=SRV-DNS-DMZ"
+                destination {
+                    group {
+                        address-group SRV-DNS-DMZ
+                    }
+                    port 53
+                }
+                protocol udp
+            }
+            rule 65 {
+                action accept
+                description "ACCES-DNS-tcp dst=SRV-DNS-DMZ"
+                destination {
+                    group {
+                        address-group SRV-DNS-DMZ
+                    }
+                    port 53
+                }
+                protocol tcp
+            }
+        }
+        name TRUST-INTRA {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-CORP-to-BMS
+                destination {
+                    group {
+                        network-group BMS
+                    }
+                }
+                source {
+                    group {
+                        network-group CORP
+                    }
+                }
+            }
+            rule 20 {
+                action accept
+                description ALLOW-CORP-to-VOIP
+                destination {
+                    group {
+                        network-group VOIP
+                    }
+                }
+                source {
+                    group {
+                        network-group CORP
+                    }
+                }
+            }
+            rule 30 {
+                action accept
+                description "ALLOW-DNS-infra-udp dst=SRV-DNS"
+                destination {
+                    group {
+                        address-group SRV-DNS
+                    }
+                    port 53
+                }
+                protocol udp
+            }
+            rule 35 {
+                action accept
+                description "ALLOW-DNS-infra-tcp dst=SRV-DNS"
+                destination {
+                    group {
+                        address-group SRV-DNS
+                    }
+                    port 53
+                }
+                protocol tcp
+            }
+            rule 40 {
+                action accept
+                description ALLOW-UTILS-junos-ping
+                protocol icmp
+            }
+        }
+        name TRUST-LOCAL {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-DHCP-server
+                destination {
+                    port 67
+                }
+                protocol udp
+            }
+            rule 20 {
+                action accept
+                description ALLOW-GATEWAY-ping
+                protocol icmp
+            }
+        }
+        name TRUST-SITE {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-CORP-to-SITE
+                source {
+                    group {
+                        network-group CORP
+                    }
+                }
+            }
+            rule 20 {
+                action accept
+                description ALLOW-BMS-to-SITE
+                source {
+                    group {
+                        network-group BMS
+                    }
+                }
+            }
+            rule 40 {
+                action accept
+                description ALLOW-UTILS-junos-ping
+                protocol icmp
+            }
+        }
+        name TRUST-UNTRUST {
+            default-action drop
+            rule 10 {
+                action accept
+                description ALLOW-INTERNET-junos-http
+                destination {
+                    port 80
+                }
+                protocol tcp
+            }
+            rule 20 {
+                action accept
+                description ALLOW-INTERNET-junos-https
+                destination {
+                    port 443
+                }
+                protocol tcp
+            }
+            rule 30 {
+                action accept
+                description ALLOW-INTERNET-junos-http-ext
+                destination {
+                    port 8080
+                }
+                protocol tcp
+            }
+            rule 40 {
+                action accept
+                description ALLOW-UTILS-junos-ping
+                protocol icmp
+            }
+            rule 50 {
+                action accept
+                description ALLOW-UTILS-junos-dns-tcp
+                destination {
+                    port 53
+                }
+                protocol tcp
+            }
+            rule 60 {
+                action accept
+                description ALLOW-UTILS-junos-dns-udp
+                destination {
+                    port 53
+                }
+                protocol udp
+            }
+        }
+    }
+    zone DMZ {
+        default-action drop
+        from LOCAL {
+            firewall {
+                name LOCAL-OUT
+            }
+        }
+        from TRUST {
+            firewall {
+                name TRUST-DMZ
+            }
+        }
+        interface eth3
+        interface eth4
+        interface eth5
+        intra-zone-filtering {
+            firewall {
+                name DMZ-INTRA
+            }
+        }
+    }
+    zone LOCAL {
+        default-action drop
+        from DMZ {
+            firewall {
+                name DMZ-LOCAL
+            }
+        }
+        from MGMT {
+            firewall {
+                name MGMT-LOCAL
+            }
+        }
+        from SITE {
+            firewall {
+                name SITE-LOCAL
+            }
+        }
+        from TRUST {
+            firewall {
+                name TRUST-LOCAL
+            }
+        }
+        local-zone
+    }
+    zone MGMT {
+        default-action drop
+        from LOCAL {
+            firewall {
+                name LOCAL-OUT
+            }
+        }
+        interface eth0
+    }
+    zone SITE {
+        default-action drop
+        from LOCAL {
+            firewall {
+                name LOCAL-OUT
+            }
+        }
+        from TRUST {
+            firewall {
+                name TRUST-SITE
+            }
+        }
+        interface eth7
+    }
+    zone TRUST {
+        default-action drop
+        from LOCAL {
+            firewall {
+                name LOCAL-OUT
+            }
+        }
+        interface eth1.100
+        interface eth1.110
+        interface eth2.130
+        interface eth2.140
+        intra-zone-filtering {
+            firewall {
+                name TRUST-INTRA
+            }
+        }
+    }
+    zone UNTRUST {
+        default-action drop
+        from DMZ {
+            firewall {
+                name DMZ-UNTRUST
+            }
+        }
+        from LOCAL {
+            firewall {
+                name LOCAL-OUT
+            }
+        }
+        from TRUST {
+            firewall {
+                name TRUST-UNTRUST
+            }
+        }
+        interface eth6
+    }
+}
+interfaces {
+    ethernet eth0 {
+        description "Management Interface"
+        ipv6 {
+            address {
+                no-default-link-local
+            }
+        }
+    }
+    ethernet eth1 {
+        description "Trunk to switch-access-1, VLANs 100,110"
+        vif 100 {
+            address 10.0.0.1/24
+            description "CORP gateway KG_VLAN_100"
+            disable
+        }
+        vif 110 {
+            address 10.0.1.1/24
+            description "VOIP gateway KG_VLAN_110"
+        }
+    }
+    ethernet eth2 {
+        description "Trunk to switch-access-2, VLANs 120,130,140"
+        vif 120 {
+            address 10.0.2.1/24
+            description "BMS gateway KG_VLAN_120"
+        }
+        vif 130 {
+            address 10.0.3.1/24
+            description "INFRA gateway KG_VLAN_130"
+        }
+        vif 140 {
+            description "GUESTS gateway KG_VLAN_140"
+        }
+    }
+    ethernet eth3 {
+        address 172.16.2.254/24
+        description "DMZ web-server segment"
+    }
+    ethernet eth4 {
+        address 172.16.1.254/24
+        description "DMZ SFTP-server segment"
+    }
+    ethernet eth5 {
+        address 172.16.3.254/24
+        description "DMZ DNS-server segment"
+    }
+    ethernet eth6 {
+        address 192.168.122.202/24
+        description "Untrust / Internet segment"
+    }
+    ethernet eth7 {
+        address 10.255.254.0/31
+        description "WAN to the remote site, through router-wan"
+    }
+    loopback lo {
+    }
+}
+nat {
+    source {
+        rule 100 {
+            description "KG NAT MASQ trust->untrust"
+            outbound-interface {
+                name eth6
+            }
+            source {
+                address 10.0.0.0/8
+            }
+            translation {
+                address masquerade
+            }
+        }
+        rule 200 {
+            description "KG NAT NAT-INTERNET DMZ->untrust"
+            outbound-interface {
+                name eth6
+            }
+            source {
+                address 172.16.0.0/16
+            }
+            translation {
+                address masquerade
+            }
+        }
+    }
+}
+pki {
+    ca clab {
+        certificate MIIDjTCCAnWgAwIBAgICB+MwDQYJKoZIhvcNAQELBQAwWDELMAkGA1UEBhMCVVMxCTAHBgNVBAcTADEVMBMGA1UEChMMY29udGFpbmVybGFiMQkwBwYDVQQLEwAxHDAaBgNVBAMME2NhbXB1c19zbWFsbCBsYWIgQ0EwHhcNMjYxMjEyMTEyNDA3WhcNMjcxMjEyMTEyNDA3WjBYMQswCQYDVQQGEwJVUzEJMAcGA1UEBxMAMRUwEwYDVQQKEwxjb250YWluZXJsYWIxCTAHBgNVBAsTADEcMBoGA1UEAwwTY2FtcHVzX3NtYWxsIGxhYiBDQTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALmxkyxdv/GSne73jCIxRFXBMiMAgXTYMxtavMluUVYwvLlUhBoZCzDEzQnmcMReSxhKaYiCa7Ukk7QSh/042WtZ2SPyfPTDA6TlNbAlTJYIlefXG8BGILHvJSwNV51qg/YQuVfIvhlT6U77n9TLZjyqU68Ry1+6SJ3bTMXmMP281AO62jnmd0Ls2LcJUIkvTXgpnk9BvvIgvWc2NzpJCbMoxQQJgihjvEe6Lw7m/GEq2LywX1dTQsqwr9cskv4FDGDNLtAyLPd8cKDQLjmwoUf7nUtzaT+j3MimqW2ic09zxhw2AvC5b8ZNXtbcTmMkPRvbRxgJs/E7qyFGb1/uPGkCAwEAAaNhMF8wDgYDVR0PAQH/BAQDAgKEMB0GA1UdJQQWMBQGCCsGAQUFBwMCBggrBgEFBQcDATAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBTVX1qodYOpZi2WtHHPX+jIwnaRhjANBgkqhkiG9w0BAQsFAAOCAQEAAqDi7aVqmp1I06dJzjN32BHva1BXCfx8LrcNZi+frE+uVZuNDfUe72KMN/LyNEAvlOqaRp8d7S+v7v+Y4YKBX6BEyXoWQnDFPcCSAks6eqWyFV/fXYyu26iF4Xa8dMPIY/cSXso2QNJBJpkHFKgkArwnW5+YbV2nb7ML80RFaEkd/AP0C0ak0mXq+b6oSVgNvC5qMG5VsgkdBwV2K4QViinhy14BjyxF7V4QOyXbuwAx3hwCEe8dTiciFm0Zt8E4EMHCMffsJAW3de6ML+JnKhj0hIHJMKXMZ6olbcTRDc5ICM3w+GaH6Z4wIKykivdzhP7JqC3VAqYrvVoK/Aui5A==
+    }
+    certificate self {
+        certificate MIID5jCCAs6gAwIBAgICBnowDQYJKoZIhvcNAQELBQAwWDELMAkGA1UEBhMCVVMxCTAHBgNVBAcTADEVMBMGA1UEChMMY29udGFpbmVybGFiMQkwBwYDVQQLEwAxHDAaBgNVBAMME2NhbXB1c19zbWFsbCBsYWIgQ0EwHhcNMjYxMjEyMTEyNDA4WhcNMjcxMjEyMTEyNDA4WjBdMQswCQYDVQQGEwJVUzEJMAcGA1UEBxMAMRUwEwYDVQQKEwxjb250YWluZXJsYWIxCTAHBgNVBAsTADEhMB8GA1UEAwwYZmlyZXdhbGwuY2FtcHVzX3NtYWxsLmlvMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtYzS+54Q0f70LRKlLfINymVIdKwg7Wo1Kch5qYx8137ICL4+ULpt9Xm+eX/W7dfSTgcOi7naY3SozvsgvOqjyob6XtpUsOH5jrmH1AB7QJ5PurLH5Npc7HiFpvT2fuDJYHGUBARFjboR2JnEj0rjp8WjE9BjgxLvGPJ9v8dRaUP4R77p6Vhnjmegojvot3TnA/hUNkVfcQQvG12ezu0/32CEI1nsaKWbOxvcvNviAXVTo9QK06QgfSg7bwfyVIjVOUGBq9T9+A+0sDohN2d2yNBe5FAWl0nmASKjjmP+3nqALWhst53xTyv4r4byZrqZ5AglH98bcQ1IATb/C67yWQIDAQABo4G0MIGxMA4GA1UdDwEB/wQEAwIFoDAdBgNVHSUEFjAUBggrBgEFBQcDAgYIKwYBBQUHAwEwDgYDVR0OBAcEBQECAwQGMB8GA1UdIwQYMBaAFNVfWqh1g6lmLZa0cc9f6MjCdpGGME8GA1UdEQRIMEaCCGZpcmV3YWxsghpjbGFiLWNhbXB1c19zbWFsbC1maXJld2FsbIIYZmlyZXdhbGwuY2FtcHVzX3NtYWxsLmlvhwSsHAANMA0GCSqGSIb3DQEBCwUAA4IBAQBFey6GLJrXUwearKk18uy9n/SZ9H2BKopK37JEzYCzX9vpWmzwg6Do3roA+WTZf1BGzgZvsm0SfnxtNoFQ6T+QImXCOiKZNES5qMv23QN2MmpOQR1JMWXMLqDbdQ8g/46ARVvIAiIUD7GVXG0wXS+5HzkTNK9Wj0jh2BgGQdYu+bdUAVDBtoJF9cN76SQsfNGhP4HAAi1QZIaxigbAIBm0BY2xLV6MekVlld9PXZuRxZ++vZC9mgQndwz8r1YpcxHmDorQgJlRhvioNB6EDEIJgLm/c3AOZC7NnvKLtV3MjZ2cuXGhaIALApQvw7ZaWTXlO/VBNGrjJPZ2ckXa4tKt
+        private {
+            key MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC1jNL7nhDR/vQtEqUt8g3KZUh0rCDtajUpyHmpjHzXfsgIvj5Qum31eb55f9bt19JOBw6LudpjdKjO+yC86qPKhvpe2lSw4fmOuYfUAHtAnk+6ssfk2lzseIWm9PZ+4MlgcZQEBEWNuhHYmcSPSuOnxaMT0GODEu8Y8n2/x1FpQ/hHvunpWGeOZ6CiO+i3dOcD+FQ2RV9xBC8bXZ7O7T/fYIQjWexopZs7G9y82+IBdVOj1ArTpCB9KDtvB/JUiNU5QYGr1P34D7SwOiE3Z3bI0F7kUBaXSeYBIqOOY/7eeoAtaGy3nfFPK/ivhvJmupnkCCUf3xtxDUgBNv8LrvJZAgMBAAECggEAGWVPGBp20OFAp9NtXr1212KOnZ98ZamPMT6VYjXAOubFtY9jKSjC++0hS16qIpAnn3mWO85uMa5edMGlRTfvXIPAHyecZDfgEGp8iRfeJd5fWcbrdmRjTkLXs1Cd8IaiNMb+hQdR8W7fUzTDTaYUrWHUm49xdCLgZlV5aKvJhBdc75zfJnuOVt59iuoy513I0Zs/8mtuHy7Li6ykJOEA/ybcoBm+ElnhE7/vid3AVlf2RY7aj16gYqRFHhNv2HbNrW1yhfOCMgc+FhdaJlZJU3KBIiWfcUa7bj1ytcL+2muPG7j2TzmorW7bfLyjVvVNpnsHZqxG2qvIO3u07YIyzwKBgQDG5RAZWBcbwsDVFZNo/qh9GbXnoAaM8ONIPuZM0HBxFXjViKIK/gnnu/+/JTXslOnLTbZg+Jd3MLZs9PTXrKAFteBneH309lBq5oN/qnHO23KLJ1YnSzMhyXaCZtgUKngj5kHeis6Z4QNUWT0nzdUWTjF5luoYY622v3Efoi/2IwKBgQDprOmE5Tuh4CcuebfusWSnemtDOcMZv0+AdkjGWxwYC319kdBhMolmBAf83sAh58vlVtMPLKBZHoSbS4ztj2pOvuzhh7azg6QO9IYTweuuqh1RlzqXi+uE7UUzSSXySX4mZzvx4ASOCNjLG6D79yqcWLv2nnRDoTBnvUkmPLcXUwKBgQC5jPEb88Z7K5FiOSKwjQL60oWVdQEnc4NV3vhTKRH9LZ7w9urVfnIXMphA5qIL+FC0TeebR89mbpeBxnS00GLpcOfNH+fCJBiZ4jtDWuuZo7iUgToqpkkpeB2LQg7LoWM7epBw4OYlQHousqIPBEOK75/QYy45WqSxHKCYdmJwKQKBgHCzLI0j4fbYnQ0VN1ivxdPgfwsVOLuaQUW7xq2kE5ClOgjt4op+TTYei5ux8whnOzeJAJI4+7z/swUTEw0gNi10d9ruEXfS7bUoyeGNjZXYBfvr7B5bJWQe61ko1lxchbMP5yFo4cl/CtAqqyHau3pccYsoMPrNKwNdj4IZllRxAoGAMPb/ecqWF98GubTUlA0G2EsP7rDjsRIlU+fVhxlJorpoujg3uCOScOw4eDj0lFDTHHYWtkERr+2afXTcs06jXYcoJs2aPEJb1TbX7Gj0s3yFalImU6wW045D3uMOsEgqcBSE6wIsgnkbIv5d0/dKt7Wbco4v5sfQAc2lPaWQ9bU=
+        }
+    }
+}
+protocols {
+    static {
+        route 0.0.0.0/0 {
+            next-hop 192.168.122.1 {
+            }
+        }
+        route 10.1.0.0/24 {
+            next-hop 10.255.254.1 {
+            }
+        }
+    }
+}
+qos {
+    interface eth1 {
+        egress QOS-UPLINK-ACC1
+    }
+    interface eth2 {
+        egress QOS-UPLINK-ACC2
+    }
+    policy {
+        shaper QOS-UPLINK-ACC1 {
+            bandwidth 1gbit
+            class 100 {
+                bandwidth 50%
+                description CORP-USERS
+                match CORP {
+                    vif 100
+                }
+                priority 2
+            }
+            class 110 {
+                bandwidth 15%
+                ceiling 100%
+                description VOIP
+                match VOIP {
+                    vif 110
+                }
+                priority 1
+            }
+            default {
+                bandwidth 1%
+                priority 6
+            }
+            description "KG CoS eth1 - deterministic VyOS shaper"
+        }
+        shaper QOS-UPLINK-ACC2 {
+            bandwidth 1gbit
+            class 120 {
+                bandwidth 10%
+                description BMS-DEVICES
+                match BMS {
+                    vif 120
+                }
+                priority 4
+            }
+            class 140 {
+                bandwidth 25%
+                description GUESTS
+                match GUESTS {
+                    vif 140
+                }
+                priority 5
+            }
+            default {
+                bandwidth 1%
+                priority 6
+            }
+            description "KG CoS eth2 - deterministic VyOS shaper"
+        }
+    }
+}
+service {
+    dhcp-server {
+        shared-network-name KG_VLAN_100 {
+            subnet 10.0.0.0/24 {
+                lease 86400
+                option {
+                    default-router 10.0.0.1
+                    domain-name campus.lab
+                    name-server 10.0.3.53
+                }
+                static-mapping host-access-1 {
+                    ip-address 10.0.0.150
+                    mac 02:00:0a:00:00:96
+                }
+                subnet-id 100
+            }
+        }
+        shared-network-name KG_VLAN_110 {
+            subnet 10.0.1.0/24 {
+                lease 86400
+                option {
+                    default-router 10.0.1.1
+                    domain-name campus.lab
+                    name-server 10.0.3.2
+                }
+                static-mapping host-access-2 {
+                    ip-address 10.0.1.150
+                    mac 02:00:0a:00:01:96
+                }
+                subnet-id 110
+            }
+        }
+        shared-network-name KG_VLAN_120 {
+            subnet 10.0.2.0/24 {
+                lease 86400
+                option {
+                    default-router 10.0.2.1
+                    domain-name campus.lab
+                    name-server 10.0.3.53
+                }
+                static-mapping host-access-3 {
+                    ip-address 10.0.2.150
+                    mac 02:00:0a:00:02:96
+                }
+                subnet-id 120
+            }
+        }
+        shared-network-name KG_VLAN_140 {
+            subnet 10.0.4.0/24 {
+                lease 86400
+                option {
+                    default-router 10.0.4.1
+                    domain-name campus.lab
+                    name-server 10.0.3.53
+                }
+                static-mapping host-access-4 {
+                    ip-address 10.0.4.150
+                    mac 02:00:0a:00:04:96
+                }
+                subnet-id 140
+            }
+        }
+    }
+    https {
+        api {
+            keys {
+                id admin {
+                    key admin
+                }
+            }
+        }
+        certificates {
+            ca-certificate clab
+            certificate self
+        }
+        listen-address 0.0.0.0
+    }
+    lldp {
+        interface eth1 {
+        }
+        interface eth2 {
+        }
+    }
+    ntp {
+        allow-client {
+            address 127.0.0.0/8
+            address 169.254.0.0/16
+            address 10.0.0.0/8
+            address 172.16.0.0/12
+            address 192.168.0.0/16
+            address ::1/128
+            address fe80::/10
+            address fc00::/7
+        }
+        server time1.vyos.net {
+        }
+        server time2.vyos.net {
+        }
+        server time3.vyos.net {
+        }
+    }
+    ssh {
+        listen-address 0.0.0.0
+    }
+}
+system {
+    config-management {
+        commit-revisions 100
+    }
+    conntrack {
+        modules {
+            ftp
+            nfs
+            sip
+            tftp
+        }
+    }
+    console {
+        device ttyS0 {
+            speed 115200
+        }
+    }
+    host-name firewall
+    login {
+        user admin {
+            authentication {
+                encrypted-password $6$rounds=656000$dm1SkRoF0O1Gp0ji$P30TRWtGX8cw.BaVoFzbz0.NBxvGkbFDBep4HloQSXgejhLt59v1LWv8CePXYoNV.u7ieGXkXMizNfyMqP6oZ1
+                public-keys clab {
+                    key AAAAC3NzaC1lZDI1NTE5AAAAIGhI/4DJeIX2GhOle6OsHfora8nXBUm2HHgQw1f2XeOF
+                    type ssh-ed25519
+                }
+            }
+        }
+    }
+    syslog {
+        global {
+            facility all {
+                level info
+            }
+            facility local7 {
+                level debug
+            }
+        }
+    }
+}

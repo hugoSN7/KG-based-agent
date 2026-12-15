@@ -14,9 +14,8 @@ applies the graph to the network once (`apply_graph_to_network`): the compiler
 ([graph_management/kg2network](graph_management/kg2network/)) turns the difference between the graph built before
 its first turn and the edited graph into device commands, sent as one transaction. The ANI's writes
 (`update_config`, `update_object`, `rollback_config`) are not offered.
-[KG_sparql_simple](../KG_sparql_simple/) is the 2.x subject with the graph rewritten in the simple ontology
-(simpleV2). It reads the graph and changes the devices, and it is unchanged by 3.0.0
-(`tests/test_simple_unchanged.py` in its folder holds it there).
+[KG_sparql_simple](../KG_sparql_simple/) does the same on the graph rewritten in the simple ontology (simpleV2), graph
+only since its own 3.0.0 (2026-12-11). It is a subclass: a change here to the writes or the apply changes it too.
 
 | KG_full_context | here |
 |---|---|
@@ -98,14 +97,25 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
    - a name of another prefix written after `:` (`:rdfs:label`, valid SPARQL for a predicate no graph holds) is read
      with that prefix (`rdfs:label`), and the answer says so (`rewritten`);
    - a missing prefix is declared, and the query run is given back (`query_run`);
-   - a syntax error, an update (`INSERT`, `DELETE`, `LOAD`, `CLEAR`…) and a `SERVICE` are refused before GraphDB;
+   - a syntax error, an update (`INSERT`, `DELETE`, `LOAD`, `CLEAR`…) and a `SERVICE` are refused before GraphDB.
+     A syntax error says where rdflib's parser really stops, in the model's own lines (rdflib names the start of
+     the block it could not read), and the rule of SPARQL the text breaks, for the forms the model wrote in the
+     campaign test_full_sparql_kg-20261211T133209Z, where 416 of 872 texts did not parse
+     ([parse_errors.py](verifications/syntaxical/parse_errors.py)): a second `WHERE`, `?d/ipForwarding`, a
+     predicate without its prefix, a function SPARQL has not (`STREND(`), `[name]`, `<>` for "different from", a
+     line left without `.`, a triple of four terms, a test outside the braces of `WHERE`;
    - a named inverse the graph never stores, used as a step (`?t :macTableOf ?d`, `:belongsTo/:hosts`), is read as
      the relation it is the inverse of walked backwards (`?t ^:hasMACTable ?d`, `:belongsTo/^:hostedOn`), and the
      answer says so (`inverted`). Only where `^` can stand: not a term of `VALUES` or `FILTER`, a subject, a
      `CONSTRUCT` template, nor in a negated property set (`!:hosts`), where it would change what the set leaves out;
    - a class or predicate the schema does not hold is a warning (`schema_warnings`), and the query still runs;
    - a variable a SELECT projects and no pattern binds (`?interface` where the pattern binds `?iface`) is a warning
-     too (`unbound`): valid SPARQL, and a column empty in every row.
+     too (`unbound`): valid SPARQL, and a column empty in every row;
+   - a string written as a prefixed name (`FILTER(STR(?t) = ":Routing_Table_firewall_default")`), which no value of
+     the graph equals, is a warning (`iri_strings`): `STR()` of a node is its whole IRI;
+   - the patterns of a SELECT that fall into groups no variable, node IRI or `FILTER` links (`?l3 … OPTIONAL {
+     ?port :interfaceAdminStatus ?s }`) are a warning (`disjoint_patterns`): each row of one group is paired with
+     each row of the others. A subquery that gives one row (a total) is linked on purpose.
 
    It then runs on GraphDB without inference (`infer=false`, and the repository's ruleset is `empty`), within
    GraphDB's own `timeout` (60 s, `KG_SPARQL_FULL_QUERY_SECONDS`). A SELECT answers at most 200 rows, its IRIs written
@@ -125,7 +135,9 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
       whole graphs (`LOAD`, `CLEAR`, `DROP`, `CREATE`, `COPY`, `MOVE`, `ADD`) is refused, as are `GRAPH`, `WITH`,
       `USING` and `SERVICE`, a blank node, a variable in a `DATA` block or one the `WHERE` does not bind, a `:`
       name the ontology does not declare (with the closest names), a literal of the wrong datatype
-      (`:interfaceMtu "1500"`), and a language tag on a label. A named inverse is read backwards, as in a query.
+      (`:interfaceMtu "1500"`), and a language tag on a label. A named inverse is read backwards, as in a query. A
+      syntax error is said as in a query, with the forms of an update: two operations without `;`,
+      `DELETE WHERE { … } WHERE`, a `WHERE` after a `DATA` block, `LIMIT` in an update, a path in a template.
    2. A trial on a copy of the graph in rdflib ([graph_management/working_graph.py](graph_management/working_graph.py)),
       which gives the triples it adds and removes. An update that changes nothing is refused and says why: its
       `WHERE` matched nothing, or everything was already there.
@@ -139,11 +151,26 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
       - a deleted node still referenced;
       - an address whose network is not its subnet's prefix;
       - more than 80 triples or 12 nodes in one update.
-   4. The structural gate ([verifications/structural](verifications/structural/)): baseV2's SHACL shapes, the
-      generated ones, and the OWL disjointness axioms of [ontology/axiome_reasoner.ttl](ontology/axiome_reasoner.ttl)
-      converted to shapes, in one pyshacl pass. The gate is differential: only a violation that did not hold before
-      the update blocks it, and a violation it removes is named in the answer. The violations of the graph built
-      before the first turn are computed in the background while the model reads.
+   4. What the compiler of the network would refuse of the difference between the graph built before the first
+      turn and the graph the update leaves, without reading a device
+      ([graph_management/write_compiler.py](graph_management/write_compiler.py)): a changed fact the compiler's
+      registry neither represents, derives nor holds for metadata (a `:MACAddress` created with `:attachTo`), and a
+      subject the diff cannot judge. It is the compiler's own audit (`compile.audit_facts`), run at each write and
+      worded as the apply words it; a problem the graph before the update already had does not refuse it
+      (`kind: "compiler"`). In the campaign above every check kept such a write, and six applies of one episode refused it.
+   5. The structural gate ([verifications/structural](verifications/structural/)): baseV2's SHACL shapes, the
+      generated ones, the OWL disjointness axioms of [ontology/axiome_reasoner.ttl](ontology/axiome_reasoner.ttl)
+      converted to shapes, and the compiler's shapes
+      ([shapes/compiler_baseV2.ttl](verifications/structural/shapes/compiler_baseV2.ttl): a `:DHCPPool` has a
+      reservation and a `:dhcp_subnet_id`, without which the compiler does not create it), in one pyshacl pass. The
+      gate is differential: only a violation that did not hold before the update blocks it, and a violation it
+      removes is named in the answer. The violations of the graph built before the first turn are computed in the
+      background while the model reads. A shape judges a graph, not a change: a pool and its reservation are
+      written in one update, and the last reservation of a pool is replaced in one update too.
+
+   The ontology's shapes cannot say what the compiler writes: `:attachTo` on a `:MACAddress` is valid there, and
+   what the compiler refuses is mostly a change (a fact edited, deleted, a node re-keyed), which no shape of one
+   graph states. Its rules of one graph are shapes (step 5); its rules of a change are its own audit (step 4).
 
    A kept update is written to `<first graph>.edit_NNN/` (`graph.ttl`, `update.rq`, `delta.nt`, a manifest) and
    GraphDB is loaded from it. If that load fails, the previous graph is loaded again and the update is refused. The
@@ -185,15 +212,17 @@ its turn in `model_turns`. The judge counts it in no read or write category; a c
 `graph_call_limit` does, and a call past it is refused with `dispatched: false`. Each row holds `sparql`:
 - for a query: `query`, `fixed_query`, `rewritten` (each name read with its own prefix, as written and as read),
   `inverted` (each named inverse read backwards, as written and as read), `form`, `validation_errors`, `unbound`
-  (the variables selected and bound by no pattern), `shared_labels` (each label written for a node not selected that
-  several matched nodes carry: variable, label, how many nodes), `graph_version`, `repository`, `rows`,
+  (the variables selected and bound by no pattern), `iri_strings` (the strings written as prefixed names),
+  `disjoint` (the groups of variables no pattern links), `shared_labels` (each label written for a node not selected
+  that several matched nodes carry: variable, label, how many nodes), `graph_version`, `repository`, `rows`,
   `rows_shown`, `truncated`, `graphdb_seconds`, and `refusal` when it was not sent;
 - for a search: `queries` and the `documents` found (id, type, score).
 
 A write is a row of its own too, `category: "tool"`, and counts against `graph_call_limit`. It holds
 `graph_write`: `update`, `fixed_update`, `operations`, `rewritten`, `inverted`, `schema_warnings`, `added`,
 `removed`, `nodes`, `edit`, `shacl` (`checked`, `new`, `fixed`, `remaining`, `new_by_origin`, the violations),
-`policy`, the `seconds` of each step, and `kind` and `refusal` when it was refused. Its answer never carries
+`policy`, `compiler_error` (why the compiler's audit could not be made, which refuses nothing), the `seconds` of
+each step, and `kind` and `refusal` when it was refused. Its answer never carries
 `"operation": "update_config"`, so a graph write is never counted as a change to a device.
 
 An apply is a row `apply_graph_to_network`, and `graph_apply` holds its `outcome`, `dry_run`, the `kinds` of the
@@ -281,8 +310,10 @@ named inverses, which the graph never stores. After a change to the ontology:
 What checks a query of the model before it runs on the graph, one folder per kind of check.
 [verifications/syntaxical](verifications/syntaxical/) is the syntactic one, moved from `sparql.py` and `sparql_llm/`
 (2026-12-08): [check.py](verifications/syntaxical/check.py) (empty query, update, `:rdfs:label` read as `rdfs:label`,
-prefixes, parse, a named inverse read backwards, `SERVICE`, then sparql-llm's validation and the variables selected
-and bound by nothing as warnings), which `sparql.check` calls with this subject's vocabulary, and sparql-llm's
+prefixes, parse, a named inverse read backwards, `SERVICE`, then sparql-llm's validation, and the variables selected
+and bound by nothing, the strings written as prefixed names and the patterns nothing links as warnings), which
+`sparql.check` calls with this subject's vocabulary, [parse_errors.py](verifications/syntaxical/parse_errors.py),
+what a text that does not parse is told (query and update), and sparql-llm's
 [validate_sparql.py](verifications/syntaxical/validate_sparql.py), which since then also checks a step walked
 backwards (`^:hostedOn`) as the triple it stands for.
 [check_update.py](verifications/syntaxical/check_update.py) is the same check for `execute_sparql_update`
@@ -304,8 +335,10 @@ it took 12 of the 16 seconds of a check on campus_small. A check now costs each 
 | campus_medium | 3,383 | 6.3 s |
 | campus_large | 4,629 | 8.5 s |
 
-None of the three graphs breaks a shape. `shapes/SOURCES.json` names where each shape file comes
-from, with its sha256.
+None of the three graphs breaks a shape of the ontology. The compiler's shapes were added after that measure
+(2026-12-12): campus_small's graph conforms to them (tests/test_structural_gate.py), and every DHCP subnet of the
+three labs' healthy configurations has a subnet-id and reservations. `shapes/SOURCES.json` names where each shape
+file copied from NetworkManagementOntology comes from, with its sha256; `compiler_baseV2.ttl` is this subject's own.
 [verifications/content](verifications/content/) checks what the graph's nodes say of a query once it ran:
 [shared_labels.py](verifications/content/shared_labels.py), a label several nodes carry written where the query does
 not select the node; it runs the query's WHERE again in rdflib, on the Turtle GraphDB was loaded with, with that

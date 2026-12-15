@@ -343,7 +343,7 @@ WHERE {
     schema:target <urn:kg-sparql:network-kg> .
 
 up:dhcp_pool_recreate a sh:SPARQLExecutable, sh:SPARQLUpdateExecutable ;
-    rdfs:comment "Recreate a deleted DHCP pool, so that its subnet is served again: pool KG_VLAN_110 of the firewall for 10.0.1.0/24, complete as its siblings are (gateway, DNS server, domain, lease, subnet id, subnet), and managed by the firewall's DHCP service again."@en ;
+    rdfs:comment "Recreate a deleted DHCP pool, so that its subnet is served again: pool KG_VLAN_110 of the firewall for 10.0.1.0/24, complete as its siblings are (gateway, DNS server, domain, lease, subnet id, subnet), managed by the firewall's DHCP service again, and with its reservation in the same update (host-access-2 gets 10.0.1.150, by the MAC address node it is reserved for): the compiler of the network creates no pool that hands out nothing."@en ;
     sh:prefixes up:prefixes ;
     sh:update """PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -359,6 +359,12 @@ INSERT DATA {
     :dhcp_lease_seconds 86400 ;
     :dhcp_subnet_id 110 .
   :DHCPService_firewall :managesPool :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 .
+  :DHCPStaticMapping_firewall_KG_VLAN_110_10_0_1_0_24_host-access-2 a :DHCPStaticMapping, owl:NamedIndividual ;
+    :factKind "configuration" ;
+    rdfs:label "host-access-2" ;
+    :mappingInPool :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 ;
+    :reservesAddress "10.0.1.150" ;
+    :reservesForMac :MACAddress_02_00_0a_00_01_96 .
 }
 """ ;
     schema:target <urn:kg-sparql:network-kg> .

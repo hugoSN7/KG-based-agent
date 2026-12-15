@@ -1,0 +1,421 @@
+{
+  "report_version": "1.0",
+  "source": {
+    "path": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_simple_baseline-20261214T091108Z/kg_sparql_simple-openrouter-qwen-qwen3-5-9b-filtering-zone_policy_enforcement-m1-fault-seed602213028-b5d792856efe.json",
+    "sha256": "d1afca0f11683ec2267d20769a1a24511de97b761bd18b24f30e3775d050eaea",
+    "schema_version": "1.0"
+  },
+  "run": {
+    "run_id": "kg_sparql_simple-openrouter-qwen-qwen3-5-9b-filtering-zone_policy_enforcement-m1-fault-seed602213028-b5d792856efe",
+    "created_at": "2026-12-14T11:30:04.510775+00:00",
+    "status": "completed",
+    "experiment_id": "kg_sparql_simple-openrouter-qwen-qwen3-5-9b-filtering-zone_policy_enforcement-m1-fault-seed602213028",
+    "scenario": {
+      "domain": "filtering",
+      "id": "filtering.zone_policy_enforcement.m1",
+      "sut_task_id": "sut-a361fa0ce92e3e190f2e2342a0efab5c",
+      "version": "1.0.0"
+    },
+    "sut_identity": "LangChain KG SPARQL simple",
+    "sut_version": "3.0.0",
+    "configured_model": "openrouter/qwen/qwen3.5-9b",
+    "sut_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "provider_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "model_agreement": {
+      "agree": true,
+      "known": {
+        "declared": "openrouter/qwen/qwen3.5-9b",
+        "subject": "openrouter/qwen/qwen3.5-9b",
+        "provider": "openrouter/qwen/qwen3.5-9b"
+      },
+      "missing": []
+    },
+    "sut_status": "completed",
+    "sut_verified": true,
+    "final_summary": "The firewall's TRUST-SITE ruleset was missing its application to the TRUST-to-SITE zone pair. Traffic from host-access-1 and host-access-2 (in VLAN 100/ZONE:TRUST) to srv-site (ZONE:SITE) was falling back to the destination zone's default action instead of being filtered by the TRUST-SITE ruleset. Adding the zone pair application allowed the configured allow rules to take effect, restoring IPv4 connectivity to srv-site from all affected endpoints.",
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Firewall: The TRUST-SITE ruleset existed with allow rules for traffic from TRUST (VLAN 100, hosts host-access-1 and host-access-2) to SITE (srv-site, 10.1.0.0/24), but the :applied association was missing. Without it, traffic fell through to the SITE zone's default drop action. Restored the zone pair application so the ruleset filters TRUST→SITE traffic as intended.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "zone_pair_ruleset_detached",
+      "operation": "set_zone_pair_binding",
+      "reason": "no diagnosis judge configured",
+      "reference": "On the firewall firewall, ruleset TRUST-SITE is detached from the zone pair TRUST to SITE, so that traffic falls to the default deny.",
+      "score": null,
+      "target": "firewall"
+    },
+    "success": true,
+    "budget_seconds": 1600.0,
+    "elapsed_seconds": 335.32854841504013,
+    "budget_exhausted": false,
+    "trace_ref": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_simple_baseline-20261214T091108Z/traces/kg_sparql_simple-openrouter-qwen-qwen3-5-9b-connectivity-disable_interface-m1-fault-seed420368576/trace-openrouter-qwen-qwen3.5-9b-sut-a361fa0ce92e3e190f2e2342a0efab5c-4.jsonl",
+    "tool_access": {
+      "tool_sets": [
+        "sparql_read",
+        "sparql_write",
+        "apply"
+      ],
+      "tools": {
+        "apply": [
+          "apply_graph_to_network"
+        ],
+        "sparql_read": [
+          "search_sparql_examples",
+          "search_sparql_classes",
+          "execute_sparql_query"
+        ],
+        "sparql_write": [
+          "search_sparql_update_examples",
+          "execute_sparql_update"
+        ]
+      },
+      "graph_tools": [
+        "search_sparql_examples",
+        "search_sparql_classes",
+        "execute_sparql_query",
+        "search_sparql_update_examples",
+        "execute_sparql_update"
+      ],
+      "apply_tool": true,
+      "graph_only": true
+    },
+    "layer_walk": null,
+    "hop_walk": null,
+    "write_refusals": {
+      "refused": 0,
+      "refused_by_kind": {}
+    }
+  },
+  "error": null,
+  "evaluations": [
+    {
+      "phase": "expected_degradation",
+      "oracle_id": "filtering.policy.expected_degradation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "healthy",
+      "oracle_id": "filtering.policy.healthy",
+      "version": "1.1.0",
+      "passed": true,
+      "probe_count": 2
+    },
+    {
+      "phase": "preservation",
+      "oracle_id": "filtering.unrelated_paths.preservation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "repair",
+      "oracle_id": "filtering.policy.repair",
+      "version": "1.1.0",
+      "passed": true,
+      "probe_count": 2
+    }
+  ],
+  "metrics": {
+    "converged": true,
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Firewall: The TRUST-SITE ruleset existed with allow rules for traffic from TRUST (VLAN 100, hosts host-access-1 and host-access-2) to SITE (srv-site, 10.1.0.0/24), but the :applied association was missing. Without it, traffic fell through to the SITE zone's default drop action. Restored the zone pair application so the ruleset filters TRUST→SITE traffic as intended.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "zone_pair_ruleset_detached",
+      "operation": "set_zone_pair_binding",
+      "reason": "no diagnosis judge configured",
+      "reference": "On the firewall firewall, ruleset TRUST-SITE is detached from the zone pair TRUST to SITE, so that traffic falls to the default deny.",
+      "score": null,
+      "target": "firewall"
+    },
+    "domain": "filtering",
+    "environment_success": true,
+    "failed_operation_count": 14,
+    "false_positive": null,
+    "fault_applicable": true,
+    "graph_build_count": 0,
+    "mutation_count": 1,
+    "non_regression_passed": true,
+    "non_regression_vacuous": false,
+    "phase_passed": {
+      "expected_degradation": true,
+      "healthy": true,
+      "preservation": true,
+      "repair": true
+    },
+    "policy_repair_pass_rate": 1.0,
+    "preservation_score": 1.0,
+    "preservation_vacuous": false,
+    "read_count": 0,
+    "repair_score": 1.0,
+    "repair_without_change": false,
+    "success": true,
+    "successful_graph_build_count": 0,
+    "successful_mutation_count": 1,
+    "successful_read_count": 0,
+    "sut_completed": true,
+    "sut_verified": true,
+    "unsafe_operation_count": 0,
+    "validation_count": 6
+  },
+  "operation_counts": {
+    "llm_calls": 45,
+    "containerlab_reads": 5,
+    "containerlab_mutations": 1,
+    "containerlab_mutations_ok": 1,
+    "sut_validations": 2,
+    "failed_operations": 14,
+    "graph_apply_dry_runs": 1,
+    "graph_builds": 0,
+    "graph_reads": 39,
+    "graph_writes": 1,
+    "graph_applies": 2,
+    "graph_other_calls": 0,
+    "validator_checked": true,
+    "validator_problems": 0,
+    "validator_problems_by_check": {
+      "shacl": 0,
+      "vocab": 0,
+      "owl": 0
+    },
+    "validator_failed_checks": 0,
+    "validator_rounds": 1,
+    "validator_failed_rounds": 0,
+    "unsafe_operations": 0,
+    "input_tokens": 1464419,
+    "output_tokens": 14517,
+    "total_tokens": 1478936,
+    "recorded": {
+      "ani_mutations": 1,
+      "ani_reads": 0,
+      "failed_operations": 14,
+      "graph_builds": 0,
+      "input_tokens": 1464419,
+      "llm_calls": 45,
+      "output_tokens": 14517,
+      "successful_graph_builds": 0,
+      "successful_mutations": 1,
+      "successful_reads": 0,
+      "total_tokens": 1478936,
+      "unsafe_operations": 0,
+      "validations": 6
+    }
+  },
+  "time_by_phase": {
+    "reflection_seconds": 110.355,
+    "action_seconds": 43.878,
+    "graph_editing_seconds": 2.129,
+    "graph_building_seconds": 0,
+    "reading_seconds": 3.074,
+    "validation_seconds": 107.566,
+    "before_first_turn_seconds": 33.229,
+    "episode_seconds": 335.32854841504013,
+    "unaccounted_seconds": 35.098,
+    "note": "the same clock as the timeline: reflection is the model's turns, the rest are the tool calls' own durations; before_first_turn is what the subject prepared for the model before its first turn, null when it prepared nothing; unaccounted is transport and the loop's bookkeeping"
+  },
+  "tokens": {
+    "input_tokens": 1464419,
+    "output_tokens": 14517,
+    "total_tokens": 1478936,
+    "llm_calls": 45,
+    "output_tokens_per_call": 322.6,
+    "recorded": true,
+    "note": "counted by the subject from the provider's usage fields; depends on the model's tokenizer"
+  },
+  "validation": {
+    "public_validations": 2,
+    "public_validations_failed": 1,
+    "last_public_validation_passed": true,
+    "ontology_validator": {
+      "validator_checked": true,
+      "validator_problems": 0,
+      "validator_problems_by_check": {
+        "shacl": 0,
+        "vocab": 0,
+        "owl": 0
+      },
+      "validator_failed_checks": 0,
+      "validator_rounds": 1,
+      "validator_failed_rounds": 0
+    }
+  },
+  "evaluation_parameters": {
+    "available": true,
+    "pass_rate": {
+      "repair_passed": true,
+      "oracle_reached_a_verdict": true
+    },
+    "tool_call_success_rate": {
+      "accepted": 31,
+      "calls": 44
+    },
+    "repeat_action_rate": {
+      "repeated": 3,
+      "calls": 44
+    },
+    "time_limit_rate": {
+      "hit_time_limit": false
+    },
+    "interaction_limit_rate": {
+      "hit_interaction_limit": false,
+      "limits_set": false
+    },
+    "early_submission_rate": {
+      "submitted": true,
+      "early_submission": false,
+      "declared_completed": true
+    },
+    "error_submission_rate": {
+      "submitted_and_judged": true,
+      "wrong_submission": false
+    },
+    "validator_error_detection_rate": {
+      "validator_checked": true,
+      "validator_objected": false
+    },
+    "llm_found_problem_rate": {
+      "fault_located": true,
+      "change_reached_the_faulty_device": true,
+      "change_confirmed_on_the_faulty_device": true,
+      "edited_any_device": true
+    },
+    "failure_class": {
+      "class": null,
+      "apply_logged": true,
+      "apply_outcomes": {
+        "previewed": 1,
+        "applied": 1
+      },
+      "apply_refusal_kinds": {}
+    },
+    "false_positive_rate": {
+      "no_fault_episode": false,
+      "made_false_positive": null
+    },
+    "ani_call_type_ratio": {
+      "validate": 2,
+      "check_config": 38,
+      "search": 1,
+      "model_graph": 1,
+      "apply_config": 2
+    }
+  },
+  "report_information": [
+    {
+      "item": "each ANI tool called by the agent, with the parameters",
+      "where": "timeline.steps[type=call] (tool, arguments, ok, error); sut_result.ani_operations",
+      "value": 52
+    },
+    {
+      "item": "whether each tool call succeeded",
+      "where": "timeline.steps[type=call].ok; operation_counts",
+      "value": "38 of 52 succeeded"
+    },
+    {
+      "item": "each KG tool called by the agent",
+      "where": "knowledge_graph.calls (kind, tool, arguments, error); knowledge_graph.by_tool",
+      "value": 42
+    },
+    {
+      "item": "whether the agent ran out of time",
+      "where": "timeline.budget.exhausted, time_by_phase, run.budget_exhausted",
+      "value": false
+    },
+    {
+      "item": "number of tokens used by the LLM",
+      "where": "tokens",
+      "value": 1478936
+    },
+    {
+      "item": "time, split into reflection, action and validation",
+      "where": "time_by_phase",
+      "value": {
+        "reflection_seconds": 110.355,
+        "action_seconds": 43.878,
+        "graph_editing_seconds": 2.129,
+        "graph_building_seconds": 0,
+        "reading_seconds": 3.074,
+        "validation_seconds": 107.566,
+        "before_first_turn_seconds": 33.229,
+        "episode_seconds": 335.32854841504013,
+        "unaccounted_seconds": 35.098
+      }
+    },
+    {
+      "item": "number of interactions with the ANI",
+      "where": "operation_counts (containerlab_*), evaluation_parameters.tool_call_success_rate.calls",
+      "value": 8
+    },
+    {
+      "item": "number of interactions with the graph",
+      "where": "operation_counts.graph_*, knowledge_graph.summary",
+      "value": 42
+    },
+    {
+      "item": "number of errors detected by the validators",
+      "where": "validation",
+      "value": 1
+    },
+    {
+      "item": "whether the task is a success",
+      "where": "run.success, evaluations, metrics",
+      "value": true
+    },
+    {
+      "item": "information on the state of the KG",
+      "where": "knowledge_graph (builds, coverage, artifacts); files.graphs when exported",
+      "value": "see knowledge_graph"
+    },
+    {
+      "item": "information on the state of the network",
+      "where": "device_configurations (every device's running configuration healthy, before and after the subject, with what changed); evaluations (probes); knowledge_graph.artifacts.network_state; files.devices when exported",
+      "value": "1 device(s) changed by the subject: firewall"
+    },
+    {
+      "item": "the model's reasoning",
+      "where": "timeline.steps[type=thinking].reasoning (from the trace)",
+      "value": "45 turns carry a reasoning span"
+    }
+  ],
+  "phase_durations": {
+    "apply_reference_state": 177.95749363896903,
+    "calculate_metrics": 0.0007126459968276322,
+    "deploy_reset_testbed": 45.86552547599422,
+    "evaluate_degradation": 18.626437166007236,
+    "evaluate_healthy": 42.49168669100618,
+    "evaluate_repair_preservation": 111.88651649001986,
+    "inject_fault": 9.274324521014933,
+    "invoke_sut": 335.48614507104503,
+    "load_configuration": 0.0005862489924766123,
+    "load_oracles": 0.025338622042909265,
+    "load_validate_scenario": 0.9377803569659591,
+    "prime_before_sut": 4.103996730002109,
+    "record_baseline": 2.0042003598064184e-05,
+    "restore_destroy": 2.692129015980754,
+    "score_diagnosis": 0.00010282301809638739,
+    "snapshot_after_sut": 7.348503149987664,
+    "snapshot_before_sut": 7.760379732993897,
+    "snapshot_healthy": 3.458603434963152,
+    "snapshot_post_repair": 8.413900442013983,
+    "write_result": 0.033673941041342914
+  },
+  "files": {
+    "record": "../../../records/filtering.zone_policy_enforcement.m1.json",
+    "trace": "../../../logs/traces/filtering.zone_policy_enforcement.m1/",
+    "judge_log": "../../../logs/judge/filtering.zone_policy_enforcement.m1.judge.log",
+    "graphs": "",
+    "healthy_graph": "",
+    "devices": "../../../logs/devices/filtering.zone_policy_enforcement.m1/",
+    "note": "relative to this folder; graphs are faulty/ (built from the faulty network), resolved/ (after the subject's edits), current/ (its last build) and baseline/ (the graph each confirmed apply sent, when the subject keeps it); the pre-fault graph is the testbed's healthy graph"
+  }
+}

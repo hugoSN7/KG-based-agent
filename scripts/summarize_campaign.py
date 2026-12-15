@@ -166,6 +166,28 @@ class Result:
         # A judge failure before the subject ran leaves no execution at all; that
         # is not a missing trace, there was nothing to trace.
         self.trace_missing = bool(self.execution) and self.execution.get("trace_ref") is None
+        self.thinking_unobserved = thinking_unobserved(provenance.get("model_parameters"), turns)
+
+
+def turn_reasoned(turn: Mapping[str, Any]) -> bool:
+    """A turn thought when it carried reasoning words or the provider counted reasoning tokens."""
+    return bool(turn.get("reasoning_chars")) or bool(turn.get("reasoning_tokens"))
+
+
+def thinking_unobserved(parameters: Mapping[str, Any] | None, turns: Any) -> bool:
+    """Thinking was asked for and no answered turn of the episode shows any.
+
+    Only the whole episode is the lie, as scripts/e1_thinking_audit.py reads it: a
+    model allowed to think may answer a tool result without it, its choice per turn.
+    Every KG_sparql_simple episode of test_full__simple_sparql_kg (2026-12-12) was
+    one, labelled thinkon. A record whose turns do not measure reasoning says nothing.
+    """
+    if not (parameters or {}).get("enable_thinking") or not isinstance(turns, list):
+        return False
+    answered = [turn for turn in turns if isinstance(turn, Mapping) and turn.get("kind") != "error"]
+    if not any("reasoning_chars" in turn or "reasoning_tokens" in turn for turn in answered):
+        return False
+    return not any(turn_reasoned(turn) for turn in answered)
 
 
 class Condition:
@@ -470,6 +492,11 @@ def cell_flags(members: Sequence[Result]) -> dict[str, int]:
     untraced = sum(1 for m in members if m.trace_missing)
     if untraced:
         flags["no_trace_ref"] = untraced
+    # The condition says thinking on and these episodes show none: the cell's label
+    # names a condition that did not hold for them (`thinking_unobserved`).
+    unthinking = sum(1 for m in members if m.thinking_unobserved)
+    if unthinking:
+        flags["thinking_unobserved"] = unthinking
     oracles = {m.oracle_versions for m in members}
     if len(oracles) > 1:
         flags["mixed_oracle_versions"] = len(oracles)

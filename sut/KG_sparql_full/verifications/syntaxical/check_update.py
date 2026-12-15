@@ -5,7 +5,8 @@ What `execute_sparql_update` checks before it runs an update (`check_update`), i
 1. an empty or oversized text is refused, and so is a query (it reads: `execute_sparql_query`);
 2. a name of another prefix written after `:` (`:rdfs:label`) is read as that prefix's (`rewrite_prefixed_names`),
    each prefix of the graph the update uses and does not declare is declared (`declare_prefixes`): as for a query;
-3. an update rdflib cannot parse is refused, with the parser's message;
+3. an update rdflib cannot parse is refused, with the parser's message, the line where it really stops in the model's
+   own text and the rule of SPARQL the text breaks (`parse_errors.explain`);
 4. only the four forms that change nodes are accepted: INSERT DATA, DELETE DATA, DELETE WHERE and
    DELETE/INSERT ... WHERE. The operations on whole graphs (LOAD, CLEAR, DROP, CREATE, COPY, MOVE, ADD) are refused:
    the graph is one default graph, which `DROP DEFAULT` or `CLEAR` would empty and `COPY` or `MOVE` overwrite. A node
@@ -31,7 +32,6 @@ The module holds no vocabulary of its own: `sparql.check_update` passes the subj
 from __future__ import annotations
 
 import difflib
-import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
@@ -41,6 +41,7 @@ from rdflib.paths import AlternativePath, InvPath, MulPath, NegatedPath, Path, S
 from rdflib.plugins.sparql import prepareUpdate
 
 from ...sparql_llm.utils import SchemaDict, get_prefix_converter
+from . import parse_errors
 from .check import _bind, _has_service, declare_prefixes, is_update, rewrite_prefixed_names
 from .validate_sparql import algebra_to_dict, validate_sparql_with_void
 
@@ -86,6 +87,18 @@ class Terms:
     properties: frozenset[str]
     datatype_ranges: Mapping[str, str]
     inverses: Mapping[str, str]
+    #: The namespace the graph's nodes are in, by its prefix and IRI: the ontology's own (`:`) when None.
+    nodes: tuple[str, str] | None = None
+    #: The form of a node's name, said where a blank node is refused.
+    naming: str = ":<Class>_<device>_<name>"
+
+    @property
+    def node_prefix(self) -> str:
+        return self.nodes[0] if self.nodes else ""
+
+    @property
+    def node_namespace(self) -> str:
+        return self.nodes[1] if self.nodes else self.namespace
 
     def local(self, iri: str) -> str:
         return iri[len(self.namespace):] if iri.startswith(self.namespace) else iri
@@ -143,6 +156,8 @@ def _show(term: Any, terms: Terms) -> str:
         text = str(term)
         if text.startswith(terms.namespace):
             return ":" + text[len(terms.namespace):]
+        if text.startswith(terms.node_namespace):
+            return f"{terms.node_prefix}:{text[len(terms.node_namespace):]}"
         for prefix, namespace in (("rdf", str(RDF)), ("rdfs", str(RDFS)), ("owl", str(OWL)), ("xsd", str(XSD))):
             if text.startswith(namespace):
                 return f"{prefix}:{text[len(namespace):]}"
@@ -248,9 +263,9 @@ def _vocabulary_problem(block: str, triple: tuple, terms: Terms) -> tuple[str, s
     for node in (subject, obj if predicate != RDF.type else None):
         if isinstance(node, URIRef):
             text = str(node)
-            if not text.startswith(namespace):
+            if not text.startswith(terms.node_namespace):
                 return "vocabulary", (f"{block} {shown}: {_show(node, terms)} is no node of the graph, whose nodes "
-                                      f"are all in the namespace of `:` <{namespace}>")
+                                      f"are all in the namespace of `{terms.node_prefix}:` <{terms.node_namespace}>")
             if text in ontology_terms:
                 return "vocabulary", (f"{block} {shown}: {_show(node, terms)} is a term of the ontology, which is "
                                       "not edited: an update changes the network's nodes")
@@ -317,17 +332,14 @@ def check_update(update: str, schema: SchemaDict, prefixes: Mapping[str, str], e
         return _refused(checked, "not_an_update", (
             "this is a query, not an update: read the graph with execute_sparql_query. execute_sparql_update takes "
             "INSERT DATA, DELETE DATA, DELETE WHERE or DELETE/INSERT ... WHERE"))
-    sent, checked.rewritten = rewrite_prefixed_names(update, prefixes)
-    sent = checked.sent = declare_prefixes(sent, prefixes)
+    written, checked.rewritten = rewrite_prefixed_names(update, prefixes)
+    sent = checked.sent = declare_prefixes(written, prefixes)
     try:
         prepared = prepareUpdate(sent)
     except Exception as exc:  # noqa: BLE001 - pyparsing's and rdflib's errors, answered to the model
-        hint = ""
-        if re.search(r"(INSERT|DELETE)\s*\{[^}]*(\^:|\^<|/:)", sent, re.IGNORECASE | re.DOTALL):
-            hint = (" A template (the braces after INSERT or DELETE) takes plain triples, not paths: write each "
-                    "relation in its own direction.")
-        added = " (lines count the PREFIX lines declared before it)" if sent != update else ""
-        return _refused(checked, "syntax", f"the update does not parse{added}: {exc}.{hint}")
+        names = {terms.local(term) for term in terms.properties | terms.classes if term.startswith(terms.namespace)}
+        reason = parse_errors.explain(sent, exc, update=True, shift=len(sent) - len(written), names=names)
+        return _refused(checked, "syntax", f"the update does not parse: {reason}")
     checked.operations = [operation.name for operation in prepared.algebra]
     for operation in prepared.algebra:
         name = operation.name
@@ -356,7 +368,7 @@ def check_update(update: str, schema: SchemaDict, prefixes: Mapping[str, str], e
             if any(isinstance(term, BNode) for term in triple):
                 return _refused(checked, "blank_node", (
                     f"{block} {shown}: a blank node ([] or _:x) is refused: give each node its IRI, "
-                    ":<Class>_<device>_<name> like its siblings"))
+                    f"{terms.naming} like its siblings"))
             if operation.name in ("InsertData", "DeleteData") and any(isinstance(t, Variable) for t in triple):
                 return _refused(checked, "syntax", (
                     f"{block} {shown}: a DATA block takes constants only; to use a variable, write "

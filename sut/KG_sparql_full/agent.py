@@ -29,8 +29,9 @@ not select is carried by several of the nodes it matches (verifications/content,
 
 KG_sparql_simple subclasses the adapter and the agent: the adapter's `vocabulary` (prefixes, schema, examples,
 documents), `descriptions`, `graph_header` and `graph_text` are what a subject that loads the graph in other terms
-changes, with the lead of the lab's nodes outside the graph (`outside_lead`, in the simple ontology's words), and the
-rest stays this subject's.
+changes, with the lead of the lab's nodes outside the graph (`outside_lead`, in the simple ontology's words). For the
+writes, it changes the shapes (`validate_shapes`), the rules of a write (`check_write`), what the working copy is made
+of (`start_writes`) and the graphs the compiler reads (`graphs_to_compile`). The rest stays this subject's.
 """
 from __future__ import annotations
 
@@ -71,6 +72,7 @@ from .graph_management import apply_evidence as _evidence
 from .graph_management import apply_feedback as _feedback
 from .graph_management import apply_graph as _apply
 from .graph_management import working_graph as _working
+from .graph_management import write_compiler as _compiler
 from .graph_management import write_policy as _policy
 from .graphdb import DEFAULT_REPOSITORY, DEFAULT_URL, GraphDB
 from .sparql_llm.formatting import format_docs
@@ -90,7 +92,7 @@ outside_attachments = _full.outside_attachments
 #: The tools of sparql-llm's MCP server, offered before KG_full_context's.
 SPARQL_TOOLS = ("search_sparql_examples", "search_sparql_classes", "execute_sparql_query")
 #: Every tool the model is handed, in order, by a subject that reads the graph and changes the devices
-#: (KG_sparql_simple, and KG_sparql_full before 3.0.0).
+#: (KG_sparql_full before 3.0.0, KG_sparql_simple too): none today (`graph_writes`).
 TOOLS = (*SPARQL_TOOLS, *_full.TOOLS)
 #: The tools that change the graph: the update examples, and the update itself, checked then kept.
 WRITE_TOOLS = ("search_sparql_update_examples", "execute_sparql_update")
@@ -322,7 +324,25 @@ def unbound_note(unbound: list[str], bound: list[str]) -> str:
     one = len(unbound) == 1
     binds = ", ".join(f"?{name}" for name in bound) or "no variable"
     return (f"{names} {'is' if one else 'are'} selected but no pattern of the query binds {'it' if one else 'them'}: "
-            f"{'its column is' if one else 'their columns are'} empty in every row. The query binds {binds}.")
+            f"{'its column is' if one else 'their columns are'} empty in every row, which says nothing of the graph. "
+            f"The query binds {binds}.")
+
+
+def iri_string_note(strings: list[str], namespace: str) -> str:
+    """What the answer says of the strings a query writes as a prefixed name (`":L3Interface"`)."""
+    one = len(strings) == 1
+    return (f"{', '.join(strings)} {'is a string' if one else 'are strings'} written as a prefixed name, which no "
+            f"value of the graph equals or starts with: STR() of a node is its whole IRI (\"{namespace}...\"), and a "
+            "label is a name on the device. Compare the node itself (`?x = :Device_firewall`, `?x a :Device`) or its "
+            "rdfs:label.")
+
+
+def disjoint_note(groups: list[list[str]]) -> str:
+    """What the answer says of the groups of variables of a SELECT that no pattern links."""
+    listed = "; ".join(" ".join(f"?{name}" for name in group) for group in groups)
+    return (f"the patterns fall into {len(groups)} groups that share no variable ({listed}): each row of one group is "
+            "paired with each row of the others, so a value of one group says nothing of the others on its row. "
+            "Link the groups by a variable (the node they are about), or query them apart.")
 
 
 #: How many of the nodes a shared label matches its note names.
@@ -531,13 +551,14 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     outside_lead: ClassVar[str] = OUTSIDE_LEAD
     #: Where the builds are written, under the artifact directory.
     artifact_name: ClassVar[str] = "kg_sparql_full"
-    #: Whether the model changes the graph (`execute_sparql_update`) rather than the devices: KG_sparql_simple reads
-    #: the graph and changes the devices.
+    #: Whether the model changes the graph (`execute_sparql_update`) rather than the devices.
     graph_writes: ClassVar[bool] = True
     #: The forms of the query examples the retrieval before the first turn keeps, None for all of them. The ASKs and
     #: DESCRIBEs check or detail what a SELECT already found, and took the place of the SELECTs that survey the lab
     #: (`routed_interfaces`, the interfaces and their admin status). `search_sparql_examples` still finds them.
     first_turn_forms: ClassVar[tuple[str, ...] | None] = ("SELECT",)
+    #: The structural check of a graph, None for baseV2's shapes (`verifications/structural/shacl`).
+    validate_shapes: ClassVar[Any] = None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -567,6 +588,9 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.working: _working.WorkingGraph | None = None
         #: The structural check of each write, against the shapes (verifications/structural).
         self.gate = StructuralGate(enabled=False)
+        #: What the compiler of the network would refuse of each write (`graph_management/write_compiler`): set with
+        #: `working`, against the graph built before the first turn.
+        self.write_compiler: _compiler.WriteCompiler | None = None
         self.max_write_triples = _policy.MAX_WRITE_TRIPLES
         self.max_write_subjects = _policy.MAX_WRITE_SUBJECTS
         #: Held by a write from its check to its load, and by a query: none reads the store while it is reloaded.
@@ -585,7 +609,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.configured = True
         self.graphdb, self.index = graphdb, index
         self.query_seconds, self.graph_call_limit = query_seconds, graph_call_limit
-        self.gate = StructuralGate(enabled=shacl and self.graph_writes)
+        self.gate = StructuralGate(enabled=shacl and self.graph_writes, validate=self.validate_shapes)
         self.max_write_triples, self.max_write_subjects = max_write_triples, max_write_subjects
 
     # --- the graph -------------------------------------------------------------------------
@@ -617,11 +641,15 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             load = self.graphdb.load(directory, expected=len(turtle))
             self.graph_version = version if load.get("ok") else None
             if version == 0 and self.graph_writes and load.get("ok"):
-                # The graph the episode starts from: sealed, the model's copy made of it, and its shapes' baseline
-                # validated in a thread while the model reads.
-                self.working = _working.WorkingGraph(turtle, directory, self.vocabulary.namespace)
-                self.gate.prime(turtle)
+                self.start_writes(turtle, directory)
         return {**load, "graph_version": self.graph_version}
+
+    def start_writes(self, turtle: rdflib.Graph, directory: Path) -> None:
+        """The graph the episode starts from: sealed, the model's copy made of it, and its shapes' baseline validated
+        in a thread while the model reads."""
+        self.working = _working.WorkingGraph(turtle, directory, self.vocabulary.namespace)
+        self.write_compiler = _compiler.WriteCompiler(self.working.initial)
+        self.gate.prime(turtle)
 
     def graph_header(self, built: str) -> str:
         """The first line of the message about the graph, saying when it was `built`."""
@@ -757,7 +785,8 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             "query": query, "fixed_query": checked.fixed_query, "form": checked.form,
             "rewritten": [list(pair) for pair in checked.rewritten],
             "inverted": [list(pair) for pair in checked.inverted],
-            "validation_errors": checked.errors, "unbound": checked.unbound, "shared_labels": [],
+            "validation_errors": checked.errors, "unbound": checked.unbound, "iri_strings": checked.iri_strings,
+            "disjoint": checked.disjoint, "shared_labels": [],
             "graph_version": self.graph_version, "edit": self.working.version if self.working else None,
             "repository": self.graphdb.repository if self.graphdb else None,
             "rows": None, "rows_shown": None, "truncated": False, "graphdb_seconds": None}
@@ -783,6 +812,10 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             head["schema_warnings"] = checked.errors
         if checked.unbound:
             head["unbound"] = unbound_note(checked.unbound, checked.bound)
+        if checked.iri_strings:
+            head["iri_strings"] = iri_string_note(checked.iri_strings, self.vocabulary.namespace)
+        if checked.disjoint:
+            head["disjoint_patterns"] = disjoint_note(checked.disjoint)
         if not answer.ok:
             return {**head, "error": answer.error}, details
         if checked.form == "SELECT":
@@ -849,11 +882,12 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
                        nodes=sorted(sparql.compact(str(node), self.vocabulary) for node in delta.subjects))
         if delta.empty:
             return refused("no_change", "the update changes nothing: "
-                           + _working.no_change_reason(checked.prepared, work.graph, self.vocabulary.namespace))
+                           + _working.no_change_reason(checked.prepared, work.graph, work.namespace))
         clock = time.monotonic()
-        problems = _policy.check_delta(work.graph, after, set(delta.added), set(delta.removed), self.write_policy(),
-                                       max_triples=self.max_write_triples, max_subjects=self.max_write_subjects)
+        problems = self.check_write(after, delta)
         details["seconds"]["policy"] = round(time.monotonic() - clock, 3)
+        if self.write_compiler is not None and self.write_compiler.error:
+            details["compiler_error"] = self.write_compiler.error
         if problems:
             details["policy"] = [{"kind": problem.kind, "message": problem.message} for problem in problems]
             return refused(problems[0].kind, " ".join(problem.message for problem in problems),
@@ -883,7 +917,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.graph = after
         self.schema = sparql.schema_for_validation(after, self.vocabulary)
         details.update(edit=work.version, directory=loaded.get("directory"))
-        namespace = self.vocabulary.namespace
+        namespace = work.namespace
         answer: dict[str, Any] = {"ok": True, "edit": work.version}
         if checked.fixed_update:
             answer["update_run"] = checked.sent
@@ -903,6 +937,17 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         answer["next"] = WRITE_NEXT
         details["seconds"]["total"] = round(time.monotonic() - started, 3)
         return answer, details
+
+    def check_write(self, after: rdflib.Graph, delta: _working.Delta) -> list[_policy.PolicyProblem]:
+        """The rules of a write the syntax does not state (`write_policy`), which the graph it would leave breaks, then
+        what the compiler of the network would refuse of it (`write_compiler`): the model reads it at the write, not
+        once its repair is done."""
+        problems = _policy.check_delta(self.working.graph, after, set(delta.added), set(delta.removed),
+                                       self.write_policy(), max_triples=self.max_write_triples,
+                                       max_subjects=self.max_write_subjects)
+        if problems or self.write_compiler is None:
+            return problems
+        return self.write_compiler.problems(self.working.graph, after)
 
     def _load_edit(self, directory: Path, expected: int) -> dict[str, Any]:
         if self.graphdb is None:
@@ -936,6 +981,13 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         data = _evidence.refresh_apply_evidence(self, self.covered_devices(), self.expected_kinds())
         return {name: record["kind"] for name, record in data.items()}, data
 
+    def graphs_to_compile(self) -> tuple[_apply.SealedGraph, _apply.SealedGraph]:
+        """The graph built before the first turn and the model's last edit, from their sealed bytes, as the compiler
+        reads them (baseV2): KG_sparql_simple's are written from its simple graphs."""
+        work = self.working
+        return (_apply.sealed_graph(work.initial_directory, work.initial_seal),
+                _apply.sealed_graph(work.directory, work.seals[work.version]))
+
     def _apply(self, dry_run: bool) -> tuple[str, dict[str, Any]]:
         with self.graph_lock:
             return self._apply_graph(dry_run)
@@ -963,8 +1015,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             return refused("not_edited", "Nothing was sent: no write was kept, so your graph is the graph built "
                                          "before your first turn (execute_sparql_update changes it).")
         try:
-            initial = _apply.sealed_graph(work.initial_directory, work.initial_seal)
-            edited = _apply.sealed_graph(work.directory, work.seals[work.version])
+            initial, edited = self.graphs_to_compile()
             prepared = _apply.prepare(initial, edited, self._apply_evidence)
             if isinstance(prepared, _apply.Refusal):
                 return prepared.outcome, prepared.result
@@ -1160,6 +1211,8 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             "queries_rewritten": sum(bool((row.get("sparql") or {}).get("rewritten")) for row in queries),
             "queries_inverted": sum(bool((row.get("sparql") or {}).get("inverted")) for row in queries),
             "queries_with_unbound": sum(bool((row.get("sparql") or {}).get("unbound")) for row in queries),
+            "queries_with_iri_string": sum(bool((row.get("sparql") or {}).get("iri_strings")) for row in queries),
+            "queries_with_disjoint_patterns": sum(bool((row.get("sparql") or {}).get("disjoint")) for row in queries),
             "queries_with_shared_label": sum(bool((row.get("sparql") or {}).get("shared_labels")) for row in queries),
             "searches": len(rows) - len(queries),
             "graph_limit": {"limit": self.graph_call_limit, "used": self.graph_calls, "refused": self.graph_refused,

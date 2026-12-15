@@ -403,8 +403,10 @@ def test_repair_wait_renews_every_dhcp_client_before_measuring() -> None:
     assert clients == ["admin1", "finance1", "guest1", "user1"], clients
     assert all("kill -USR2" in command and "ip -4 addr show eth1" in command for _, command in commands)
     assert env.calls[-1] == "wait" and env.calls[:-1] == [f"renew:{c}" for c in clients]
+    # The fake prints no address: each client is said to have none, the renewal still ran.
     assert outcome["lease_renewal"] == {"clients": [
-        {"client": c, "ok": True, "returncode": 0} for c in clients]}
+        {"client": c, "ok": True, "returncode": 0, "address": None,
+         "no_address": "no IPv4 address on eth1 15 s after the renewal"} for c in clients]}
 
 
 def test_a_client_whose_renewal_raises_does_not_stop_the_others() -> None:

@@ -35,6 +35,8 @@ FAMILY_MECHANISMS: tuple[tuple[str, str], ...] = (
     # think was started and sent a reasoning_effort it has no use for.
     (r"(?<![a-z0-9])gpt-(?:3\.5|4)(?![0-9])", NO_REASONING),
     # Qwen3 exposes it in its chat template; vLLM forwards chat_template_kwargs.
+    # Behind a gateway it is asked through the gateway's effort level instead
+    # (GATEWAY_EFFORT_FAMILIES, family_mechanism).
     (r"qwen", CHAT_TEMPLATE),
     # Hosted reasoning models take an effort level, which LiteLLM translates into
     # each provider's own field (OpenAI reasoning_effort, Anthropic thinking
@@ -73,6 +75,22 @@ EFFORT_FAMILIES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
 #: names the reasoning_effort style itself: the levels they took before the table.
 DEFAULT_EFFORT_FAMILY: tuple[tuple[str, ...], str | None] = (("minimal", "low", "medium", "high"), "minimal")
 
+#: Gateways that route one model id to several upstream providers, keyed by LiteLLM's
+#: provider prefix, with the effort levels they take for a chat-template family and
+#: the one that turns its reasoning off. Through such a gateway a family's serving-
+#: engine flag is no switch: `chat_template_kwargs` is not an OpenRouter parameter,
+#: so whether it reaches the model depends on which provider the request lands on
+#: (Together, Darkbloom, ... for qwen3.5-9b), each with its own default. In the
+#: campaigns of 2026-12-11 and 12, 2188 of the 2480 Qwen turns sent it came back
+#: without reasoning -- every one of the 700 of test_full__simple_sparql_kg -- while
+#: `reasoning_effort`, which OpenRouter maps onto each provider's own control,
+#: reasoned on all 4720 turns. Levels checked on qwen3.5-9b on 2026-12-14: all six
+#: accepted; "none" is the only one that stops the reasoning ("minimal" still wrote
+#: 1122 reasoning tokens for a one-line question).
+GATEWAY_EFFORT_FAMILIES: dict[str, tuple[tuple[str, ...], str | None]] = {
+    "openrouter": (("none", "minimal", "low", "medium", "high", "xhigh"), "none"),
+}
+
 
 class ThinkingUnsupported(ValueError):
     """The run asked for a reasoning setting this model cannot be given."""
@@ -95,8 +113,14 @@ class ThinkingPlan:
         }
 
 
-def family_mechanism(model: str) -> str | None:
-    """The mechanism for this model, or None when the family is not known here."""
+def gateway(model: str) -> str | None:
+    """The routing gateway this model id goes through (`GATEWAY_EFFORT_FAMILIES`), or None."""
+    head, separator, _ = str(model).partition("/")
+    return head.lower() if separator and head.lower() in GATEWAY_EFFORT_FAMILIES else None
+
+
+def native_mechanism(model: str) -> str | None:
+    """The family's own mechanism, whatever serves it, or None when the family is not known here."""
     name = str(model).rsplit("/", 1)[-1].lower()
     for pattern, mechanism in FAMILY_MECHANISMS:
         if re.search(pattern, name):
@@ -104,8 +128,24 @@ def family_mechanism(model: str) -> str | None:
     return None
 
 
+def family_mechanism(model: str) -> str | None:
+    """The mechanism for this model as it is served, or None when the family is not known here.
+
+    A chat-template family behind a gateway is asked through the gateway's effort level:
+    its own flag is not one the gateway carries. A family that does not reason, or has
+    no switch, stays what it is: no gateway parameter changes which checkpoint is served.
+    """
+    mechanism = native_mechanism(model)
+    if mechanism == CHAT_TEMPLATE and gateway(model):
+        return REASONING_EFFORT
+    return mechanism
+
+
 def effort_family(model: str) -> tuple[tuple[str, ...], str | None]:
     """The effort levels this model takes, and its level for thinking off (or None)."""
+    route = gateway(model)
+    if route and native_mechanism(model) == CHAT_TEMPLATE:
+        return GATEWAY_EFFORT_FAMILIES[route]
     name = str(model).rsplit("/", 1)[-1].lower()
     for pattern, levels, off in EFFORT_FAMILIES:
         if re.search(pattern, name):
@@ -155,6 +195,13 @@ def resolve_thinking(
             "enable_thinking")
 
     if mechanism == CHAT_TEMPLATE:
+        if gateway(model):
+            # Asked for by name, so not rerouted: refused, since the flag would reach
+            # the model only on the providers that happen to read it.
+            raise ThinkingUnsupported(
+                f"model {model!r} goes through {gateway(model)}, which does not carry "
+                f"chat_template_kwargs to every provider it routes to; use thinking_style "
+                f"{REASONING_EFFORT!r} or {AUTO!r}")
         if effort:
             raise ThinkingUnsupported(
                 f"model {model!r} takes a chat-template flag, not an effort level")

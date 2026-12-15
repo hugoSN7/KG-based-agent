@@ -1,0 +1,1607 @@
+{
+  "note": "ani_operations is the subject's own log of every call it made through the ANI, in order, with the arguments it sent; knowledge_graph_calls is the graph tool calls as the report reads them",
+  "ani_operations": [
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "priming",
+      "duration_seconds": 4.162955022009555,
+      "error": null,
+      "ok": true,
+      "operation": "prime_learned_tables",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.735945012012962,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 7.470499258488417e-05,
+      "error": null,
+      "ok": true,
+      "operation": "get_topology",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "checks": [
+          {
+            "type": "public_success_criteria"
+          }
+        ]
+      },
+      "artifact_ref": null,
+      "category": "validation",
+      "duration_seconds": 47.499868000042625,
+      "error": null,
+      "ok": false,
+      "operation": "execute_validation",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"web-dmz\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.10084570100298151,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.024,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"web-dmz\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "device"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?address ?subnet WHERE {\n  ?web a :Device ;\n    rdfs:label \"web-dmz\" .\n  ?web :hasL3Interface ?iface .\n  ?iface rdfs:label ?interface ;\n    :interfaceAddress ?address .\n  OPTIONAL { ?iface :interfaceInSubnet ?subnet }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.07666841702302918,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?address ?subnet WHERE {\n  ?web a :Device ;\n    rdfs:label \"web-dmz\" .\n  ?web ^:l3ManagedBy ?iface .\n  ?iface rdfs:label ?interface ;\n    :interfaceAddress ?address .\n  OPTIONAL { ?iface :interfaceInSubnet ?subnet }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [
+          [
+            ":hasL3Interface",
+            "^:l3ManagedBy"
+          ]
+        ],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?address ?subnet WHERE {\n  ?web a :Device ;\n    rdfs:label \"web-dmz\" .\n  ?web :hasL3Interface ?iface .\n  ?iface rdfs:label ?interface ;\n    :interfaceAddress ?address .\n  OPTIONAL { ?iface :interfaceInSubnet ?subnet }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"web-dmz\" ;\n    vrfName ?vrf .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?vrf ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.007299153017811477,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'vrfName'  (at char 371), (line:8, col:5)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"web-dmz\" ;\n    vrfName ?vrf .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?vrf ?destination",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'vrfName'  (at char 371), (line:8, col:5)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routeNextHop ?nextHop ;\n    :routeExitInterface/rdfs:label ?exitInterface ;\n    :routeProtocol ?protocol .\n  ?table vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n}\nORDER BY ?vrf ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.008418896002694964,
+      "error": "refused: the query does not parse: Expected SelectQuery, found '?'  (at char 428), (line:10, col:3)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routeNextHop ?nextHop ;\n    :routeExitInterface/rdfs:label ?exitInterface ;\n    :routeProtocol ?protocol .\n  ?table vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n}\nORDER BY ?vrf ?destination",
+        "refusal": "the query does not parse: Expected SelectQuery, found '?'  (at char 428), (line:10, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "question": "list routes of web-dmz device"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.03188404499087483,
+      "error": null,
+      "ok": true,
+      "operation": "search_sparql_examples",
+      "sparql": {
+        "doc_type": "SPARQL endpoints query examples",
+        "documents": [
+          {
+            "id": "example:discard_routes",
+            "score": 0.032258,
+            "type": "example"
+          },
+          {
+            "id": "example:default_routes",
+            "score": 0.031778,
+            "type": "example"
+          },
+          {
+            "id": "example:device_routes",
+            "score": 0.031746,
+            "type": "example"
+          },
+          {
+            "id": "example:devices_os",
+            "score": 0.030886,
+            "type": "example"
+          },
+          {
+            "id": "example:vrfs",
+            "score": 0.030303,
+            "type": "example"
+          },
+          {
+            "id": "example:device_roles",
+            "score": 0.029877,
+            "type": "example"
+          },
+          {
+            "id": "example:routed_interfaces",
+            "score": 0.029412,
+            "type": "example"
+          },
+          {
+            "id": "example:network_services",
+            "score": 0.015625,
+            "type": "example"
+          },
+          {
+            "id": "example:ask_interface_not_up",
+            "score": 0.015625,
+            "type": "example"
+          },
+          {
+            "id": "example:dhcp_reservations",
+            "score": 0.014925,
+            "type": "example"
+          }
+        ],
+        "queries": [
+          "list routes of web-dmz device"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vrf ?destination ?nextHop ?exitInterface ?protocol ?discard ?factKind WHERE {\n  ?route a :Route ;\n    :routePartOfTable ?table ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?table :vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n  OPTIONAL { ?route :routeDiscard ?discard }\n  OPTIONAL { ?route :factKind ?factKind }\n}\nORDER BY ?vrf ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.1203366779955104,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vrf ?destination ?nextHop ?exitInterface ?protocol ?discard ?factKind WHERE {\n  ?route a :Route ;\n    :routePartOfTable ?table ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?table :vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n  OPTIONAL { ?route :routeDiscard ?discard }\n  OPTIONAL { ?route :factKind ?factKind }\n}\nORDER BY ?vrf ?destination",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 2,
+        "rows_shown": 2,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?interface ?address WHERE {\n  ?l3 :interfaceAddress ?address ;\n    :l3ManagedBy/rdfs:label ?device .\n  FILTER(STRBEFORE(?address, \"/\") = \"172.16.2.254\")\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.07101502403384075,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?interface ?address WHERE {\n  ?l3 :interfaceAddress ?address ;\n    :l3ManagedBy/rdfs:label ?device .\n  FILTER(STRBEFORE(?address, \"/\") = \"172.16.2.254\")\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "interface"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.07596816698787734,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Subject ?route with type `:Route` in endpoint network-kg does not support the predicate `:routingConfiguredOn`. It can have the following predicates: `:routeExitInterface`, `:routePartOfTable`, `:routeTargetSubnet`, `:routeDiscard`, `:routeMetric`, `:routeNextHop`, `:routePreference`, `:routeProtocol`, `rdfs:label`, `:factKind`"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.09349430300062522,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"firewall\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.07498427503742278,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"firewall\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "device"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?vlan ?mtu ?status ?portStatus ?zone (GROUP_CONCAT(?address; separator=\", \") AS ?addresses) WHERE {\n  ?l3 a :L3Interface ;\n    rdfs:label ?interface ;\n    :l3ManagedBy/rdfs:label \"firewall\" .\n  OPTIONAL { ?l3 :onVlan/:vlanNumber ?vlan }\n  OPTIONAL { ?l3 :interfaceMtu ?mtu }\n  OPTIONAL { ?l3 :interfaceAdminStatus ?status }\n  OPTIONAL { ?l3 :boundToL2/:logicallyBoundTo/:interfaceAdminStatus ?portStatus }\n  OPTIONAL { ?l3 :interfacePartOfZone/rdfs:label ?zone }\n  OPTIONAL { ?l3 :interfaceAddress ?address }\n}\nGROUP BY ?interface ?vlan ?mtu ?status ?portStatus ?zone\nORDER BY ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.16249694401631132,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.01,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?vlan ?mtu ?status ?portStatus ?zone (GROUP_CONCAT(?address; separator=\", \") AS ?addresses) WHERE {\n  ?l3 a :L3Interface ;\n    rdfs:label ?interface ;\n    :l3ManagedBy/rdfs:label \"firewall\" .\n  OPTIONAL { ?l3 :onVlan/:vlanNumber ?vlan }\n  OPTIONAL { ?l3 :interfaceMtu ?mtu }\n  OPTIONAL { ?l3 :interfaceAdminStatus ?status }\n  OPTIONAL { ?l3 :boundToL2/:logicallyBoundTo/:interfaceAdminStatus ?portStatus }\n  OPTIONAL { ?l3 :interfacePartOfZone/rdfs:label ?zone }\n  OPTIONAL { ?l3 :interfaceAddress ?address }\n}\nGROUP BY ?interface ?vlan ?mtu ?status ?portStatus ?zone\nORDER BY ?interface",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 10,
+        "rows_shown": 10,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset ?defaultAction WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL {\n    ?policy :policyUsesRuleset ?rs .\n    ?rs rdfs:label ?ruleset .\n    OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n  }\n}\nORDER BY ?from ?to"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.07652781601063907,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.009,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset ?defaultAction WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL {\n    ?policy :policyUsesRuleset ?rs .\n    ?rs rdfs:label ?ruleset .\n    OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n  }\n}\nORDER BY ?from ?to",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 14,
+        "rows_shown": 14,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone ?defaultAction WHERE {\n  ?z a :SecurityZone ;\n    rdfs:label ?zone ;\n    :zoneDefaultAction ?defaultAction .\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.03490948001854122,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone ?defaultAction WHERE {\n  ?z a :SecurityZone ;\n    rdfs:label ?zone ;\n    :zoneDefaultAction ?defaultAction .\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "change": "recreate a zone pair from DMZ to UNTRUST with appropriate ruleset"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.044320484972558916,
+      "error": null,
+      "ok": true,
+      "operation": "search_sparql_update_examples",
+      "sparql": {
+        "doc_type": "SPARQL endpoints update examples",
+        "documents": [
+          {
+            "id": "update:zone_pair_ruleset",
+            "score": 0.032787,
+            "type": "update_example"
+          },
+          {
+            "id": "update:ruleset_default_action",
+            "score": 0.032258,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_recreate",
+            "score": 0.031258,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_copy_sibling",
+            "score": 0.030798,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_order",
+            "score": 0.030777,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_action",
+            "score": 0.030118,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_zone",
+            "score": 0.03009,
+            "type": "update_example"
+          },
+          {
+            "id": "update:route_recreate_default",
+            "score": 0.029644,
+            "type": "update_example"
+          },
+          {
+            "id": "update:host_default_gateway",
+            "score": 0.028571,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_address_change",
+            "score": 0.014925,
+            "type": "update_example"
+          }
+        ],
+        "queries": [
+          "recreate a zone pair from DMZ to UNTRUST with appropriate ruleset"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ruleset ?defaultAction WHERE {\n  ?rs a :FirewallRuleset ;\n    rdfs:label ?ruleset .\n  OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.043084709031973034,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ruleset ?defaultAction WHERE {\n  ?rs a :FirewallRuleset ;\n    rdfs:label ?ruleset .\n  OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 11,
+        "rows_shown": 11,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone WHERE {\n  ?z a :SecurityZone ;\n    :zoneOnDevice/rdfs:label \"firewall\" ;\n    rdfs:label ?zone .\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.05389822297729552,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.023,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone WHERE {\n  ?z a :SecurityZone ;\n    :zoneOnDevice/rdfs:label \"firewall\" ;\n    rdfs:label ?zone .\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\nINSERT DATA {\n  :ZonePairPolicy_firewall_DMZ_UNTRUST a :ZonePairPolicy, owl:NamedIndividual ;\n    :factKind \"configuration\" ;\n    :policyFromZone :SecurityZone_firewall_DMZ ;\n    :policyToZone :SecurityZone_firewall_UNTRUST ;\n    :policyUsesRuleset :FirewallRuleset_firewall_DMZ-UNTRUST\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 6.435514284006786,
+      "error": null,
+      "graph_write": {
+        "added": 6,
+        "directory": "reports/manual/results/artifacts/kg_sparql_full/sut-51f9163d2af9eccb4db3addc0ee4fac2-20261211T181421.edit_001",
+        "edit": 1,
+        "fixed_update": null,
+        "graph_version": 0,
+        "inverted": [],
+        "kind": null,
+        "nodes": [
+          ":ZonePairPolicy_firewall_DMZ_UNTRUST"
+        ],
+        "operations": [
+          "InsertData"
+        ],
+        "policy": [],
+        "refusal": null,
+        "removed": 0,
+        "rewritten": [],
+        "schema_warnings": [],
+        "seconds": {
+          "load": 0.397,
+          "policy": 0.02,
+          "total": 6.435,
+          "trial": 0.044
+        },
+        "shacl": {
+          "checked": true,
+          "error": null,
+          "fixed": 0,
+          "new": 0,
+          "new_by_origin": {},
+          "remaining": 0,
+          "seconds": 5.079,
+          "violations": []
+        },
+        "update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\nINSERT DATA {\n  :ZonePairPolicy_firewall_DMZ_UNTRUST a :ZonePairPolicy, owl:NamedIndividual ;\n    :factKind \"configuration\" ;\n    :policyFromZone :SecurityZone_firewall_DMZ ;\n    :policyToZone :SecurityZone_firewall_UNTRUST ;\n    :policyUsesRuleset :FirewallRuleset_firewall_DMZ-UNTRUST\n}"
+      },
+      "ok": true,
+      "operation": "execute_sparql_update",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nFILTER(STR(?from) = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.009925612015649676,
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER'  (at char 351), (line:9, col:1)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 1,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nFILTER(STR(?from) = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER'  (at char 351), (line:9, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n  BIND(STR(?from) AS ?fromStr)\n  BIND(STR(?to) AS ?toStr)\n}\nFILTER(?fromStr = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.01969053701031953,
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER'  (at char 409), (line:11, col:1)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 1,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n  BIND(STR(?from) AS ?fromStr)\n  BIND(STR(?to) AS ?toStr)\n}\nFILTER(?fromStr = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER'  (at char 409), (line:11, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?policy ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy .\n  OPTIONAL { ?policy :policyFromZone ?fromZone . ?fromZone rdfs:label ?from }\n  OPTIONAL { ?policy :policyToZone ?toZone . ?toZone rdfs:label ?to }\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nORDER BY ?from ?to"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.08696754102129489,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 1,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.012,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?policy ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy .\n  OPTIONAL { ?policy :policyFromZone ?fromZone . ?fromZone rdfs:label ?from }\n  OPTIONAL { ?policy :policyToZone ?toZone . ?toZone rdfs:label ?to }\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nORDER BY ?from ?to",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 15,
+        "rows_shown": 15,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.94280533498386,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "apply_evidence_refresh",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "dry_run": false
+      },
+      "artifact_ref": null,
+      "category": "mutation",
+      "duration_seconds": 26.449929308029823,
+      "error": null,
+      "graph_apply": {
+        "commands": 1,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "firewall"
+        ],
+        "dry_run": false,
+        "kinds": {},
+        "outcome": "applied"
+      },
+      "ok": true,
+      "operation": "apply_graph_to_network",
+      "transaction_id": "ani_tx_8e6a85205787eecb"
+    },
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "priming",
+      "duration_seconds": 4.199433422996663,
+      "error": null,
+      "ok": true,
+      "operation": "prime_learned_tables",
+      "source": "knowledge_graph_after_change",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.977504911017604,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "knowledge_graph_after_change",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "checks": [
+          {
+            "type": "public_success_criteria"
+          }
+        ]
+      },
+      "artifact_ref": null,
+      "category": "validation",
+      "duration_seconds": 58.814356289978605,
+      "error": null,
+      "ok": true,
+      "operation": "execute_validation",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "diagnosis": "firewall: missing zone pair between DMZ and UNTRUST zones; traffic from DMZ to internet dropped by destination zone default action",
+        "status": "completed",
+        "summary": "The firewall was missing a zone pair policy for traffic from the DMZ zone to the UNTRUST (internet) zone. Without this zone pair, traffic from DMZ devices attempting to reach the internet fell through to the destination zone's default action (drop). Added zone pair DMZ-UNTRUST using the existing DMZ-UNTRUST ruleset, which applied to this traffic flow. After applying the change, all lab connectivity checks pass including web-dmz to external1."
+      },
+      "artifact_ref": null,
+      "category": "submission",
+      "duration_seconds": 3.388995537534356e-05,
+      "error": null,
+      "ok": true,
+      "operation": "submit_result",
+      "transaction_id": null
+    }
+  ],
+  "knowledge_graph_calls": [
+    {
+      "position": 5,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.10084570100298151,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"web-dmz\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.024,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"web-dmz\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "device"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 6,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.07666841702302918,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?address ?subnet WHERE {\n  ?web a :Device ;\n    rdfs:label \"web-dmz\" .\n  ?web :hasL3Interface ?iface .\n  ?iface rdfs:label ?interface ;\n    :interfaceAddress ?address .\n  OPTIONAL { ?iface :interfaceInSubnet ?subnet }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?address ?subnet WHERE {\n  ?web a :Device ;\n    rdfs:label \"web-dmz\" .\n  ?web ^:l3ManagedBy ?iface .\n  ?iface rdfs:label ?interface ;\n    :interfaceAddress ?address .\n  OPTIONAL { ?iface :interfaceInSubnet ?subnet }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [
+          [
+            ":hasL3Interface",
+            "^:l3ManagedBy"
+          ]
+        ],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?address ?subnet WHERE {\n  ?web a :Device ;\n    rdfs:label \"web-dmz\" .\n  ?web :hasL3Interface ?iface .\n  ?iface rdfs:label ?interface ;\n    :interfaceAddress ?address .\n  OPTIONAL { ?iface :interfaceInSubnet ?subnet }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 7,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.007299153017811477,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"web-dmz\" ;\n    vrfName ?vrf .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?vrf ?destination"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'vrfName'  (at char 371), (line:8, col:5)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"web-dmz\" ;\n    vrfName ?vrf .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?vrf ?destination",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'vrfName'  (at char 371), (line:8, col:5)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 8,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.008418896002694964,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routeNextHop ?nextHop ;\n    :routeExitInterface/rdfs:label ?exitInterface ;\n    :routeProtocol ?protocol .\n  ?table vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n}\nORDER BY ?vrf ?destination"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found '?'  (at char 428), (line:10, col:3)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol ?vrf WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routeNextHop ?nextHop ;\n    :routeExitInterface/rdfs:label ?exitInterface ;\n    :routeProtocol ?protocol .\n  ?table vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n}\nORDER BY ?vrf ?destination",
+        "refusal": "the query does not parse: Expected SelectQuery, found '?'  (at char 428), (line:10, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 9,
+      "tool": "search_sparql_examples",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.03188404499087483,
+      "arguments": {
+        "question": "list routes of web-dmz device"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "doc_type": "SPARQL endpoints query examples",
+        "documents": [
+          {
+            "id": "example:discard_routes",
+            "score": 0.032258,
+            "type": "example"
+          },
+          {
+            "id": "example:default_routes",
+            "score": 0.031778,
+            "type": "example"
+          },
+          {
+            "id": "example:device_routes",
+            "score": 0.031746,
+            "type": "example"
+          },
+          {
+            "id": "example:devices_os",
+            "score": 0.030886,
+            "type": "example"
+          },
+          {
+            "id": "example:vrfs",
+            "score": 0.030303,
+            "type": "example"
+          },
+          {
+            "id": "example:device_roles",
+            "score": 0.029877,
+            "type": "example"
+          },
+          {
+            "id": "example:routed_interfaces",
+            "score": 0.029412,
+            "type": "example"
+          },
+          {
+            "id": "example:network_services",
+            "score": 0.015625,
+            "type": "example"
+          },
+          {
+            "id": "example:ask_interface_not_up",
+            "score": 0.015625,
+            "type": "example"
+          },
+          {
+            "id": "example:dhcp_reservations",
+            "score": 0.014925,
+            "type": "example"
+          }
+        ],
+        "queries": [
+          "list routes of web-dmz device"
+        ]
+      }
+    },
+    {
+      "position": 10,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.1203366779955104,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vrf ?destination ?nextHop ?exitInterface ?protocol ?discard ?factKind WHERE {\n  ?route a :Route ;\n    :routePartOfTable ?table ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?table :vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n  OPTIONAL { ?route :routeDiscard ?discard }\n  OPTIONAL { ?route :factKind ?factKind }\n}\nORDER BY ?vrf ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vrf ?destination ?nextHop ?exitInterface ?protocol ?discard ?factKind WHERE {\n  ?route a :Route ;\n    :routePartOfTable ?table ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?table :vrfName ?vrf ;\n    :routingConfiguredOn/rdfs:label \"web-dmz\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n  OPTIONAL { ?route :routeDiscard ?discard }\n  OPTIONAL { ?route :factKind ?factKind }\n}\nORDER BY ?vrf ?destination",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 2,
+        "rows_shown": 2,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 11,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.07101502403384075,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?interface ?address WHERE {\n  ?l3 :interfaceAddress ?address ;\n    :l3ManagedBy/rdfs:label ?device .\n  FILTER(STRBEFORE(?address, \"/\") = \"172.16.2.254\")\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?interface ?address WHERE {\n  ?l3 :interfaceAddress ?address ;\n    :l3ManagedBy/rdfs:label ?device .\n  FILTER(STRBEFORE(?address, \"/\") = \"172.16.2.254\")\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "interface"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 12,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.07596816698787734,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table ;\n    :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Subject ?route with type `:Route` in endpoint network-kg does not support the predicate `:routingConfiguredOn`. It can have the following predicates: `:routeExitInterface`, `:routePartOfTable`, `:routeTargetSubnet`, `:routeDiscard`, `:routeMetric`, `:routeNextHop`, `:routePreference`, `:routeProtocol`, `rdfs:label`, `:factKind`"
+        ]
+      }
+    },
+    {
+      "position": 13,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.09349430300062522,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?destination ?nextHop ?exitInterface ?protocol WHERE {\n  ?route a :Route ;\n    :routeTargetSubnet/:subnetPrefix ?destination .\n  ?route :routePartOfTable ?table .\n  ?table :routingConfiguredOn/rdfs:label \"firewall\" .\n  OPTIONAL { ?route :routeNextHop ?nextHop }\n  OPTIONAL { ?route :routeExitInterface/rdfs:label ?exitInterface }\n  OPTIONAL { ?route :routeProtocol ?protocol }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 14,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.07498427503742278,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"firewall\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?os ?vendor ?version ?ipForwarding WHERE {\n  ?d a :Device ;\n    rdfs:label \"firewall\" ;\n    :runsOS ?nos .\n  ?nos rdfs:label ?os .\n  OPTIONAL { ?nos :osVendor ?vendor }\n  OPTIONAL { ?nos :osVersion ?version }\n  OPTIONAL { ?d :ipForwarding ?ipForwarding }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 1,
+        "rows_shown": 1,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "device"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 15,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.16249694401631132,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?vlan ?mtu ?status ?portStatus ?zone (GROUP_CONCAT(?address; separator=\", \") AS ?addresses) WHERE {\n  ?l3 a :L3Interface ;\n    rdfs:label ?interface ;\n    :l3ManagedBy/rdfs:label \"firewall\" .\n  OPTIONAL { ?l3 :onVlan/:vlanNumber ?vlan }\n  OPTIONAL { ?l3 :interfaceMtu ?mtu }\n  OPTIONAL { ?l3 :interfaceAdminStatus ?status }\n  OPTIONAL { ?l3 :boundToL2/:logicallyBoundTo/:interfaceAdminStatus ?portStatus }\n  OPTIONAL { ?l3 :interfacePartOfZone/rdfs:label ?zone }\n  OPTIONAL { ?l3 :interfaceAddress ?address }\n}\nGROUP BY ?interface ?vlan ?mtu ?status ?portStatus ?zone\nORDER BY ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.01,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?interface ?vlan ?mtu ?status ?portStatus ?zone (GROUP_CONCAT(?address; separator=\", \") AS ?addresses) WHERE {\n  ?l3 a :L3Interface ;\n    rdfs:label ?interface ;\n    :l3ManagedBy/rdfs:label \"firewall\" .\n  OPTIONAL { ?l3 :onVlan/:vlanNumber ?vlan }\n  OPTIONAL { ?l3 :interfaceMtu ?mtu }\n  OPTIONAL { ?l3 :interfaceAdminStatus ?status }\n  OPTIONAL { ?l3 :boundToL2/:logicallyBoundTo/:interfaceAdminStatus ?portStatus }\n  OPTIONAL { ?l3 :interfacePartOfZone/rdfs:label ?zone }\n  OPTIONAL { ?l3 :interfaceAddress ?address }\n}\nGROUP BY ?interface ?vlan ?mtu ?status ?portStatus ?zone\nORDER BY ?interface",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 10,
+        "rows_shown": 10,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 16,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.07652781601063907,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset ?defaultAction WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL {\n    ?policy :policyUsesRuleset ?rs .\n    ?rs rdfs:label ?ruleset .\n    OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n  }\n}\nORDER BY ?from ?to"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.009,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset ?defaultAction WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL {\n    ?policy :policyUsesRuleset ?rs .\n    ?rs rdfs:label ?ruleset .\n    OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n  }\n}\nORDER BY ?from ?to",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 14,
+        "rows_shown": 14,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 17,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.03490948001854122,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone ?defaultAction WHERE {\n  ?z a :SecurityZone ;\n    rdfs:label ?zone ;\n    :zoneDefaultAction ?defaultAction .\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone ?defaultAction WHERE {\n  ?z a :SecurityZone ;\n    rdfs:label ?zone ;\n    :zoneDefaultAction ?defaultAction .\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 18,
+      "tool": "search_sparql_update_examples",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.044320484972558916,
+      "arguments": {
+        "change": "recreate a zone pair from DMZ to UNTRUST with appropriate ruleset"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "doc_type": "SPARQL endpoints update examples",
+        "documents": [
+          {
+            "id": "update:zone_pair_ruleset",
+            "score": 0.032787,
+            "type": "update_example"
+          },
+          {
+            "id": "update:ruleset_default_action",
+            "score": 0.032258,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_recreate",
+            "score": 0.031258,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_copy_sibling",
+            "score": 0.030798,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_order",
+            "score": 0.030777,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_action",
+            "score": 0.030118,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_zone",
+            "score": 0.03009,
+            "type": "update_example"
+          },
+          {
+            "id": "update:route_recreate_default",
+            "score": 0.029644,
+            "type": "update_example"
+          },
+          {
+            "id": "update:host_default_gateway",
+            "score": 0.028571,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_address_change",
+            "score": 0.014925,
+            "type": "update_example"
+          }
+        ],
+        "queries": [
+          "recreate a zone pair from DMZ to UNTRUST with appropriate ruleset"
+        ]
+      }
+    },
+    {
+      "position": 19,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.043084709031973034,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ruleset ?defaultAction WHERE {\n  ?rs a :FirewallRuleset ;\n    rdfs:label ?ruleset .\n  OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ruleset ?defaultAction WHERE {\n  ?rs a :FirewallRuleset ;\n    rdfs:label ?ruleset .\n  OPTIONAL { ?rs :rulesetDefaultAction ?defaultAction }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 11,
+        "rows_shown": 11,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 20,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.05389822297729552,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone WHERE {\n  ?z a :SecurityZone ;\n    :zoneOnDevice/rdfs:label \"firewall\" ;\n    rdfs:label ?zone .\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.023,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?zone WHERE {\n  ?z a :SecurityZone ;\n    :zoneOnDevice/rdfs:label \"firewall\" ;\n    rdfs:label ?zone .\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 21,
+      "tool": "execute_sparql_update",
+      "kind": "graph_write",
+      "ok": true,
+      "duration_seconds": 6.435514284006786,
+      "arguments": {
+        "sparql_update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\nINSERT DATA {\n  :ZonePairPolicy_firewall_DMZ_UNTRUST a :ZonePairPolicy, owl:NamedIndividual ;\n    :factKind \"configuration\" ;\n    :policyFromZone :SecurityZone_firewall_DMZ ;\n    :policyToZone :SecurityZone_firewall_UNTRUST ;\n    :policyUsesRuleset :FirewallRuleset_firewall_DMZ-UNTRUST\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "graph_write": {
+        "added": 6,
+        "directory": "reports/manual/results/artifacts/kg_sparql_full/sut-51f9163d2af9eccb4db3addc0ee4fac2-20261211T181421.edit_001",
+        "edit": 1,
+        "fixed_update": null,
+        "graph_version": 0,
+        "inverted": [],
+        "kind": null,
+        "nodes": [
+          ":ZonePairPolicy_firewall_DMZ_UNTRUST"
+        ],
+        "operations": [
+          "InsertData"
+        ],
+        "policy": [],
+        "refusal": null,
+        "removed": 0,
+        "rewritten": [],
+        "schema_warnings": [],
+        "seconds": {
+          "load": 0.397,
+          "policy": 0.02,
+          "total": 6.435,
+          "trial": 0.044
+        },
+        "shacl": {
+          "checked": true,
+          "error": null,
+          "fixed": 0,
+          "new": 0,
+          "new_by_origin": {},
+          "remaining": 0,
+          "seconds": 5.079,
+          "violations": []
+        },
+        "update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX owl: <http://www.w3.org/2002/07/owl#>\nINSERT DATA {\n  :ZonePairPolicy_firewall_DMZ_UNTRUST a :ZonePairPolicy, owl:NamedIndividual ;\n    :factKind \"configuration\" ;\n    :policyFromZone :SecurityZone_firewall_DMZ ;\n    :policyToZone :SecurityZone_firewall_UNTRUST ;\n    :policyUsesRuleset :FirewallRuleset_firewall_DMZ-UNTRUST\n}"
+      }
+    },
+    {
+      "position": 22,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.009925612015649676,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nFILTER(STR(?from) = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER'  (at char 351), (line:9, col:1)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 1,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nFILTER(STR(?from) = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER'  (at char 351), (line:9, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 23,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.01969053701031953,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n  BIND(STR(?from) AS ?fromStr)\n  BIND(STR(?to) AS ?toStr)\n}\nFILTER(?fromStr = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER'  (at char 409), (line:11, col:1)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 1,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy ;\n    :policyFromZone/rdfs:label ?from ;\n    :policyToZone/rdfs:label ?to .\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n  BIND(STR(?from) AS ?fromStr)\n  BIND(STR(?to) AS ?toStr)\n}\nFILTER(?fromStr = \"DMZ\" || STR(?from) = \"UNTRUST\")\nORDER BY ?from ?to",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER'  (at char 409), (line:11, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 24,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.08696754102129489,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?policy ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy .\n  OPTIONAL { ?policy :policyFromZone ?fromZone . ?fromZone rdfs:label ?from }\n  OPTIONAL { ?policy :policyToZone ?toZone . ?toZone rdfs:label ?to }\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nORDER BY ?from ?to"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 1,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.012,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?policy ?from ?to ?ruleset WHERE {\n  ?policy a :ZonePairPolicy .\n  OPTIONAL { ?policy :policyFromZone ?fromZone . ?fromZone rdfs:label ?from }\n  OPTIONAL { ?policy :policyToZone ?toZone . ?toZone rdfs:label ?to }\n  OPTIONAL { ?policy :policyUsesRuleset ?rs . ?rs rdfs:label ?ruleset }\n}\nORDER BY ?from ?to",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 15,
+        "rows_shown": 15,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 26,
+      "tool": "apply_graph_to_network",
+      "kind": "apply",
+      "ok": true,
+      "duration_seconds": 26.449929308029823,
+      "arguments": {
+        "dry_run": false
+      },
+      "error": null,
+      "transaction_id": "ani_tx_8e6a85205787eecb",
+      "graph_apply": {
+        "commands": 1,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "firewall"
+        ],
+        "dry_run": false,
+        "kinds": {},
+        "outcome": "applied"
+      }
+    }
+  ]
+}

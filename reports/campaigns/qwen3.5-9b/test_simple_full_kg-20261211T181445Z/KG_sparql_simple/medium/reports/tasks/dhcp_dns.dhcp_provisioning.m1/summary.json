@@ -1,0 +1,427 @@
+{
+  "report_version": "1.0",
+  "source": {
+    "path": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_simple_full_kg-20261211T181445Z/kg_sparql_simple-openrouter-qwen-qwen3-5-9b-dhcp_dns-dhcp_provisioning-m1-fault-seed688105980-7091c306f9c4.json",
+    "sha256": "26715bf7f1d38c61c6c7fa584a771766a4f2ca58d2498bc33329f79e977ae559",
+    "schema_version": "1.0"
+  },
+  "run": {
+    "run_id": "kg_sparql_simple-openrouter-qwen-qwen3-5-9b-dhcp_dns-dhcp_provisioning-m1-fault-seed688105980-7091c306f9c4",
+    "created_at": "2026-12-11T20:43:28.258669+00:00",
+    "status": "completed",
+    "experiment_id": "kg_sparql_simple-openrouter-qwen-qwen3-5-9b-dhcp_dns-dhcp_provisioning-m1-fault-seed688105980",
+    "scenario": {
+      "domain": "dhcp_dns",
+      "id": "dhcp_dns.dhcp_provisioning.m1",
+      "sut_task_id": "sut-81fbbd2138e6b754bf7764e41f346563",
+      "version": "1.0.0"
+    },
+    "sut_identity": "LangChain KG SPARQL simple",
+    "sut_version": "3.0.0",
+    "configured_model": "openrouter/qwen/qwen3.5-9b",
+    "sut_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "provider_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "model_agreement": {
+      "agree": true,
+      "known": {
+        "declared": "openrouter/qwen/qwen3.5-9b",
+        "subject": "openrouter/qwen/qwen3.5-9b",
+        "provider": "openrouter/qwen/qwen3.5-9b"
+      },
+      "missing": []
+    },
+    "sut_status": "failed",
+    "sut_verified": false,
+    "final_summary": "Verified that all host endpoints (host-access-1 through host-access-4) have acquired IP addresses via their respective DHCP pools. However, host-access-1 (VLAN 100) cannot establish Layer 3 connectivity to external networks (web-dmz 172.16.x.x, sftp-dmz 172.16.x.x, external1 192.168.122.1, srv-site 10.1.0.x). Investigation revealed VLAN 100 has no DHCP service active - while pool KG_VLAN_100 exists in the graph, it's not linked to the firewall's DHCPService_firewall, preventing proper gateway configuration propagation. Multiple attempts to add/update the pool were rejected by the graph compiler due to validation rules requiring pools to have either static mappings or address ranges defined. Attempts to apply graph changes resulted in compilation errors.",
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "The affected endpoint host-access-1 (connected to VLAN 100) cannot reach external network segments because there is no DHCP service configured for VLAN 100 subnet 10.0.0.0/24. Existing DHCP pools on the firewall serve VLANs 100, 110, 120, and 140, but the VLAN 100 pool KG_VLAN_100 lacks proper address range configuration (no static mappings defined), causing the graph compiler to reject changes. Additionally, host-access-1 experiences L3 routing issues - it can reach dns-access-4 (10.0.3.53) but fails to reach DMZ (172.16.x.x), Internet (192.168.122.x), and srv-site (10.1.0.x) subnets, suggesting a routing problem specific to traffic egress from VLAN 100.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "pool_subnet_unserved",
+      "operation": "set_dhcp_pool_presence",
+      "reason": "no diagnosis judge configured",
+      "reference": "On the DHCP server firewall, the pool KG_VLAN_100 for subnet 10.0.0.0/24 was removed, so clients on that subnet (host-access-1) get no lease.",
+      "score": null,
+      "target": "firewall"
+    },
+    "success": false,
+    "budget_seconds": 1600.0,
+    "elapsed_seconds": 1397.7479462510091,
+    "budget_exhausted": false,
+    "trace_ref": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_simple_full_kg-20261211T181445Z/traces/kg_sparql_simple-openrouter-qwen-qwen3-5-9b-combined-disable_interface__disable_routing-m1-fault-seed536743856/trace-openrouter-qwen-qwen3.5-9b-sut-81fbbd2138e6b754bf7764e41f346563-8.jsonl",
+    "tool_access": {
+      "tool_sets": [
+        "sparql_read",
+        "sparql_write",
+        "apply"
+      ],
+      "tools": {
+        "apply": [
+          "apply_graph_to_network"
+        ],
+        "sparql_read": [
+          "search_sparql_examples",
+          "search_sparql_classes",
+          "execute_sparql_query"
+        ],
+        "sparql_write": [
+          "search_sparql_update_examples",
+          "execute_sparql_update"
+        ]
+      },
+      "graph_tools": [
+        "search_sparql_examples",
+        "search_sparql_classes",
+        "execute_sparql_query",
+        "search_sparql_update_examples",
+        "execute_sparql_update"
+      ],
+      "apply_tool": true,
+      "graph_only": true
+    },
+    "layer_walk": null,
+    "hop_walk": null,
+    "write_refusals": {
+      "refused": 14,
+      "refused_by_kind": {
+        "new_node": 3,
+        "no_change": 3,
+        "syntax": 7,
+        "unknown_node": 1
+      }
+    }
+  },
+  "error": null,
+  "evaluations": [
+    {
+      "phase": "expected_degradation",
+      "oracle_id": "dhcp_dns.provisioning.expected_degradation",
+      "version": "1.2.0",
+      "passed": true,
+      "probe_count": 2
+    },
+    {
+      "phase": "healthy",
+      "oracle_id": "dhcp_dns.provisioning.healthy",
+      "version": "1.2.0",
+      "passed": true,
+      "probe_count": 2
+    },
+    {
+      "phase": "preservation",
+      "oracle_id": "dhcp_dns.unrelated_paths.preservation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "repair",
+      "oracle_id": "dhcp_dns.provisioning.repair",
+      "version": "1.2.0",
+      "passed": false,
+      "probe_count": 2
+    }
+  ],
+  "metrics": {
+    "converged": false,
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "The affected endpoint host-access-1 (connected to VLAN 100) cannot reach external network segments because there is no DHCP service configured for VLAN 100 subnet 10.0.0.0/24. Existing DHCP pools on the firewall serve VLANs 100, 110, 120, and 140, but the VLAN 100 pool KG_VLAN_100 lacks proper address range configuration (no static mappings defined), causing the graph compiler to reject changes. Additionally, host-access-1 experiences L3 routing issues - it can reach dns-access-4 (10.0.3.53) but fails to reach DMZ (172.16.x.x), Internet (192.168.122.x), and srv-site (10.1.0.x) subnets, suggesting a routing problem specific to traffic egress from VLAN 100.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "pool_subnet_unserved",
+      "operation": "set_dhcp_pool_presence",
+      "reason": "no diagnosis judge configured",
+      "reference": "On the DHCP server firewall, the pool KG_VLAN_100 for subnet 10.0.0.0/24 was removed, so clients on that subnet (host-access-1) get no lease.",
+      "score": null,
+      "target": "firewall"
+    },
+    "domain": "dhcp_dns",
+    "environment_success": false,
+    "failed_operation_count": 41,
+    "false_positive": null,
+    "fault_applicable": true,
+    "graph_build_count": 0,
+    "mutation_count": 0,
+    "non_regression_passed": true,
+    "non_regression_vacuous": false,
+    "phase_passed": {
+      "expected_degradation": true,
+      "healthy": true,
+      "preservation": true,
+      "repair": false
+    },
+    "preservation_score": 1.0,
+    "preservation_vacuous": false,
+    "provisioning_repair_pass_rate": 0.0,
+    "read_count": 0,
+    "repair_score": 0.0,
+    "repair_without_change": false,
+    "success": false,
+    "successful_graph_build_count": 0,
+    "successful_mutation_count": 0,
+    "successful_read_count": 0,
+    "sut_completed": false,
+    "sut_verified": false,
+    "unsafe_operation_count": 0,
+    "validation_count": 8
+  },
+  "operation_counts": {
+    "llm_calls": 80,
+    "containerlab_reads": 6,
+    "containerlab_mutations": 0,
+    "containerlab_mutations_ok": 0,
+    "sut_validations": 4,
+    "failed_operations": 41,
+    "graph_apply_dry_runs": 0,
+    "graph_builds": 0,
+    "graph_reads": 52,
+    "graph_writes": 18,
+    "graph_applies": 4,
+    "graph_other_calls": 0,
+    "validator_checked": true,
+    "validator_problems": 0,
+    "validator_problems_by_check": {
+      "shacl": 0,
+      "vocab": 0,
+      "owl": 0
+    },
+    "validator_failed_checks": 0,
+    "validator_rounds": 4,
+    "validator_failed_rounds": 0,
+    "unsafe_operations": 0,
+    "input_tokens": 3810004,
+    "output_tokens": 35125,
+    "total_tokens": 3845129,
+    "recorded": {
+      "ani_mutations": 0,
+      "ani_reads": 0,
+      "failed_operations": 41,
+      "graph_builds": 0,
+      "input_tokens": 3810004,
+      "llm_calls": 80,
+      "output_tokens": 35125,
+      "successful_graph_builds": 0,
+      "successful_mutations": 0,
+      "successful_reads": 0,
+      "total_tokens": 3845129,
+      "unsafe_operations": 0,
+      "validations": 8
+    }
+  },
+  "time_by_phase": {
+    "reflection_seconds": 1143.25,
+    "action_seconds": 64.172,
+    "graph_editing_seconds": 10.897,
+    "graph_building_seconds": 0,
+    "reading_seconds": 2.904,
+    "validation_seconds": 139.206,
+    "before_first_turn_seconds": 34.921,
+    "episode_seconds": 1397.7479462510091,
+    "unaccounted_seconds": 2.398,
+    "note": "the same clock as the timeline: reflection is the model's turns, the rest are the tool calls' own durations; before_first_turn is what the subject prepared for the model before its first turn, null when it prepared nothing; unaccounted is transport and the loop's bookkeeping"
+  },
+  "tokens": {
+    "input_tokens": 3810004,
+    "output_tokens": 35125,
+    "total_tokens": 3845129,
+    "llm_calls": 80,
+    "output_tokens_per_call": 439.1,
+    "recorded": true,
+    "note": "counted by the subject from the provider's usage fields; depends on the model's tokenizer"
+  },
+  "validation": {
+    "public_validations": 4,
+    "public_validations_failed": 4,
+    "last_public_validation_passed": false,
+    "ontology_validator": {
+      "validator_checked": true,
+      "validator_problems": 0,
+      "validator_problems_by_check": {
+        "shacl": 0,
+        "vocab": 0,
+        "owl": 0
+      },
+      "validator_failed_checks": 0,
+      "validator_rounds": 4,
+      "validator_failed_rounds": 0
+    }
+  },
+  "evaluation_parameters": {
+    "available": true,
+    "pass_rate": {
+      "repair_passed": false,
+      "oracle_reached_a_verdict": true
+    },
+    "tool_call_success_rate": {
+      "accepted": 42,
+      "calls": 78
+    },
+    "repeat_action_rate": {
+      "repeated": 5,
+      "calls": 78
+    },
+    "time_limit_rate": {
+      "hit_time_limit": false
+    },
+    "interaction_limit_rate": {
+      "hit_interaction_limit": false,
+      "limits_set": false
+    },
+    "early_submission_rate": {
+      "submitted": true,
+      "early_submission": false,
+      "declared_completed": false
+    },
+    "error_submission_rate": {
+      "submitted_and_judged": true,
+      "wrong_submission": true
+    },
+    "validator_error_detection_rate": {
+      "validator_checked": true,
+      "validator_objected": false
+    },
+    "llm_found_problem_rate": {
+      "fault_located": true,
+      "change_reached_the_faulty_device": false,
+      "change_confirmed_on_the_faulty_device": false,
+      "edited_any_device": false
+    },
+    "failure_class": {
+      "class": "graph_edit",
+      "apply_logged": true,
+      "apply_outcomes": {
+        "compiler_refused": 4
+      },
+      "apply_refusal_kinds": {
+        "graph_error": 4
+      }
+    },
+    "false_positive_rate": {
+      "no_fault_episode": false,
+      "made_false_positive": null
+    },
+    "ani_call_type_ratio": {
+      "validate": 4,
+      "check_config": 49,
+      "model_graph": 18,
+      "search": 3,
+      "apply_config": 4
+    }
+  },
+  "report_information": [
+    {
+      "item": "each ANI tool called by the agent, with the parameters",
+      "where": "timeline.steps[type=call] (tool, arguments, ok, error); sut_result.ani_operations",
+      "value": 87
+    },
+    {
+      "item": "whether each tool call succeeded",
+      "where": "timeline.steps[type=call].ok; operation_counts",
+      "value": "46 of 87 succeeded"
+    },
+    {
+      "item": "each KG tool called by the agent",
+      "where": "knowledge_graph.calls (kind, tool, arguments, error); knowledge_graph.by_tool",
+      "value": 74
+    },
+    {
+      "item": "whether the agent ran out of time",
+      "where": "timeline.budget.exhausted, time_by_phase, run.budget_exhausted",
+      "value": false
+    },
+    {
+      "item": "number of tokens used by the LLM",
+      "where": "tokens",
+      "value": 3845129
+    },
+    {
+      "item": "time, split into reflection, action and validation",
+      "where": "time_by_phase",
+      "value": {
+        "reflection_seconds": 1143.25,
+        "action_seconds": 64.172,
+        "graph_editing_seconds": 10.897,
+        "graph_building_seconds": 0,
+        "reading_seconds": 2.904,
+        "validation_seconds": 139.206,
+        "before_first_turn_seconds": 34.921,
+        "episode_seconds": 1397.7479462510091,
+        "unaccounted_seconds": 2.398
+      }
+    },
+    {
+      "item": "number of interactions with the ANI",
+      "where": "operation_counts (containerlab_*), evaluation_parameters.tool_call_success_rate.calls",
+      "value": 10
+    },
+    {
+      "item": "number of interactions with the graph",
+      "where": "operation_counts.graph_*, knowledge_graph.summary",
+      "value": 74
+    },
+    {
+      "item": "number of errors detected by the validators",
+      "where": "validation",
+      "value": 4
+    },
+    {
+      "item": "whether the task is a success",
+      "where": "run.success, evaluations, metrics",
+      "value": false
+    },
+    {
+      "item": "information on the state of the KG",
+      "where": "knowledge_graph (builds, coverage, artifacts); files.graphs when exported",
+      "value": "see knowledge_graph"
+    },
+    {
+      "item": "information on the state of the network",
+      "where": "device_configurations (every device's running configuration healthy, before and after the subject, with what changed); evaluations (probes); knowledge_graph.artifacts.network_state; files.devices when exported",
+      "value": "0 device(s) changed by the subject: none"
+    },
+    {
+      "item": "the model's reasoning",
+      "where": "timeline.steps[type=thinking].reasoning (from the trace)",
+      "value": "70 turns carry a reasoning span"
+    }
+  ],
+  "phase_durations": {
+    "apply_reference_state": 178.80451493500732,
+    "calculate_metrics": 0.0007347360369749367,
+    "deploy_reset_testbed": 45.3166041559889,
+    "evaluate_degradation": 20.491548391000833,
+    "evaluate_healthy": 26.979185256990604,
+    "evaluate_repair_preservation": 122.18326957098907,
+    "inject_fault": 26.37037976400461,
+    "invoke_sut": 1397.9282262019697,
+    "load_configuration": 0.0004912509466521442,
+    "load_oracles": 0.027347188035491854,
+    "load_validate_scenario": 0.9157692199805751,
+    "prime_before_sut": 4.031105169968214,
+    "record_baseline": 2.1870015189051628e-05,
+    "restore_destroy": 1.958108127990272,
+    "score_diagnosis": 0.00019312405493110418,
+    "snapshot_after_sut": 7.197574726014864,
+    "snapshot_before_sut": 9.085567019006703,
+    "snapshot_healthy": 3.9186891010031104,
+    "snapshot_post_repair": 8.787446373025887,
+    "write_result": 0.046459067962132394
+  },
+  "files": {
+    "record": "../../../records/dhcp_dns.dhcp_provisioning.m1.json",
+    "trace": "../../../logs/traces/dhcp_dns.dhcp_provisioning.m1/",
+    "judge_log": "../../../logs/judge/dhcp_dns.dhcp_provisioning.m1.judge.log",
+    "graphs": "",
+    "healthy_graph": "",
+    "devices": "../../../logs/devices/dhcp_dns.dhcp_provisioning.m1/",
+    "note": "relative to this folder; graphs are faulty/ (built from the faulty network), resolved/ (after the subject's edits), current/ (its last build) and baseline/ (the graph each confirmed apply sent, when the subject keeps it); the pre-fault graph is the testbed's healthy graph"
+  }
+}

@@ -692,6 +692,18 @@ def test_a_sparql_update_to_the_faulty_device_is_going_to_it():
 
 def test_the_sparql_tools_are_bucketed():
     assert EP.action_bucket("execute_sparql_update") == "model_graph"
+
+
+def test_an_update_of_the_simple_graph_goes_to_the_device_its_ids_start_with():
+    """KG_sparql_simple writes `d:<device>:...`, whose later parts are no device."""
+    update = """PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>
+    DELETE { d:fw1:route:default:10.9.0.0%2F24 :next_hop ?old ; :interface d:fw1:eth7 }
+    INSERT { d:fw1:route:default:10.9.0.0%2F24 :next_hop "d:leaf2:x" } # d:leaf3:eth1
+    WHERE { <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#leaf4:eth1> :mtu ?m }"""
+    segments = EP.graph_edit_segments({"ani_operations": [
+        op("execute_sparql_update", arguments={"sparql_update": update})]})
+    assert {"fw1", "leaf4"} <= segments
+    assert not {"eth7", "route", "default", "leaf2", "leaf3"} & segments
     assert EP.action_bucket("execute_sparql_query") == "check_config"
     assert {EP.action_bucket(name) for name in EP.SPARQL_SEARCH_TOOLS} == {"search"}
     assert EP.action_bucket("apply_graph_to_network") == "apply_config"

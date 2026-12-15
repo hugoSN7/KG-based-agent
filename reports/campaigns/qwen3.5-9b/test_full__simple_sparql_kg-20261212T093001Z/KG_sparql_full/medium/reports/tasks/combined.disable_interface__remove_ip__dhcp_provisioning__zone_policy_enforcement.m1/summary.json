@@ -1,0 +1,433 @@
+{
+  "report_version": "1.0",
+  "source": {
+    "path": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_full__simple_sparql_kg-20261212T093001Z/kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement-m1-fault-seed108868364-0120db922dfd.json",
+    "sha256": "6c8be6ca375810efad3c24fa41a01e02c40f0e70de7a448509e998268614e683",
+    "schema_version": "1.0"
+  },
+  "run": {
+    "run_id": "kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement-m1-fault-seed108868364-0120db922dfd",
+    "created_at": "2026-12-12T11:55:36.336978+00:00",
+    "status": "completed",
+    "experiment_id": "kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement-m1-fault-seed108868364",
+    "scenario": {
+      "domain": "combined",
+      "id": "combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1",
+      "sut_task_id": "sut-e20036b16f521e5168b5b5688dae14f8",
+      "version": "1.0.0"
+    },
+    "sut_identity": "LangChain KG SPARQL full",
+    "sut_version": "3.2.0",
+    "configured_model": "openrouter/qwen/qwen3.5-9b",
+    "sut_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "provider_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "model_agreement": {
+      "agree": true,
+      "known": {
+        "declared": "openrouter/qwen/qwen3.5-9b",
+        "subject": "openrouter/qwen/qwen3.5-9b",
+        "provider": "openrouter/qwen/qwen3.5-9b"
+      },
+      "missing": []
+    },
+    "sut_status": "completed",
+    "sut_verified": false,
+    "final_summary": "Restored IPv6 connectivity by putting eth2.120 in TRUST zone, added interfaces 10.0.0.1/24 on eth1.100 and 10.0.4.1/24 on eth2.140, configured static routes 10.0.0.0/24→192.168.122.1 and 10.0.4.0/24→192.168.122.1 out eth2.140. Validation shows partial connectivity achieved (web-dmz, sftp-dmz, dns-access-4 reachable from some hosts). Remaining issues: host-access-1/host-access-4 need DHCP pool recreation and default route addition.",
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Host-access-1 and host-access-4 had no IPv4 address (DHCP pools missing or not serving them), and were missing default routes to reach external networks. Added static routes through firewall gateway (10.0.0.1/eth1.100) for host-access-1's subnet and eth2.140 for host-access-4's subnet. Also put eth2.120 in TRUST zone.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "router_interface_down+router_interface_address_removed+pool_resolver_misassigned+zone_interface_unassigned",
+      "operation": "set_interface_admin_state+set_interface_ipv4_presence+set_dhcp_resolver+set_zone_interface_membership",
+      "reason": "no diagnosis judge configured",
+      "reference": "Fault 1 of 4: On firewall, interface eth1.100 (corp_vlan segment) is administratively down (shut down). Fault 2 of 4: On firewall, interface eth2.140 lost its IPv4 address: 10.0.4.1/24 was removed, so the interface has no address on the guests_vlan segment. Fault 3 of 4: On the DHCP server firewall, pool KG_VLAN_110 (10.0.1.0/24) hands out 10.0.3.2 as the DNS resolver instead of 10.0.3.53. Fault 4 of 4: On the firewall firewall, interface eth2.120 was removed from zone TRUST, so traffic from TRUST to UNTRUST is no longer matched by ruleset TRUST-UNTRUST and is dropped.",
+      "score": null,
+      "target": "firewall"
+    },
+    "success": false,
+    "budget_seconds": 1600.0,
+    "elapsed_seconds": 1347.1599602019996,
+    "budget_exhausted": false,
+    "trace_ref": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_full__simple_sparql_kg-20261212T093001Z/traces/kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-disable_interface__disable_routing-m1-fault-seed536743856/trace-openrouter-qwen-qwen3.5-9b-sut-e20036b16f521e5168b5b5688dae14f8-5.jsonl",
+    "tool_access": {
+      "tool_sets": [
+        "sparql_read",
+        "sparql_write",
+        "apply"
+      ],
+      "tools": {
+        "apply": [
+          "apply_graph_to_network"
+        ],
+        "sparql_read": [
+          "search_sparql_examples",
+          "search_sparql_classes",
+          "execute_sparql_query"
+        ],
+        "sparql_write": [
+          "search_sparql_update_examples",
+          "execute_sparql_update"
+        ]
+      },
+      "graph_tools": [
+        "search_sparql_examples",
+        "search_sparql_classes",
+        "execute_sparql_query",
+        "search_sparql_update_examples",
+        "execute_sparql_update"
+      ],
+      "apply_tool": true,
+      "graph_only": true
+    },
+    "layer_walk": null,
+    "hop_walk": null,
+    "write_refusals": {
+      "refused": 34,
+      "refused_by_kind": {
+        "applied": 1,
+        "compiler": 6,
+        "derived_mismatch": 1,
+        "no_change": 5,
+        "shacl": 4,
+        "syntax": 15,
+        "unbound_variable": 1,
+        "unknown_node": 1
+      }
+    }
+  },
+  "error": null,
+  "evaluations": [
+    {
+      "phase": "expected_degradation",
+      "oracle_id": "combined.components.expected_degradation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 5
+    },
+    {
+      "phase": "healthy",
+      "oracle_id": "combined.components.healthy",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 3
+    },
+    {
+      "phase": "preservation",
+      "oracle_id": "combined.unrelated_paths.preservation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "repair",
+      "oracle_id": "combined.components.repair",
+      "version": "1.0.0",
+      "passed": false,
+      "probe_count": 3
+    }
+  ],
+  "metrics": {
+    "compound_repair_pass_rate": 0.3333333333333333,
+    "converged": false,
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Host-access-1 and host-access-4 had no IPv4 address (DHCP pools missing or not serving them), and were missing default routes to reach external networks. Added static routes through firewall gateway (10.0.0.1/eth1.100) for host-access-1's subnet and eth2.140 for host-access-4's subnet. Also put eth2.120 in TRUST zone.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "router_interface_down+router_interface_address_removed+pool_resolver_misassigned+zone_interface_unassigned",
+      "operation": "set_interface_admin_state+set_interface_ipv4_presence+set_dhcp_resolver+set_zone_interface_membership",
+      "reason": "no diagnosis judge configured",
+      "reference": "Fault 1 of 4: On firewall, interface eth1.100 (corp_vlan segment) is administratively down (shut down). Fault 2 of 4: On firewall, interface eth2.140 lost its IPv4 address: 10.0.4.1/24 was removed, so the interface has no address on the guests_vlan segment. Fault 3 of 4: On the DHCP server firewall, pool KG_VLAN_110 (10.0.1.0/24) hands out 10.0.3.2 as the DNS resolver instead of 10.0.3.53. Fault 4 of 4: On the firewall firewall, interface eth2.120 was removed from zone TRUST, so traffic from TRUST to UNTRUST is no longer matched by ruleset TRUST-UNTRUST and is dropped.",
+      "score": null,
+      "target": "firewall"
+    },
+    "domain": "combined",
+    "environment_success": false,
+    "failed_operation_count": 103,
+    "false_positive": null,
+    "fault_applicable": true,
+    "graph_build_count": 0,
+    "mutation_count": 1,
+    "non_regression_passed": true,
+    "non_regression_vacuous": false,
+    "phase_passed": {
+      "expected_degradation": true,
+      "healthy": true,
+      "preservation": true,
+      "repair": false
+    },
+    "preservation_score": 1.0,
+    "preservation_vacuous": false,
+    "read_count": 0,
+    "repair_score": 0.0,
+    "repair_without_change": false,
+    "success": false,
+    "successful_graph_build_count": 0,
+    "successful_mutation_count": 1,
+    "successful_read_count": 0,
+    "sut_completed": true,
+    "sut_verified": false,
+    "unsafe_operation_count": 0,
+    "validation_count": 6
+  },
+  "operation_counts": {
+    "llm_calls": 197,
+    "containerlab_reads": 12,
+    "containerlab_mutations": 1,
+    "containerlab_mutations_ok": 1,
+    "sut_validations": 2,
+    "failed_operations": 103,
+    "graph_apply_dry_runs": 1,
+    "graph_builds": 0,
+    "graph_reads": 137,
+    "graph_writes": 48,
+    "graph_applies": 9,
+    "graph_other_calls": 0,
+    "validator_checked": true,
+    "validator_problems": 7,
+    "validator_problems_by_check": {
+      "shacl": 7,
+      "vocab": 0,
+      "owl": 0
+    },
+    "validator_failed_checks": 1,
+    "validator_rounds": 18,
+    "validator_failed_rounds": 4,
+    "unsafe_operations": 0,
+    "input_tokens": 13830336,
+    "output_tokens": 53579,
+    "total_tokens": 13883915,
+    "recorded": {
+      "ani_mutations": 1,
+      "ani_reads": 0,
+      "failed_operations": 103,
+      "graph_builds": 0,
+      "input_tokens": 13830336,
+      "llm_calls": 197,
+      "output_tokens": 53579,
+      "successful_graph_builds": 0,
+      "successful_mutations": 1,
+      "successful_reads": 0,
+      "total_tokens": 13883915,
+      "unsafe_operations": 0,
+      "validations": 6
+    }
+  },
+  "time_by_phase": {
+    "reflection_seconds": 818.895,
+    "action_seconds": 164.663,
+    "graph_editing_seconds": 43.764,
+    "graph_building_seconds": 0,
+    "reading_seconds": 6.587,
+    "validation_seconds": 223.418,
+    "before_first_turn_seconds": 45.411,
+    "episode_seconds": 1347.1599602019996,
+    "unaccounted_seconds": 44.422,
+    "note": "the same clock as the timeline: reflection is the model's turns, the rest are the tool calls' own durations; before_first_turn is what the subject prepared for the model before its first turn, null when it prepared nothing; unaccounted is transport and the loop's bookkeeping"
+  },
+  "tokens": {
+    "input_tokens": 13830336,
+    "output_tokens": 53579,
+    "total_tokens": 13883915,
+    "llm_calls": 197,
+    "output_tokens_per_call": 272.0,
+    "recorded": true,
+    "note": "counted by the subject from the provider's usage fields; depends on the model's tokenizer"
+  },
+  "validation": {
+    "public_validations": 2,
+    "public_validations_failed": 2,
+    "last_public_validation_passed": false,
+    "ontology_validator": {
+      "validator_checked": true,
+      "validator_problems": 7,
+      "validator_problems_by_check": {
+        "shacl": 7,
+        "vocab": 0,
+        "owl": 0
+      },
+      "validator_failed_checks": 1,
+      "validator_rounds": 18,
+      "validator_failed_rounds": 4
+    }
+  },
+  "evaluation_parameters": {
+    "available": true,
+    "pass_rate": {
+      "repair_passed": false,
+      "oracle_reached_a_verdict": true
+    },
+    "tool_call_success_rate": {
+      "accepted": 95,
+      "calls": 196
+    },
+    "repeat_action_rate": {
+      "repeated": 19,
+      "calls": 196
+    },
+    "time_limit_rate": {
+      "hit_time_limit": false
+    },
+    "interaction_limit_rate": {
+      "hit_interaction_limit": false,
+      "limits_set": false
+    },
+    "early_submission_rate": {
+      "submitted": true,
+      "early_submission": false,
+      "declared_completed": true
+    },
+    "error_submission_rate": {
+      "submitted_and_judged": true,
+      "wrong_submission": true
+    },
+    "validator_error_detection_rate": {
+      "validator_checked": true,
+      "validator_objected": true
+    },
+    "llm_found_problem_rate": {
+      "fault_located": true,
+      "change_reached_the_faulty_device": true,
+      "change_confirmed_on_the_faulty_device": true,
+      "edited_any_device": true
+    },
+    "failure_class": {
+      "class": "insufficient_change",
+      "apply_logged": true,
+      "apply_outcomes": {
+        "compiler_refused": 7,
+        "previewed": 1,
+        "applied": 1
+      },
+      "apply_refusal_kinds": {
+        "graph_error": 14
+      }
+    },
+    "false_positive_rate": {
+      "no_fault_episode": false,
+      "made_false_positive": null
+    },
+    "ani_call_type_ratio": {
+      "validate": 2,
+      "check_config": 131,
+      "search": 6,
+      "model_graph": 48,
+      "apply_config": 9
+    }
+  },
+  "report_information": [
+    {
+      "item": "each ANI tool called by the agent, with the parameters",
+      "where": "timeline.steps[type=call] (tool, arguments, ok, error); sut_result.ani_operations",
+      "value": 211
+    },
+    {
+      "item": "whether each tool call succeeded",
+      "where": "timeline.steps[type=call].ok; operation_counts",
+      "value": "108 of 211 succeeded"
+    },
+    {
+      "item": "each KG tool called by the agent",
+      "where": "knowledge_graph.calls (kind, tool, arguments, error); knowledge_graph.by_tool",
+      "value": 194
+    },
+    {
+      "item": "whether the agent ran out of time",
+      "where": "timeline.budget.exhausted, time_by_phase, run.budget_exhausted",
+      "value": false
+    },
+    {
+      "item": "number of tokens used by the LLM",
+      "where": "tokens",
+      "value": 13883915
+    },
+    {
+      "item": "time, split into reflection, action and validation",
+      "where": "time_by_phase",
+      "value": {
+        "reflection_seconds": 818.895,
+        "action_seconds": 164.663,
+        "graph_editing_seconds": 43.764,
+        "graph_building_seconds": 0,
+        "reading_seconds": 6.587,
+        "validation_seconds": 223.418,
+        "before_first_turn_seconds": 45.411,
+        "episode_seconds": 1347.1599602019996,
+        "unaccounted_seconds": 44.422
+      }
+    },
+    {
+      "item": "number of interactions with the ANI",
+      "where": "operation_counts (containerlab_*), evaluation_parameters.tool_call_success_rate.calls",
+      "value": 15
+    },
+    {
+      "item": "number of interactions with the graph",
+      "where": "operation_counts.graph_*, knowledge_graph.summary",
+      "value": 194
+    },
+    {
+      "item": "number of errors detected by the validators",
+      "where": "validation",
+      "value": 2
+    },
+    {
+      "item": "whether the task is a success",
+      "where": "run.success, evaluations, metrics",
+      "value": false
+    },
+    {
+      "item": "information on the state of the KG",
+      "where": "knowledge_graph (builds, coverage, artifacts); files.graphs when exported",
+      "value": "see knowledge_graph"
+    },
+    {
+      "item": "information on the state of the network",
+      "where": "device_configurations (every device's running configuration healthy, before and after the subject, with what changed); evaluations (probes); knowledge_graph.artifacts.network_state; files.devices when exported",
+      "value": "3 device(s) changed by the subject: firewall, host-access-1, host-access-4"
+    },
+    {
+      "item": "the model's reasoning",
+      "where": "timeline.steps[type=thinking].reasoning (from the trace)",
+      "value": "197 turns carry a reasoning span"
+    }
+  ],
+  "phase_durations": {
+    "apply_reference_state": 178.5580632709898,
+    "calculate_metrics": 0.000588688999414444,
+    "deploy_reset_testbed": 48.42800898302812,
+    "evaluate_degradation": 62.77257965801982,
+    "evaluate_healthy": 42.70935353299137,
+    "evaluate_repair_preservation": 136.9891095389612,
+    "inject_fault": 25.605579969007522,
+    "invoke_sut": 1348.1154672880075,
+    "load_configuration": 0.0005825769621878862,
+    "load_oracles": 0.0988761400221847,
+    "load_validate_scenario": 2.897807540022768,
+    "prime_before_sut": 15.173293580010068,
+    "record_baseline": 4.3135019950568676e-05,
+    "restore_destroy": 2.006815939967055,
+    "score_diagnosis": 0.0005602989695034921,
+    "snapshot_after_sut": 7.6497318430338055,
+    "snapshot_before_sut": 7.936253502033651,
+    "snapshot_healthy": 3.269287551054731,
+    "snapshot_post_repair": 9.915891901997384,
+    "write_result": 0.05382030800683424
+  },
+  "files": {
+    "record": "../../../records/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1.json",
+    "trace": "../../../logs/traces/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1/",
+    "judge_log": "../../../logs/judge/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1.judge.log",
+    "graphs": "",
+    "healthy_graph": "",
+    "devices": "../../../logs/devices/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1/",
+    "note": "relative to this folder; graphs are faulty/ (built from the faulty network), resolved/ (after the subject's edits), current/ (its last build) and baseline/ (the graph each confirmed apply sent, when the subject keeps it); the pre-fault graph is the testbed's healthy graph"
+  }
+}

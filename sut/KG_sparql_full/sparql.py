@@ -21,7 +21,7 @@ Results. `format_results` writes a SELECT's rows with every IRI of the graph's n
 Vocabulary. What sets one graph's SPARQL apart is a `Vocabulary`: its namespace and prefixes, its ontology, its
 healthy graph, its query examples and the comments of its classes. `FULL` is this subject's, the pipeline's ontology;
 every function takes it by default, and the module's constants (`NS`, `PREFIXES`, `HEALTHY`...) are its values.
-`sut/KG_sparql_simple` passes its own, the simple ontology of KG_simple_context, with base's healthy graph.
+`sut/KG_sparql_simple` passes its own, the simple ontology, with its update examples and its nodes' prefix.
 """
 from __future__ import annotations
 
@@ -174,11 +174,15 @@ class Vocabulary:
     names: tuple[str, ...] = (str(RDFS.label),)
     #: The predicate a device's name is written with, by which that answer keeps one of those nodes.
     device_name: str = str(RDFS.label)
-    #: The update examples, for a subject whose model changes the graph (KG_sparql_full); None for one that only
-    #: reads it, whose index then holds no update.
+    #: The update examples, for a subject whose model changes the graph; None for one that only reads it, whose
+    #: index then holds no update.
     update_examples_file: Path | None = None
     #: The prefix of every update example's IRI in `update_examples_file`.
     update_iri: str = UPDATE_IRI
+    #: The prefix the graph's nodes are under: `:` as the ontology's terms, or one of `extra_prefixes`.
+    node_prefix: str = ""
+    #: The form of a node's name, which an update with a blank node is told.
+    node_naming: str = ":<Class>_<device>_<name>"
 
     @property
     def device_class(self) -> str:
@@ -272,7 +276,8 @@ def ontology_terms(vocabulary: Vocabulary = FULL) -> Terms:
     ranges = {str(prop): str(datatype) for prop in graph.subjects(RDF.type, OWL.DatatypeProperty)
               for datatype in graph.objects(prop, RDFS.range)
               if isinstance(datatype, rdflib.URIRef) and str(datatype).startswith(str(XSD))}
-    return Terms(namespace, frozenset(classes), frozenset(properties), ranges, mapped)
+    nodes = (vocabulary.node_prefix, vocabulary.prefixes[vocabulary.node_prefix]) if vocabulary.node_prefix else None
+    return Terms(namespace, frozenset(classes), frozenset(properties), ranges, mapped, nodes, vocabulary.node_naming)
 
 
 @cache

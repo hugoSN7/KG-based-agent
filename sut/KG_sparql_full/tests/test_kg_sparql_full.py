@@ -579,12 +579,35 @@ def test_the_answer_says_which_inverses_were_read_backwards_and_which_columns_no
     assert answer["ok"] is True and answer["results"]["rows"] == [["up", None]]
     assert answer["inverted"].startswith("read :hosts as ^:hostedOn: the graph never stores a named inverse")
     assert answer["unbound"] == ("?interface is selected but no pattern of the query binds it: its column is empty "
-                                 "in every row. The query binds ?port, ?status.")
+                                 "in every row, which says nothing of the graph. The query binds ?port, ?status.")
     assert "^:hostedOn" in answer["query_run"] and "schema_warnings" not in answer
     [row] = rows(report)
     assert row["sparql"]["inverted"] == [[":hosts", "^:hostedOn"]] and row["sparql"]["unbound"] == ["interface"]
     record = report["execution"]["sparql"]
     assert record["queries_inverted"] == 1 and record["queries_with_unbound"] == 1 and record["queries_rewritten"] == 0
+
+
+def test_the_answer_says_which_strings_are_written_as_names_and_which_patterns_nothing_links(
+        tmp_path, store, words_index, builds):
+    written = PORT_STATUS.replace("SELECT ?status", "SELECT ?status ?pool").replace(
+        "\n}", '\n  ?pool a :DHCPPool . FILTER(STR(?pool) != ":DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24")\n}')
+    report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=written), SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["ok"] is True and answer["results"]["rows"]
+    assert answer["iri_strings"].startswith('":DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24" is a string written as a '
+                                            "prefixed name, which no value of the graph equals or starts with")
+    assert answer["disjoint_patterns"].startswith("the patterns fall into 2 groups that share no variable "
+                                                  "(?pool; ?port ?status)")
+    [row] = rows(report)
+    assert row["sparql"]["iri_strings"] == ['":DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24"']
+    assert row["sparql"]["disjoint"] == [["pool"], ["port", "status"]]
+    record = report["execution"]["sparql"]
+    assert record["queries_with_iri_string"] == 1 and record["queries_with_disjoint_patterns"] == 1
+    # A query that links its patterns is told nothing of them.
+    report, model = run(tmp_path, store, words_index, call("execute_sparql_query", 0, sparql_query=PORT_STATUS), SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert "iri_strings" not in answer and "disjoint_patterns" not in answer
+    assert report["execution"]["sparql"]["queries_with_disjoint_patterns"] == 0
 
 
 def test_the_retrieval_before_the_first_turn_keeps_the_selects_and_the_tool_finds_every_form(

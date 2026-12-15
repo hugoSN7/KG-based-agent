@@ -102,6 +102,12 @@ def _generation_records(response: Any) -> list[dict[str, Any]]:
                 # Where a provider returns reasoning separately it lands here.
                 if isinstance(extra, dict) and extra.get("reasoning_content"):
                     record["reasoning_content"] = extra["reasoning_content"]
+                # The provider's count, which also stands where the words are withheld
+                # (OpenAI's chat completions bill reasoning and return none of it).
+                usage = getattr(message, "usage_metadata", None)
+                details = usage.get("output_token_details") if isinstance(usage, dict) else None
+                if isinstance(details, dict) and details.get("reasoning") is not None:
+                    record["reasoning_tokens"] = int(details["reasoning"])
             # ChatLiteLLM puts the provider's finish_reason in generation_info; other
             # chat models put it in the message's response_metadata.
             for source in (getattr(generation, "generation_info", None),
@@ -191,6 +197,7 @@ def _model_turn(number: int, started: float | None, generations: list[dict[str, 
              for call in (record.get("tool_calls") or []) if isinstance(call, dict)]
     text = "".join(str(record.get("text") or "") for record in generations)
     reasoning = sum(len(str(record.get("reasoning_content") or "")) for record in generations)
+    counted = [record["reasoning_tokens"] for record in generations if record.get("reasoning_tokens") is not None]
     finish_reason = next((record["finish_reason"] for record in generations
                           if record.get("finish_reason")), None)
     return {
@@ -199,6 +206,8 @@ def _model_turn(number: int, started: float | None, generations: list[dict[str, 
         "kind": "tool_calls" if names else "text",
         "content_chars": len(text),
         "reasoning_chars": reasoning,
+        # None when the provider reported no count: not the same as a count of zero.
+        "reasoning_tokens": sum(counted) if counted else None,
         "finish_reason": finish_reason,
         "tool_calls": names,
         "operations": [],

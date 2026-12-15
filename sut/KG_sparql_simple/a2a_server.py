@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expose KG_sparql_simple (the knowledge graph in the simple ontology, loaded in GraphDB and read in SPARQL, with sparql-llm's retrieval) through the repository's A2A server.
+"""Expose KG_sparql_simple (the knowledge graph in the simple ontology, loaded in GraphDB, read and changed in SPARQL, with sparql-llm's retrieval) through the repository's A2A server.
 
 Before it serves, the server checks the GraphDB repository the subject loads every graph into
 (`graphdb.GraphDB.repository_problem`) and builds the retrieval's index if it is not built (`index.Index.warm`): a
@@ -29,7 +29,7 @@ from sut.KG_sparql_full.index import Index  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run KG_sparql_simple (the knowledge graph in the simple ontology, loaded in GraphDB and read in SPARQL) over A2A")
+    parser = argparse.ArgumentParser(description="Run KG_sparql_simple (the knowledge graph in the simple ontology, loaded in GraphDB, read and changed in SPARQL) over A2A")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8022)
     parser.add_argument("--card-url")
@@ -165,7 +165,8 @@ def main() -> None:
         query_seconds=env_config.query_seconds,
         index_directory=env_config.index_directory,
         embedding_model=env_config.embedding_model,
-        # KG_sparql_full's checks of the graph's writes: this subject writes no graph, so they check nothing here.
+        # From the environment only (KG_SPARQL_SIMPLE_SHACL, _MAX_WRITE_TRIPLES, _MAX_WRITE_SUBJECTS): the checks of
+        # the graph's writes.
         shacl=env_config.shacl,
         max_write_triples=env_config.max_write_triples,
         max_write_subjects=env_config.max_write_subjects,
@@ -179,7 +180,7 @@ def main() -> None:
 
     card = AgentCard(
         name="LangChain KG SPARQL simple",
-        description="The lab's knowledge graph in the simple ontology, loaded in GraphDB and read in SPARQL, with sparql-llm's retrieval of query examples and class schemas",
+        description="The lab's knowledge graph in the simple ontology, loaded in GraphDB, read and changed in SPARQL, with sparql-llm's retrieval of query examples and class schemas",
         supported_interfaces=[AgentInterface(protocol_binding="JSONRPC", protocol_version="1.0", url=url)],
         version=KGSparqlSimpleAgent.version,
         default_input_modes=["text/plain"],

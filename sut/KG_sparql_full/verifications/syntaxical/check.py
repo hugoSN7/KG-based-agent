@@ -7,14 +7,18 @@ What `execute_sparql_query` checks before it sends a query to GraphDB (`check`),
 3. a name of another prefix written after `:` (`:rdfs:label`) is read as that prefix's (`rdfs:label`)
    (`rewrite_prefixed_names`), and the answer says so;
 4. each prefix of the graph's vocabulary the query uses and does not declare is declared (`declare_prefixes`);
-5. a query rdflib cannot parse is refused, with the parser's message;
+5. a query rdflib cannot parse is refused, with the parser's message, the line where it really stops and the rule
+   of SPARQL the text breaks (`parse_errors.explain`);
 6. a named inverse the graph never stores, used as a step (`?t :macTableOf ?d`), is read as the relation it is the
    inverse of walked backwards (`?t ^:hasMACTable ?d`) (`rewrite_inverses`), and the answer says so;
 7. a federated query (SERVICE) is refused: the graph is the only source;
 8. sparql-llm's validation (`validate_sparql.validate_sparql`) is run against the graph's schema: a class the graph
    does not have, a predicate a class does not carry, come back as warnings. The query still runs;
 9. a variable a SELECT projects and no pattern of its WHERE binds (`unbound_selected`) comes back as a warning: its
-   column is empty in every row.
+   column is empty in every row;
+10. a string written as a prefixed name (`":L3Interface"`, `iri_strings`), which STR() of a node never gives, and the
+    groups of variables of a SELECT that nothing links (`disjoint_groups`), whose rows are paired with each other's,
+    come back as warnings. The query still runs.
 
 Moved here from `sparql.py` (2026-12-08), which re-exports it with the subject's vocabulary as default
 (`sparql.check`, `sparql.declare_prefixes`): the module holds no vocabulary of its own, so it takes the prefixes and
@@ -24,12 +28,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
-from rdflib import Variable
+from rdflib import RDF, URIRef, Variable
 from rdflib.plugins.sparql import prepareQuery
 
 from ...sparql_llm.utils import SchemaDict
+from . import parse_errors
 from .validate_sparql import validate_sparql
 
 #: An update's first keyword, after the prologue (SPARQL 1.1 Update).
@@ -210,6 +215,175 @@ def unbound_selected(algebra: Any) -> tuple[list[str], list[str]]:
     return unbound, sorted(str(var) for var in bound if not str(var).startswith("__"))
 
 
+#: A string that reads as a prefixed name: `":L3Interface"`, `"rdfs:label"`.
+_PREFIXED_STRING = re.compile(r"(?P<prefix>[A-Za-z][\w.\-]*)?:(?P<local>[A-Za-z_][\w.\-]*)")
+
+
+def iri_strings(query: str, prefixes: Mapping[str, str]) -> list[str]:
+    """The strings of a query written as the prefixed name of a node or a term (`":L3Interface"`, `":Device"`), each
+    once. STR() of a node is its whole IRI, never that name, so a test that compares them never holds: in the
+    campaign test_full_sparql_kg-20261211T133209Z, 33 valid queries compared `STR(?iri)` with `":..."` (31 returned
+    no row, without a word), and the model read "No L3Interface nodes at all" from them."""
+    known = {prefix for prefix in prefixes} | {match.group(1) for match in _DECLARATION.finditer(query)}
+    found: list[str] = []
+    for match in re.finditer(_TEXT, query):
+        written = match.group(0)
+        if written.startswith("#"):
+            continue
+        quote = 3 if written[:3] in ('"""', "'''") else 1
+        content = written[quote:-quote]
+        name = _PREFIXED_STRING.fullmatch(content)
+        if name and (name.group("prefix") or "") in known and written not in found:
+            found.append(written)
+    return found
+
+
+def _variables(node: Any) -> set[str]:
+    """Every variable an expression or a pattern of the algebra names, rdflib's own (`__agg_1__`) left out."""
+    found: set[str] = set()
+    todo = [node]
+    while todo:
+        item = todo.pop()
+        if isinstance(item, Variable):
+            if not str(item).startswith("__"):
+                found.add(str(item))
+        elif isinstance(item, Mapping):
+            todo.extend(item.values())
+        elif isinstance(item, (list, tuple, set, frozenset)):
+            todo.extend(item)
+    return found
+
+
+def _anchors(triple: Any) -> set[str]:
+    """The nodes of the graph a triple names by their IRI, as `<iri>`: two patterns about the same node are linked by
+    it (`:host-access-1 rdfs:label ?name . :host-access-1 :factKind ?kind`). A class after `a` links nothing: two kinds
+    of nodes are not one node."""
+    subject, predicate, value = triple
+    found = {f"<{subject}>"} if isinstance(subject, URIRef) else set()
+    if isinstance(value, URIRef) and predicate != RDF.type:
+        found.add(f"<{value}>")
+    return found
+
+
+def _linked(node: Any) -> set[str]:
+    """The variables a pattern names and the nodes its triples name by their IRI (`_anchors`)."""
+    found = _variables(node)
+    todo = [node]
+    while todo:
+        item = todo.pop()
+        if getattr(item, "name", None) == "BGP":
+            for triple in item.triples:
+                found |= _anchors(triple)
+        elif isinstance(item, Mapping):
+            todo.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            todo.extend(item)
+    return found
+
+
+def _one_row(node: Any) -> bool:
+    """Whether a subquery gives one row: an aggregate with no GROUP BY (a total), which pairs with every row of the
+    query on purpose."""
+    while getattr(node, "name", None) in ("Project", "Extend", "Filter", "OrderBy", "Slice", "Distinct", "Reduced",
+                                          "ToMultiSet"):
+        node = node.p
+    if getattr(node, "name", None) != "AggregateJoin":
+        return False
+    group = node.p
+    return getattr(group, "name", None) == "Group" and group.get("expr") is None
+
+
+def _units(node: Any, units: list[set[str]], tests: list[set[str]]) -> None:
+    """The units of a WHERE that bind variables together (a triple, an OPTIONAL, a VALUES, a BIND, a UNION, a
+    subquery), into `units`, and the variables each test names (a FILTER, an OPTIONAL's condition), into `tests`."""
+    name = getattr(node, "name", None)
+    if name is None:
+        return
+    if name == "BGP":
+        units.extend(unit for unit in (_variables(triple) | _anchors(triple) for triple in node.triples) if unit)
+    elif name in ("Join",):
+        _units(node.p1, units, tests)
+        _units(node.p2, units, tests)
+    elif name == "LeftJoin":
+        _units(node.p1, units, tests)
+        optional = _linked(node.p2)
+        if optional:
+            units.append(optional)
+        if node.get("expr") is not None:
+            tests.append(_variables(node.expr))
+    elif name == "Filter":
+        tests.append(_variables(node.expr))
+        _units(node.p, units, tests)
+    elif name == "Extend":
+        _units(node.p, units, tests)
+        # A BIND of a constant, or of an aggregate (rdflib's `__agg_1__`), gives each row one value: no pairing.
+        used = _variables(node.expr)
+        if used:
+            units.append(used | ({str(node.var)} if not str(node.var).startswith("__") else set()))
+    elif name == "values":
+        if len(node.get("res") or []) > 1:
+            units.append(_variables(node.res))
+    elif name in ("Union", "Project"):
+        variables = _variables(node.get("PV")) if name == "Project" else _linked(node)
+        if variables and not (name == "Project" and _one_row(node)):
+            units.append(variables)
+    elif name == "Minus":
+        _units(node.p1, units, tests)
+    elif node.get("p") is not None:  # Group, AggregateJoin, ToMultiSet, OrderBy, Distinct, Slice, Graph...
+        _units(node.p, units, tests)
+
+
+def disjoint_groups(algebra: Any) -> list[list[str]]:
+    """The groups of variables of a SELECT's WHERE that no triple, OPTIONAL, BIND, VALUES or FILTER links, each sorted,
+    when there are two or more: the rows of each group are paired with every row of the others. One OPTIONAL left
+    unlinked in the campaign above paired the 10 interfaces of the firewall with the status of 28 ports, and the model
+    read the one port down as every interface of the firewall down."""
+    if getattr(algebra, "name", None) != "SelectQuery":
+        return []
+    units: list[set[str]] = []
+    tests: list[set[str]] = []
+    where = algebra.p
+    while getattr(where, "name", None) in ("Project", "Distinct", "Reduced", "Slice", "OrderBy"):
+        where = where.p  # the query's own projection and modifiers, above its WHERE
+    _units(where, units, tests)
+    parent: dict[str, str] = {}
+
+    def root(variable: str) -> str:
+        while parent.setdefault(variable, variable) != variable:
+            parent[variable] = parent[parent[variable]]
+            variable = parent[variable]
+        return variable
+
+    def join(variables: Iterable[str]) -> None:
+        listed = sorted(variables)
+        if listed:
+            first = root(listed[0])  # a unit of one variable is a group of its own
+            for other in listed[1:]:
+                parent[root(other)] = root(first)
+
+    for unit in units:
+        join(unit)
+    bound = set(parent)
+    for test in tests:
+        join(test & bound)
+    groups: dict[str, list[str]] = {}
+    for variable in sorted(bound):
+        groups.setdefault(root(variable), [])
+        if not variable.startswith("<"):  # a node named by its IRI links, it is not shown
+            groups[root(variable)].append(variable)
+    shown = [group for group in groups.values() if group]
+    return sorted(shown) if len(shown) > 1 else []
+
+
+def schema_names(schema: SchemaDict, namespace: str) -> set[str]:
+    """The local names of `namespace` the schema holds: its classes and the predicates they carry, which a name the
+    model wrote without its prefix is compared with (`parse_errors.explain`)."""
+    if not namespace:
+        return set()
+    iris = set(schema) | {predicate for predicates in schema.values() for predicate in predicates}
+    return {iri[len(namespace):] for iri in iris if iri.startswith(namespace) and len(iri) > len(namespace)}
+
+
 def is_update(query: str) -> bool:
     text = _without_comments(query)
     rest = text[_PROLOGUE.match(text).end():]
@@ -241,6 +415,10 @@ class Checked:
     inverted: list[tuple[str, str]] = field(default_factory=list)
     unbound: list[str] = field(default_factory=list)
     bound: list[str] = field(default_factory=list)
+    #: The strings written as a prefixed name (`iri_strings`), and the groups of variables nothing links
+    #: (`disjoint_groups`).
+    iri_strings: list[str] = field(default_factory=list)
+    disjoint: list[list[str]] = field(default_factory=list)
 
     @property
     def fixed_query(self) -> str | None:
@@ -261,12 +439,14 @@ def check(query: str, schema: SchemaDict, prefixes: Mapping[str, str], endpoint:
     if is_update(query):
         return Checked(query, query, refusal="an update is refused: execute_sparql_query reads the graph and never "
                                              "changes it. The network is changed with the device tools.")
-    sent, rewritten = rewrite_prefixed_names(query, prefixes)
-    sent = declare_prefixes(sent, prefixes)
+    written, rewritten = rewrite_prefixed_names(query, prefixes)
+    sent = declare_prefixes(written, prefixes)
     try:
         parsed = prepareQuery(sent)
     except Exception as exc:  # noqa: BLE001 - pyparsing's and rdflib's errors, answered to the model
-        return Checked(query, sent, refusal=f"the query does not parse: {exc}", rewritten=rewritten)
+        reason = parse_errors.explain(sent, exc, update=False, shift=len(sent) - len(written),
+                                      names=schema_names(schema, prefixes.get("", "")))
+        return Checked(query, sent, refusal=f"the query does not parse: {reason}", rewritten=rewritten)
     sent, inverted = rewrite_inverses(sent, prefixes, inverses or {})
     if inverted:
         parsed = prepareQuery(sent)
@@ -278,4 +458,5 @@ def check(query: str, schema: SchemaDict, prefixes: Mapping[str, str], endpoint:
         sent = output["fixed_query"]
     unbound, bound = unbound_selected(parsed.algebra)
     return Checked(query, sent, form=FORMS.get(parsed.algebra.name), errors=sorted(output.get("errors") or []),
-                   rewritten=rewritten, inverted=inverted, unbound=unbound, bound=bound if unbound else [])
+                   rewritten=rewritten, inverted=inverted, unbound=unbound, bound=bound if unbound else [],
+                   iri_strings=iri_strings(written, prefixes), disjoint=disjoint_groups(parsed.algebra))

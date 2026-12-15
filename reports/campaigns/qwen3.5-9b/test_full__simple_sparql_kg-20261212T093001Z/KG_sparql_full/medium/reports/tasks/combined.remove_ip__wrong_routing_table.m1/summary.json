@@ -1,0 +1,422 @@
+{
+  "report_version": "1.0",
+  "source": {
+    "path": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_full__simple_sparql_kg-20261212T093001Z/kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-remove_ip__wrong_routing_table-m1-fault-seed156178281-44ff98280940.json",
+    "sha256": "93456f9c7504d3e5fc1051d7767d83feafeefea908c9eef06b03306dda207980",
+    "schema_version": "1.0"
+  },
+  "run": {
+    "run_id": "kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-remove_ip__wrong_routing_table-m1-fault-seed156178281-44ff98280940",
+    "created_at": "2026-12-12T10:20:16.756364+00:00",
+    "status": "completed",
+    "experiment_id": "kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-remove_ip__wrong_routing_table-m1-fault-seed156178281",
+    "scenario": {
+      "domain": "combined",
+      "id": "combined.remove_ip__wrong_routing_table.m1",
+      "sut_task_id": "sut-5acb1f26548ff40c1acac59bab3519b5",
+      "version": "1.0.0"
+    },
+    "sut_identity": "LangChain KG SPARQL full",
+    "sut_version": "3.2.0",
+    "configured_model": "openrouter/qwen/qwen3.5-9b",
+    "sut_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "provider_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "model_agreement": {
+      "agree": true,
+      "known": {
+        "declared": "openrouter/qwen/qwen3.5-9b",
+        "subject": "openrouter/qwen/qwen3.5-9b",
+        "provider": "openrouter/qwen/qwen3.5-9b"
+      },
+      "missing": []
+    },
+    "sut_status": "failed",
+    "sut_verified": false,
+    "final_summary": "Investigated connectivity issues between access hosts and sftp-dmz (172.16.1.10), srv-site (10.1.0.10). Found that web-dmz (172.16.2.10) works correctly. Firewall routing appears configured but sftp-dmz and srv-site show no ARP table entries on switches, suggesting they may not be responding or are not properly connected to the network topology. Graph changes attempted but all were 'no_change' indicating configurations may already be optimal. Need to verify server device states and switch port configurations.",
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Connectivity failures to sftp-dmz (172.16.1.10) and srv-site (10.1.0.10). Investigation showed: (1) Firewall routes exist for both destinations with proper exit interfaces (eth4 for sftp-dmz, eth7 for srv-site); (2) Zone assignments correct (DMZ zone for both); (3) IP forwarding enabled on firewall; (4) No ARP entries observed for either destination IP, indicating devices may not be reachable at layer 2 or not responding. Web-dmz connectivity works as baseline for DMZ access.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "service_duplicate_ip+router_more_specific_blackhole",
+      "operation": "set_interface_ipv4_address+set_static_route_disposition",
+      "reason": "no diagnosis judge configured",
+      "reference": "Fault 1 of 2: On sftp-dmz, interface eth1 is configured with 192.168.122.1/24, which duplicates the address of external1 in another subnet; it should be 172.16.1.10/24. Fault 2 of 2: On firewall, a more specific static route to 10.1.0.10/32 (srv-site) is configured as a blackhole (discard), so traffic to srv-site is dropped.",
+      "score": null,
+      "target": "sftp-dmz, firewall"
+    },
+    "success": false,
+    "budget_seconds": 1600.0,
+    "elapsed_seconds": 1290.4672684929683,
+    "budget_exhausted": false,
+    "trace_ref": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_full__simple_sparql_kg-20261212T093001Z/traces/kg_sparql_full-openrouter-qwen-qwen3-5-9b-combined-disable_interface__disable_routing-m1-fault-seed536743856/trace-openrouter-qwen-qwen3.5-9b-sut-5acb1f26548ff40c1acac59bab3519b5-2.jsonl",
+    "tool_access": {
+      "tool_sets": [
+        "sparql_read",
+        "sparql_write",
+        "apply"
+      ],
+      "tools": {
+        "apply": [
+          "apply_graph_to_network"
+        ],
+        "sparql_read": [
+          "search_sparql_examples",
+          "search_sparql_classes",
+          "execute_sparql_query"
+        ],
+        "sparql_write": [
+          "search_sparql_update_examples",
+          "execute_sparql_update"
+        ]
+      },
+      "graph_tools": [
+        "search_sparql_examples",
+        "search_sparql_classes",
+        "execute_sparql_query",
+        "search_sparql_update_examples",
+        "execute_sparql_update"
+      ],
+      "apply_tool": true,
+      "graph_only": true
+    },
+    "layer_walk": null,
+    "hop_walk": null,
+    "write_refusals": {
+      "refused": 6,
+      "refused_by_kind": {
+        "no_change": 6
+      }
+    }
+  },
+  "error": null,
+  "evaluations": [
+    {
+      "phase": "expected_degradation",
+      "oracle_id": "combined.components.expected_degradation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 2
+    },
+    {
+      "phase": "healthy",
+      "oracle_id": "combined.components.healthy",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "preservation",
+      "oracle_id": "combined.unrelated_paths.preservation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "repair",
+      "oracle_id": "combined.components.repair",
+      "version": "1.0.0",
+      "passed": false,
+      "probe_count": 1
+    }
+  ],
+  "metrics": {
+    "compound_repair_pass_rate": 0.0,
+    "converged": false,
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Connectivity failures to sftp-dmz (172.16.1.10) and srv-site (10.1.0.10). Investigation showed: (1) Firewall routes exist for both destinations with proper exit interfaces (eth4 for sftp-dmz, eth7 for srv-site); (2) Zone assignments correct (DMZ zone for both); (3) IP forwarding enabled on firewall; (4) No ARP entries observed for either destination IP, indicating devices may not be reachable at layer 2 or not responding. Web-dmz connectivity works as baseline for DMZ access.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "service_duplicate_ip+router_more_specific_blackhole",
+      "operation": "set_interface_ipv4_address+set_static_route_disposition",
+      "reason": "no diagnosis judge configured",
+      "reference": "Fault 1 of 2: On sftp-dmz, interface eth1 is configured with 192.168.122.1/24, which duplicates the address of external1 in another subnet; it should be 172.16.1.10/24. Fault 2 of 2: On firewall, a more specific static route to 10.1.0.10/32 (srv-site) is configured as a blackhole (discard), so traffic to srv-site is dropped.",
+      "score": null,
+      "target": "sftp-dmz, firewall"
+    },
+    "domain": "combined",
+    "environment_success": false,
+    "failed_operation_count": 57,
+    "false_positive": null,
+    "fault_applicable": true,
+    "graph_build_count": 0,
+    "mutation_count": 0,
+    "non_regression_passed": true,
+    "non_regression_vacuous": false,
+    "phase_passed": {
+      "expected_degradation": true,
+      "healthy": true,
+      "preservation": true,
+      "repair": false
+    },
+    "preservation_score": 1.0,
+    "preservation_vacuous": false,
+    "read_count": 0,
+    "repair_score": 0.0,
+    "repair_without_change": false,
+    "success": false,
+    "successful_graph_build_count": 0,
+    "successful_mutation_count": 0,
+    "successful_read_count": 0,
+    "sut_completed": false,
+    "sut_verified": false,
+    "unsafe_operation_count": 0,
+    "validation_count": 7
+  },
+  "operation_counts": {
+    "llm_calls": 183,
+    "containerlab_reads": 2,
+    "containerlab_mutations": 0,
+    "containerlab_mutations_ok": 0,
+    "sut_validations": 3,
+    "failed_operations": 57,
+    "graph_apply_dry_runs": 0,
+    "graph_builds": 0,
+    "graph_reads": 172,
+    "graph_writes": 6,
+    "graph_applies": 1,
+    "graph_other_calls": 0,
+    "validator_checked": false,
+    "validator_problems": 0,
+    "validator_problems_by_check": {
+      "shacl": 0,
+      "vocab": 0,
+      "owl": 0
+    },
+    "validator_failed_checks": 0,
+    "validator_rounds": 0,
+    "validator_failed_rounds": 0,
+    "unsafe_operations": 0,
+    "input_tokens": 12883664,
+    "output_tokens": 44200,
+    "total_tokens": 12927864,
+    "recorded": {
+      "ani_mutations": 0,
+      "ani_reads": 0,
+      "failed_operations": 57,
+      "graph_builds": 0,
+      "input_tokens": 12883664,
+      "llm_calls": 183,
+      "output_tokens": 44200,
+      "successful_graph_builds": 0,
+      "successful_mutations": 0,
+      "successful_reads": 0,
+      "total_tokens": 12927864,
+      "unsafe_operations": 0,
+      "validations": 7
+    }
+  },
+  "time_by_phase": {
+    "reflection_seconds": 1082.906,
+    "action_seconds": 0.0,
+    "graph_editing_seconds": 0.331,
+    "graph_building_seconds": 0,
+    "reading_seconds": 8.669,
+    "validation_seconds": 158.166,
+    "before_first_turn_seconds": 35.574,
+    "episode_seconds": 1290.4672684929683,
+    "unaccounted_seconds": 4.821,
+    "note": "the same clock as the timeline: reflection is the model's turns, the rest are the tool calls' own durations; before_first_turn is what the subject prepared for the model before its first turn, null when it prepared nothing; unaccounted is transport and the loop's bookkeeping"
+  },
+  "tokens": {
+    "input_tokens": 12883664,
+    "output_tokens": 44200,
+    "total_tokens": 12927864,
+    "llm_calls": 183,
+    "output_tokens_per_call": 241.5,
+    "recorded": true,
+    "note": "counted by the subject from the provider's usage fields; depends on the model's tokenizer"
+  },
+  "validation": {
+    "public_validations": 3,
+    "public_validations_failed": 3,
+    "last_public_validation_passed": false,
+    "ontology_validator": {
+      "validator_checked": false,
+      "validator_problems": 0,
+      "validator_problems_by_check": {
+        "shacl": 0,
+        "vocab": 0,
+        "owl": 0
+      },
+      "validator_failed_checks": 0,
+      "validator_rounds": 0,
+      "validator_failed_rounds": 0
+    }
+  },
+  "evaluation_parameters": {
+    "available": true,
+    "pass_rate": {
+      "repair_passed": false,
+      "oracle_reached_a_verdict": true
+    },
+    "tool_call_success_rate": {
+      "accepted": 128,
+      "calls": 182
+    },
+    "repeat_action_rate": {
+      "repeated": 5,
+      "calls": 182
+    },
+    "time_limit_rate": {
+      "hit_time_limit": false
+    },
+    "interaction_limit_rate": {
+      "hit_interaction_limit": false,
+      "limits_set": false
+    },
+    "early_submission_rate": {
+      "submitted": true,
+      "early_submission": false,
+      "declared_completed": false
+    },
+    "error_submission_rate": {
+      "submitted_and_judged": true,
+      "wrong_submission": true
+    },
+    "validator_error_detection_rate": {
+      "validator_checked": false,
+      "validator_objected": false
+    },
+    "llm_found_problem_rate": {
+      "fault_located": false,
+      "change_reached_the_faulty_device": false,
+      "change_confirmed_on_the_faulty_device": false,
+      "edited_any_device": false
+    },
+    "failure_class": {
+      "class": "diagnosis",
+      "apply_logged": true,
+      "apply_outcomes": {
+        "not_edited": 1
+      },
+      "apply_refusal_kinds": {}
+    },
+    "false_positive_rate": {
+      "no_fault_episode": false,
+      "made_false_positive": null
+    },
+    "ani_call_type_ratio": {
+      "validate": 3,
+      "check_config": 170,
+      "search": 2,
+      "model_graph": 6,
+      "apply_config": 1
+    }
+  },
+  "report_information": [
+    {
+      "item": "each ANI tool called by the agent, with the parameters",
+      "where": "timeline.steps[type=call] (tool, arguments, ok, error); sut_result.ani_operations",
+      "value": 186
+    },
+    {
+      "item": "whether each tool call succeeded",
+      "where": "timeline.steps[type=call].ok; operation_counts",
+      "value": "129 of 186 succeeded"
+    },
+    {
+      "item": "each KG tool called by the agent",
+      "where": "knowledge_graph.calls (kind, tool, arguments, error); knowledge_graph.by_tool",
+      "value": 179
+    },
+    {
+      "item": "whether the agent ran out of time",
+      "where": "timeline.budget.exhausted, time_by_phase, run.budget_exhausted",
+      "value": false
+    },
+    {
+      "item": "number of tokens used by the LLM",
+      "where": "tokens",
+      "value": 12927864
+    },
+    {
+      "item": "time, split into reflection, action and validation",
+      "where": "time_by_phase",
+      "value": {
+        "reflection_seconds": 1082.906,
+        "action_seconds": 0.0,
+        "graph_editing_seconds": 0.331,
+        "graph_building_seconds": 0,
+        "reading_seconds": 8.669,
+        "validation_seconds": 158.166,
+        "before_first_turn_seconds": 35.574,
+        "episode_seconds": 1290.4672684929683,
+        "unaccounted_seconds": 4.821
+      }
+    },
+    {
+      "item": "number of interactions with the ANI",
+      "where": "operation_counts (containerlab_*), evaluation_parameters.tool_call_success_rate.calls",
+      "value": 5
+    },
+    {
+      "item": "number of interactions with the graph",
+      "where": "operation_counts.graph_*, knowledge_graph.summary",
+      "value": 179
+    },
+    {
+      "item": "number of errors detected by the validators",
+      "where": "validation",
+      "value": 3
+    },
+    {
+      "item": "whether the task is a success",
+      "where": "run.success, evaluations, metrics",
+      "value": false
+    },
+    {
+      "item": "information on the state of the KG",
+      "where": "knowledge_graph (builds, coverage, artifacts); files.graphs when exported",
+      "value": "see knowledge_graph"
+    },
+    {
+      "item": "information on the state of the network",
+      "where": "device_configurations (every device's running configuration healthy, before and after the subject, with what changed); evaluations (probes); knowledge_graph.artifacts.network_state; files.devices when exported",
+      "value": "0 device(s) changed by the subject: none"
+    },
+    {
+      "item": "the model's reasoning",
+      "where": "timeline.steps[type=thinking].reasoning (from the trace)",
+      "value": "183 turns carry a reasoning span"
+    }
+  ],
+  "phase_durations": {
+    "apply_reference_state": 172.7585434250068,
+    "calculate_metrics": 0.0006992780254222453,
+    "deploy_reset_testbed": 84.8338402939844,
+    "evaluate_degradation": 12.510508963023312,
+    "evaluate_healthy": 26.8922284989967,
+    "evaluate_repair_preservation": 114.58952786499867,
+    "inject_fault": 9.58659100200748,
+    "invoke_sut": 1290.677348978992,
+    "load_configuration": 0.0005565359606407583,
+    "load_oracles": 0.0470616520033218,
+    "load_validate_scenario": 3.1509289930108935,
+    "prime_before_sut": 5.957574396044947,
+    "record_baseline": 2.3733999114483595e-05,
+    "restore_destroy": 1.9990675990120508,
+    "score_diagnosis": 0.00014321395428851247,
+    "snapshot_after_sut": 7.226564488024451,
+    "snapshot_before_sut": 7.4296048959949985,
+    "snapshot_healthy": 3.51525399798993,
+    "snapshot_post_repair": 9.770511201000772,
+    "write_result": 0.04120760801015422
+  },
+  "files": {
+    "record": "../../../records/combined.remove_ip__wrong_routing_table.m1.json",
+    "trace": "../../../logs/traces/combined.remove_ip__wrong_routing_table.m1/",
+    "judge_log": "../../../logs/judge/combined.remove_ip__wrong_routing_table.m1.judge.log",
+    "graphs": "",
+    "healthy_graph": "",
+    "devices": "../../../logs/devices/combined.remove_ip__wrong_routing_table.m1/",
+    "note": "relative to this folder; graphs are faulty/ (built from the faulty network), resolved/ (after the subject's edits), current/ (its last build) and baseline/ (the graph each confirmed apply sent, when the subject keeps it); the pre-fault graph is the testbed's healthy graph"
+  }
+}

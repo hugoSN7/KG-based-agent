@@ -286,6 +286,34 @@ def _couple_application_preflight(
                         for mutation in commit.mutations))]
 
 
+def _refuse_boundary(plan: Plan, delta: Delta) -> None:
+    """Subjects the diff could not judge symmetrically: a factKind flip, a node
+    losing its types, a class transition. The rest of the delta must not
+    dispatch while these evaporate."""
+    for issue in getattr(delta, "boundary", ()) or ():
+        plan.unrepresentable.append(Unrepresentable(
+            iri=issue.iri, classes=(), kind="modified",
+            why=(f"the comparison could not judge this subject: {issue.detail}"
+                 f" -- a {issue.kind} transition is not a change this compiler"
+                 " expresses, and applying the rest would leave the network in"
+                 " a state neither graph describes")))
+
+
+def audit_facts(delta: Delta, ctx_after: GraphContext) -> list[Unrepresentable]:
+    """What a delta-apply compilation refuses of `delta` before it reads any device:
+    the subjects the diff could not judge (`_refuse_boundary`) and the changed facts
+    the registry does not account for (`_refuse_unrepresented_facts`), the very two
+    audits `compile_delta` runs. KG_sparql_full asks it at each write of the graph
+    (`graph_management/write_compiler.py`), so that a fact the apply would refuse is
+    refused when it is written. A subject a reconciler refuses for a reason of its own
+    is named here by the registry's reason, or not at all; what needs the devices (a
+    seat, a preimage) is judged by `compile_delta` alone."""
+    plan = Plan(purpose=CompilePurpose.DELTA_APPLY, ignored=list(delta.ignored))
+    _refuse_boundary(plan, delta)
+    _refuse_unrepresented_facts(plan, delta, ctx_after)
+    return list(plan.unrepresentable)
+
+
 def compile_delta(delta: Delta, ctx_before: GraphContext,
                   ctx_after: GraphContext | None = None,
                   *, application_evidence: ApplicationNativeEvidence | None = None,
@@ -311,16 +339,7 @@ def compile_delta(delta: Delta, ctx_before: GraphContext,
     plan = Plan(purpose=purpose, ignored=list(delta.ignored))
 
     if purpose is CompilePurpose.DELTA_APPLY:
-        # Subjects the diff could not judge symmetrically: a factKind flip, a node
-        # losing its types, a class transition. The rest of the delta must not
-        # dispatch while these evaporate.
-        for issue in getattr(delta, "boundary", ()) or ():
-            plan.unrepresentable.append(Unrepresentable(
-                iri=issue.iri, classes=(), kind="modified",
-                why=(f"the comparison could not judge this subject: {issue.detail}"
-                     f" -- a {issue.kind} transition is not a change this compiler"
-                     " expresses, and applying the rest would leave the network in"
-                     " a state neither graph describes")))
+        _refuse_boundary(plan, delta)
 
     # Firewall resources are identified by native ruleset/rule seats rather than RDF
     # individual identity. Project both complete graphs first so aliases, unchanged

@@ -1,0 +1,2952 @@
+{
+  "note": "ani_operations is the subject's own log of every call it made through the ANI, in order, with the arguments it sent; knowledge_graph_calls is the graph tool calls as the report reads them",
+  "ani_operations": [
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "priming",
+      "duration_seconds": 4.096248886024114,
+      "error": null,
+      "ok": true,
+      "operation": "prime_learned_tables",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.515798699983861,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 0.00012265500845387578,
+      "error": null,
+      "ok": true,
+      "operation": "get_topology",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "checks": [
+          {
+            "type": "public_success_criteria"
+          }
+        ]
+      },
+      "artifact_ref": null,
+      "category": "validation",
+      "duration_seconds": 48.58744611503789,
+      "error": null,
+      "ok": false,
+      "operation": "execute_validation",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"10.1.\"))\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.09866003197384998,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.019,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"10.1.\"))\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 2,
+        "rows_shown": 2,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.11270588502520695,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.009,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 14,
+        "rows_shown": 14,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?mode ?vlans ?vlan WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :mode ?mode }\n  OPTIONAL { ?i :vlans ?vlans }\n  OPTIONAL { ?i :vlan ?vlan }\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.09789262601407245,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?mode ?vlans ?vlan WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :mode ?mode }\n  OPTIONAL { ?i :vlans ?vlans }\n  OPTIONAL { ?i :vlan ?vlan }\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 39,
+        "rows_shown": 39,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"firewall\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.11254605802241713,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"firewall\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.05054719897452742,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 19,
+        "rows_shown": 19,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.10529234603745863,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?pool ?subnet ?gateway ?dns_servers WHERE {\n  ?pool a :DHCPPool ;\n    :device/:id \"firewall\" .\n  OPTIONAL { ?pool :name ?pool }\n  OPTIONAL { ?pool :subnet ?subnet }\n  OPTIONAL { ?pool :gateway ?gateway }\n  OPTIONAL { ?pool :dns_servers ?dns_servers }\n}\nORDER BY ?subnet"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.08997113205259666,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?pool ?subnet ?gateway ?dns_servers WHERE {\n  ?pool a :DHCPPool ;\n    :device/:id \"firewall\" .\n  OPTIONAL { ?pool :name ?pool }\n  OPTIONAL { ?pool :subnet ?subnet }\n  OPTIONAL { ?pool :gateway ?gateway }\n  OPTIONAL { ?pool :dns_servers ?dns_servers }\n}\nORDER BY ?subnet",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Recursion limit reached for subject ?dns_servers in endpoint network-kg",
+          "Recursion limit reached for subject ?gateway in endpoint network-kg",
+          "Recursion limit reached for subject ?pathVar2 in endpoint network-kg",
+          "Recursion limit reached for subject ?pool in endpoint network-kg",
+          "Recursion limit reached for subject ?subnet in endpoint network-kg"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?admin_status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status } UNION \n  OPTIONAL { ?i :admin_status_L1 ?status } UNION\n  OPTIONAL { ?i :admin_status_L2 ?status } UNION\n  OPTIONAL { ?i :admin_status_L3 ?status }\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.009912253997754306,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'UNION' (line 7).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?admin_status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status } UNION \n  OPTIONAL { ?i :admin_status_L1 ?status } UNION\n  OPTIONAL { ?i :admin_status_L2 ?status } UNION\n  OPTIONAL { ?i :admin_status_L3 ?status }\n}\nORDER BY ?device ?interface",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'UNION' (line 7).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status }\n  OPTIONAL { ?i :admin_status_L1 ?statusL1 }\n  OPTIONAL { ?i :admin_status_L2 ?statusL2 }\n  OPTIONAL { ?i :admin_status_L3 ?statusL3 }\n  BIND(COALESCE(?status, ?statusL1, ?statusL2, ?statusL3) AS ?status)\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.11841483297757804,
+      "error": "GraphDB answered 400: MALFORMED QUERY: BIND clause alias 'status' was previously used",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status }\n  OPTIONAL { ?i :admin_status_L1 ?statusL1 }\n  OPTIONAL { ?i :admin_status_L2 ?statusL2 }\n  OPTIONAL { ?i :admin_status_L3 ?statusL3 }\n  BIND(COALESCE(?status, ?statusL1, ?statusL2, ?statusL3) AS ?status)\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface ;\n    :admin_status ?status .\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.0472759660333395,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface ;\n    :admin_status ?status .\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 28,
+        "rows_shown": 28,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device d:firewall ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.06702279701130465,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device d:firewall ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Subject ?arp with type `:ARPEntry` in endpoint network-kg does not support the predicate `:device`. It can have the following predicates: `:interface`, `:arp_type`, `:ip`, `:mac`"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device WHERE {\n  ?d a :Device ;\n    :arp_table ?arp .\n}\nORDER BY ?device"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.027633261983282864,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.005,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device WHERE {\n  ?d a :Device ;\n    :arp_table ?arp .\n}\nORDER BY ?device",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "device"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device ?d ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.06275001203175634,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.005,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device ?d ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Subject ?arp with type `:ARPEntry` in endpoint network-kg does not support the predicate `:device`. It can have the following predicates: `:interface`, `:arp_type`, `:ip`, `:mac`"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.0699412630056031,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "interface"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.01653649000218138,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 12).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 12).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.016400659980718046,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 12).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 12).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(?intf :device/:id ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.016275386966299266,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'FILTER'. That is where the block it could not read starts; the parser stops further in, at line 8: `/:id ?device)`. FILTER takes a test, not a triple: `?intf :device/:id ?device` is a pattern. Write it as a triple within the WHERE, or test it with FILTER EXISTS { ... }.",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(?intf :device/:id ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'FILTER'. That is where the block it could not read starts; the parser stops further in, at line 8: `/:id ?device)`. FILTER takes a test, not a triple: `?intf :device/:id ?device` is a pattern. Write it as a triple within the WHERE, or test it with FILTER EXISTS { ... }.",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d .\n}\nORDER BY ?device, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.011433855979703367,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 10).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d .\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 10).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  ?intf :device ?d ;\n    :name ?name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.011621978017501533,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 11).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  ?intf :device ?d ;\n    :name ?name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 11).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?d ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?name .\n}\nORDER BY ?d, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.01125763199524954,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 11).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?d ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?name .\n}\nORDER BY ?d, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 11).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?device .\n}\nORDER BY ?device, ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.011267688008956611,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 10).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?device .\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 10).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(STRSTARTS(STR(?arp), \"d:router-wan\"))\n}\nORDER BY ?ip"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.08425183699000627,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.02,
+        "inverted": [],
+        "iri_strings": [
+          "\"d:router-wan\""
+        ],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(STRSTARTS(STR(?arp), \"d:router-wan\"))\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "interface",
+          "device"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.10667707800166681,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"wan-edge\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.118273367988877,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"wan-edge\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 3,
+        "rows_shown": 3,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"srv-site\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.1139099610154517,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"srv-site\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 2,
+        "rows_shown": 2,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.10933856200426817,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 14,
+        "rows_shown": 14,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(LCASE(STR(?z)) IN (\"dmz\", \"trust\"))\n}\nORDER BY ?device, ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.020392909995280206,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 9).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(LCASE(STR(?z)) IN (\"dmz\", \"trust\"))\n}\nORDER BY ?device, ?interface",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 9).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nORDER BY ?device, ?interface"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.009879012999590486,
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 8).",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nORDER BY ?device, ?interface",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 8).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.046857778972480446,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 33,
+        "rows_shown": 33,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nFILTER(LCASE(STR(?device)) IN (\"router-wan\", \"wan-edge\"))"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.009329235996119678,
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nFILTER(LCASE(STR(?device)) IN (\"router-wan\", \"wan-edge\"))",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(STRSTARTS(?device, \"router-wan\") || STRSTARTS(?device, \"wan-edge\"))\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.1267699550371617,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(STRSTARTS(?device, \"router-wan\") || STRSTARTS(?device, \"wan-edge\"))\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nFILTER(STRSTARTS(?address, \"172.16.\"))\nORDER BY ?address"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.007473137986380607,
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nFILTER(STRSTARTS(?address, \"172.16.\"))\nORDER BY ?address",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"172.16.\"))\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.06732610100880265,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"172.16.\"))\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?ruleset ?from_zone ?to_zone ?default_action WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :default_action ?da }\n  OPTIONAL { ?rs :applied ?app .\n    ?app :from_zone ?fz .\n    ?app :to_zone ?tz .\n    BIND(?fz AS ?from_zone)\n    BIND(?tz AS ?to_zone)\n  }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.08568881201790646,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?ruleset ?from_zone ?to_zone ?default_action WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :default_action ?da }\n  OPTIONAL { ?rs :applied ?app .\n    ?app :from_zone ?fz .\n    ?app :to_zone ?tz .\n    BIND(?fz AS ?from_zone)\n    BIND(?tz AS ?to_zone)\n  }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?ruleset ?from_zone ?to_zone ?default_action WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :default_action ?da }\n  OPTIONAL { ?rs :applied ?app .\n    ?app :from_zone ?fz .\n    ?app :to_zone ?tz .\n    BIND(?fz AS ?from_zone)\n    BIND(?tz AS ?to_zone)\n  }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 15,
+        "rows_shown": 15,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "default_action"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?zone ?name ?default_action WHERE {\n  ?z a :Zone ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?z :default_action ?da }\n  BIND(?name AS ?zone)\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.05630260601174086,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?zone ?name ?default_action WHERE {\n  ?z a :Zone ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?z :default_action ?da }\n  BIND(?name AS ?zone)\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.005,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?zone ?name ?default_action WHERE {\n  ?z a :Zone ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?z :default_action ?da }\n  BIND(?name AS ?zone)\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "default_action"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?ruleset ?app ?fz ?tz WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :applied ?app }\n  OPTIONAL { ?app :from_zone ?fz }\n  OPTIONAL { ?app :to_zone ?tz }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.0702034420100972,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?ruleset ?app ?fz ?tz WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :applied ?app }\n  OPTIONAL { ?app :from_zone ?fz }\n  OPTIONAL { ?app :to_zone ?tz }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?ruleset ?app ?fz ?tz WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :applied ?app }\n  OPTIONAL { ?app :from_zone ?fz }\n  OPTIONAL { ?app :to_zone ?tz }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 28,
+        "rows_shown": 28,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?name ?app WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?rs :applied ?app }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.045173971040640026,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?name ?app WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?rs :applied ?app }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?name ?app WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?rs :applied ?app }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 15,
+        "rows_shown": 15,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rule ?order ?action ?protocol ?source ?destination WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name \"TRUST-SITE\" .\n  ?rs :rules ?r .\n  ?r :order ?o .\n  OPTIONAL { ?r :action ?a }\n  OPTIONAL { ?r :protocol ?p }\n  OPTIONAL { ?r :source ?s }\n  OPTIONAL { ?r :destination ?d }\n  BIND(?r AS ?rule)\n  BIND(?o AS ?order)\n  BIND(?a AS ?action)\n  BIND(?p AS ?protocol)\n  BIND(?s AS ?source)\n  BIND(?d AS ?destination)\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.8004608229966834,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rule ?order ?action ?protocol ?source ?destination WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name \"TRUST-SITE\" .\n  ?rs :rules ?r .\n  ?r :order ?o .\n  OPTIONAL { ?r :action ?a }\n  OPTIONAL { ?r :protocol ?p }\n  OPTIONAL { ?r :source ?s }\n  OPTIONAL { ?r :destination ?d }\n  BIND(?r AS ?rule)\n  BIND(?o AS ?order)\n  BIND(?a AS ?action)\n  BIND(?p AS ?protocol)\n  BIND(?s AS ?source)\n  BIND(?d AS ?destination)\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.022,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rule ?order ?action ?protocol ?source ?destination WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name \"TRUST-SITE\" .\n  ?rs :rules ?r .\n  ?r :order ?o .\n  OPTIONAL { ?r :action ?a }\n  OPTIONAL { ?r :protocol ?p }\n  OPTIONAL { ?r :source ?s }\n  OPTIONAL { ?r :destination ?d }\n  BIND(?r AS ?rule)\n  BIND(?o AS ?order)\n  BIND(?a AS ?action)\n  BIND(?p AS ?protocol)\n  BIND(?s AS ?source)\n  BIND(?d AS ?destination)\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 3,
+        "rows_shown": 3,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "change": "apply firewall ruleset to TRUST-SITE zone pair"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.029924170987214893,
+      "error": null,
+      "ok": true,
+      "operation": "search_sparql_update_examples",
+      "sparql": {
+        "doc_type": "SPARQL endpoints update examples",
+        "documents": [
+          {
+            "id": "update:ruleset_default_action",
+            "score": 0.032522,
+            "type": "update_example"
+          },
+          {
+            "id": "update:zone_pair_ruleset",
+            "score": 0.032266,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_zone",
+            "score": 0.032002,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_action",
+            "score": 0.03125,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_order",
+            "score": 0.030536,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_copy_sibling",
+            "score": 0.030536,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_recreate",
+            "score": 0.029851,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_delete",
+            "score": 0.029412,
+            "type": "update_example"
+          },
+          {
+            "id": "update:port_admin_up",
+            "score": 0.028986,
+            "type": "update_example"
+          },
+          {
+            "id": "update:vyos_forwarding",
+            "score": 0.014286,
+            "type": "update_example"
+          }
+        ],
+        "queries": [
+          "apply firewall ruleset to TRUST-SITE zone pair"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nINSERT DATA {\n  d:firewall:ruleset:TRUST-SITE :applied d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE .\n  d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE a :Application ;\n    :from_zone d:firewall:zone:TRUST ;\n    :to_zone d:firewall:zone:SITE .\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 2.1288108940352686,
+      "error": null,
+      "graph_write": {
+        "added": 4,
+        "directory": "reports/manual/results/artifacts/kg_sparql_simple/sut-a361fa0ce92e3e190f2e2342a0efab5c-20261214T122218/simple.edit_001",
+        "edit": 1,
+        "fixed_update": null,
+        "graph_version": 0,
+        "inverted": [],
+        "kind": null,
+        "nodes": [
+          "d:firewall:ruleset:TRUST-SITE",
+          "d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE"
+        ],
+        "operations": [
+          "InsertData"
+        ],
+        "policy": [],
+        "refusal": null,
+        "removed": 0,
+        "rewritten": [],
+        "schema_warnings": [],
+        "seconds": {
+          "load": 0.264,
+          "policy": 0.201,
+          "total": 2.129,
+          "trial": 0.025
+        },
+        "shacl": {
+          "checked": true,
+          "error": null,
+          "fixed": 0,
+          "new": 0,
+          "new_by_origin": {},
+          "remaining": 0,
+          "seconds": 1.609,
+          "violations": []
+        },
+        "update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nINSERT DATA {\n  d:firewall:ruleset:TRUST-SITE :applied d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE .\n  d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE a :Application ;\n    :from_zone d:firewall:zone:TRUST ;\n    :to_zone d:firewall:zone:SITE .\n}"
+      },
+      "ok": true,
+      "operation": "execute_sparql_update",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 15.847719673998654,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "apply_evidence_refresh",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "dry_run": true
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 17.157955306989606,
+      "error": null,
+      "graph_apply": {
+        "commands": 1,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "firewall"
+        ],
+        "dry_run": true,
+        "kinds": {},
+        "outcome": "previewed"
+      },
+      "ok": true,
+      "operation": "apply_graph_to_network",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 15.643543402955402,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "apply_evidence_refresh",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "dry_run": false
+      },
+      "artifact_ref": null,
+      "category": "mutation",
+      "duration_seconds": 26.719608779007103,
+      "error": null,
+      "graph_apply": {
+        "commands": 1,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "firewall"
+        ],
+        "dry_run": false,
+        "kinds": {},
+        "outcome": "applied"
+      },
+      "ok": true,
+      "operation": "apply_graph_to_network",
+      "transaction_id": "ani_tx_57e7b48ae8667119"
+    },
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "priming",
+      "duration_seconds": 4.1591622669948265,
+      "error": null,
+      "ok": true,
+      "operation": "prime_learned_tables",
+      "source": "knowledge_graph_after_change",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 15.035745634988416,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "knowledge_graph_after_change",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "checks": [
+          {
+            "type": "public_success_criteria"
+          }
+        ]
+      },
+      "artifact_ref": null,
+      "category": "validation",
+      "duration_seconds": 58.979028614005074,
+      "error": null,
+      "ok": true,
+      "operation": "execute_validation",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "diagnosis": "Firewall: The TRUST-SITE ruleset existed with allow rules for traffic from TRUST (VLAN 100, hosts host-access-1 and host-access-2) to SITE (srv-site, 10.1.0.0/24), but the :applied association was missing. Without it, traffic fell through to the SITE zone's default drop action. Restored the zone pair application so the ruleset filters TRUST→SITE traffic as intended.",
+        "status": "completed",
+        "summary": "The firewall's TRUST-SITE ruleset was missing its application to the TRUST-to-SITE zone pair. Traffic from host-access-1 and host-access-2 (in VLAN 100/ZONE:TRUST) to srv-site (ZONE:SITE) was falling back to the destination zone's default action instead of being filtered by the TRUST-SITE ruleset. Adding the zone pair application allowed the configured allow rules to take effect, restoring IPv4 connectivity to srv-site from all affected endpoints."
+      },
+      "artifact_ref": null,
+      "category": "submission",
+      "duration_seconds": 1.5210011042654514e-05,
+      "error": null,
+      "ok": true,
+      "operation": "submit_result",
+      "transaction_id": null
+    }
+  ],
+  "knowledge_graph_calls": [
+    {
+      "position": 5,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.09866003197384998,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"10.1.\"))\n}\nORDER BY ?device ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.019,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"10.1.\"))\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 2,
+        "rows_shown": 2,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 6,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.11270588502520695,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.009,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 14,
+        "rows_shown": 14,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 7,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.09789262601407245,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?mode ?vlans ?vlan WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :mode ?mode }\n  OPTIONAL { ?i :vlans ?vlans }\n  OPTIONAL { ?i :vlan ?vlan }\n}\nORDER BY ?device ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?mode ?vlans ?vlan WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :mode ?mode }\n  OPTIONAL { ?i :vlans ?vlans }\n  OPTIONAL { ?i :vlan ?vlan }\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 39,
+        "rows_shown": 39,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 8,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.11254605802241713,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"firewall\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"firewall\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 9,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.05054719897452742,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nORDER BY ?device ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 19,
+        "rows_shown": 19,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 10,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.10529234603745863,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 11,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.08997113205259666,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?pool ?subnet ?gateway ?dns_servers WHERE {\n  ?pool a :DHCPPool ;\n    :device/:id \"firewall\" .\n  OPTIONAL { ?pool :name ?pool }\n  OPTIONAL { ?pool :subnet ?subnet }\n  OPTIONAL { ?pool :gateway ?gateway }\n  OPTIONAL { ?pool :dns_servers ?dns_servers }\n}\nORDER BY ?subnet"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?pool ?subnet ?gateway ?dns_servers WHERE {\n  ?pool a :DHCPPool ;\n    :device/:id \"firewall\" .\n  OPTIONAL { ?pool :name ?pool }\n  OPTIONAL { ?pool :subnet ?subnet }\n  OPTIONAL { ?pool :gateway ?gateway }\n  OPTIONAL { ?pool :dns_servers ?dns_servers }\n}\nORDER BY ?subnet",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Recursion limit reached for subject ?dns_servers in endpoint network-kg",
+          "Recursion limit reached for subject ?gateway in endpoint network-kg",
+          "Recursion limit reached for subject ?pathVar2 in endpoint network-kg",
+          "Recursion limit reached for subject ?pool in endpoint network-kg",
+          "Recursion limit reached for subject ?subnet in endpoint network-kg"
+        ]
+      }
+    },
+    {
+      "position": 12,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.009912253997754306,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?admin_status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status } UNION \n  OPTIONAL { ?i :admin_status_L1 ?status } UNION\n  OPTIONAL { ?i :admin_status_L2 ?status } UNION\n  OPTIONAL { ?i :admin_status_L3 ?status }\n}\nORDER BY ?device ?interface"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'UNION' (line 7).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?admin_status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status } UNION \n  OPTIONAL { ?i :admin_status_L1 ?status } UNION\n  OPTIONAL { ?i :admin_status_L2 ?status } UNION\n  OPTIONAL { ?i :admin_status_L3 ?status }\n}\nORDER BY ?device ?interface",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'UNION' (line 7).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 13,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.11841483297757804,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status }\n  OPTIONAL { ?i :admin_status_L1 ?statusL1 }\n  OPTIONAL { ?i :admin_status_L2 ?statusL2 }\n  OPTIONAL { ?i :admin_status_L3 ?statusL3 }\n  BIND(COALESCE(?status, ?statusL1, ?statusL2, ?statusL3) AS ?status)\n}\nORDER BY ?device ?interface"
+      },
+      "error": "GraphDB answered 400: MALFORMED QUERY: BIND clause alias 'status' was previously used",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :admin_status ?status }\n  OPTIONAL { ?i :admin_status_L1 ?statusL1 }\n  OPTIONAL { ?i :admin_status_L2 ?statusL2 }\n  OPTIONAL { ?i :admin_status_L3 ?statusL3 }\n  BIND(COALESCE(?status, ?statusL1, ?statusL2, ?statusL3) AS ?status)\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 14,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.0472759660333395,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface ;\n    :admin_status ?status .\n}\nORDER BY ?device ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?status WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface ;\n    :admin_status ?status .\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 28,
+        "rows_shown": 28,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 15,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.06702279701130465,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device d:firewall ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device d:firewall ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Subject ?arp with type `:ARPEntry` in endpoint network-kg does not support the predicate `:device`. It can have the following predicates: `:interface`, `:arp_type`, `:ip`, `:mac`"
+        ]
+      }
+    },
+    {
+      "position": 16,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.027633261983282864,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device WHERE {\n  ?d a :Device ;\n    :arp_table ?arp .\n}\nORDER BY ?device"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.005,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device WHERE {\n  ?d a :Device ;\n    :arp_table ?arp .\n}\nORDER BY ?device",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "device"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 17,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.06275001203175634,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device ?d ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.005,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :device ?d ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  OPTIONAL { ?arp :interface/:name ?interface }\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": [
+          "Subject ?arp with type `:ARPEntry` in endpoint network-kg does not support the predicate `:device`. It can have the following predicates: `:interface`, `:arp_type`, `:ip`, `:mac`"
+        ]
+      }
+    },
+    {
+      "position": 18,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.0699412630056031,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?ip"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 12,
+        "rows_shown": 12,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "interface"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 19,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.01653649000218138,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 12).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 12).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 20,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.016400659980718046,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 12).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?i_name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 12).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 21,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.016275386966299266,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(?intf :device/:id ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'FILTER'. That is where the block it could not read starts; the parser stops further in, at line 8: `/:id ?device)`. FILTER takes a test, not a triple: `?intf :device/:id ?device` is a pattern. Write it as a triple within the WHERE, or test it with FILTER EXISTS { ... }.",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(?intf :device/:id ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'FILTER'. That is where the block it could not read starts; the parser stops further in, at line 8: `/:id ?device)`. FILTER takes a test, not a triple: `?intf :device/:id ?device` is a pattern. Write it as a triple within the WHERE, or test it with FILTER EXISTS { ... }.",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 22,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.011433855979703367,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d .\n}\nORDER BY ?device, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 10).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac ?interface WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d .\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 10).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 23,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.011621978017501533,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  ?intf :device ?d ;\n    :name ?name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 11).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  ?intf :device ?d ;\n    :name ?name .\n  BIND(?d AS ?device)\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 11).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 24,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.01125763199524954,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?d ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?name .\n}\nORDER BY ?d, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 11).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?d ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?d ;\n    :name ?name .\n}\nORDER BY ?d, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 11).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 25,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.011267688008956611,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?device .\n}\nORDER BY ?device, ?ip"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 10).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?ip ?mac WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  ?intf :device ?device .\n}\nORDER BY ?device, ?ip",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 10).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 26,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.08425183699000627,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(STRSTARTS(STR(?arp), \"d:router-wan\"))\n}\nORDER BY ?ip"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.02,
+        "inverted": [],
+        "iri_strings": [
+          "\"d:router-wan\""
+        ],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?arp ?ip ?mac ?interface ?device WHERE {\n  ?arp a :ARPEntry ;\n    :interface ?intf ;\n    :ip ?ip .\n  OPTIONAL { ?arp :mac ?mac }\n  FILTER(STRSTARTS(STR(?arp), \"d:router-wan\"))\n}\nORDER BY ?ip",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "interface",
+          "device"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 27,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.10667707800166681,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"router-wan\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 28,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.118273367988877,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"wan-edge\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"wan-edge\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 3,
+        "rows_shown": 3,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 29,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.1139099610154517,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"srv-site\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?destination ?next_hop ?interface ?protocol ?preference ?metric ?vrf WHERE {\n  ?route a :Route ;\n    :device/:id \"srv-site\" ;\n    :destination ?destination .\n  OPTIONAL { ?route :next_hop ?next_hop }\n  OPTIONAL { ?route :interface/:name ?interface }\n  OPTIONAL { ?route :protocol ?protocol }\n  OPTIONAL { ?route :preference ?preference }\n  OPTIONAL { ?route :metric ?metric }\n  OPTIONAL { ?route :vrf ?vrf }\n}\nORDER BY ?destination",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 2,
+        "rows_shown": 2,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 30,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.10933856200426817,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nSELECT ?device ?interface ?peer_device ?peer_interface WHERE {\n  ?a a :Interface ;\n    :cabled_to ?b ;\n    :device/:id ?device ;\n    :name ?interface .\n  ?b :device/:id ?peer_device ;\n    :name ?peer_interface .\n  FILTER(STR(?a) < STR(?b))\n}\nORDER BY ?device ?interface",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 14,
+        "rows_shown": 14,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 31,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.020392909995280206,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(LCASE(STR(?z)) IN (\"dmz\", \"trust\"))\n}\nORDER BY ?device, ?interface"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 9).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(LCASE(STR(?z)) IN (\"dmz\", \"trust\"))\n}\nORDER BY ?device, ?interface",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 9).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 32,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.009879012999590486,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nORDER BY ?device, ?interface"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found ',' (line 8).",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nORDER BY ?device, ?interface",
+        "refusal": "the query does not parse: Expected end of text, found ',' (line 8).",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 33,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.046857778972480446,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 33,
+        "rows_shown": 33,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 34,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.009329235996119678,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nFILTER(LCASE(STR(?device)) IN (\"router-wan\", \"wan-edge\"))"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?zone WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n}\nFILTER(LCASE(STR(?device)) IN (\"router-wan\", \"wan-edge\"))",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 35,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.1267699550371617,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(STRSTARTS(?device, \"router-wan\") || STRSTARTS(?device, \"wan-edge\"))\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.008,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?z WHERE {\n  ?i a :Interface ;\n    :device/:id ?device ;\n    :name ?interface .\n  OPTIONAL { ?i :zone ?z }\n  FILTER(STRSTARTS(?device, \"router-wan\") || STRSTARTS(?device, \"wan-edge\"))\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 36,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.007473137986380607,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nFILTER(STRSTARTS(?address, \"172.16.\"))\nORDER BY ?address"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n}\nFILTER(STRSTARTS(?address, \"172.16.\"))\nORDER BY ?address",
+        "refusal": "the query does not parse: Expected end of text, found 'FILTER' (line 8). FILTER goes within the braces of WHERE: here the WHERE block closes before it.",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 37,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.06732610100880265,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"172.16.\"))\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?device ?interface ?address WHERE {\n  ?i a :Interface ;\n    :addresses ?address ;\n    :device/:id ?device ;\n    :name ?interface .\n  FILTER(STRSTARTS(?address, \"172.16.\"))\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 38,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.08568881201790646,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?ruleset ?from_zone ?to_zone ?default_action WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :default_action ?da }\n  OPTIONAL { ?rs :applied ?app .\n    ?app :from_zone ?fz .\n    ?app :to_zone ?tz .\n    BIND(?fz AS ?from_zone)\n    BIND(?tz AS ?to_zone)\n  }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?ruleset ?from_zone ?to_zone ?default_action WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :default_action ?da }\n  OPTIONAL { ?rs :applied ?app .\n    ?app :from_zone ?fz .\n    ?app :to_zone ?tz .\n    BIND(?fz AS ?from_zone)\n    BIND(?tz AS ?to_zone)\n  }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?ruleset ?from_zone ?to_zone ?default_action WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :default_action ?da }\n  OPTIONAL { ?rs :applied ?app .\n    ?app :from_zone ?fz .\n    ?app :to_zone ?tz .\n    BIND(?fz AS ?from_zone)\n    BIND(?tz AS ?to_zone)\n  }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 15,
+        "rows_shown": 15,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "default_action"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 39,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.05630260601174086,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?zone ?name ?default_action WHERE {\n  ?z a :Zone ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?z :default_action ?da }\n  BIND(?name AS ?zone)\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?zone ?name ?default_action WHERE {\n  ?z a :Zone ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?z :default_action ?da }\n  BIND(?name AS ?zone)\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.005,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?zone ?name ?default_action WHERE {\n  ?z a :Zone ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?z :default_action ?da }\n  BIND(?name AS ?zone)\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 6,
+        "rows_shown": 6,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "default_action"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 40,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.0702034420100972,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?ruleset ?app ?fz ?tz WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :applied ?app }\n  OPTIONAL { ?app :from_zone ?fz }\n  OPTIONAL { ?app :to_zone ?tz }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?ruleset ?app ?fz ?tz WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :applied ?app }\n  OPTIONAL { ?app :from_zone ?fz }\n  OPTIONAL { ?app :to_zone ?tz }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?ruleset ?app ?fz ?tz WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?ruleset .\n  OPTIONAL { ?rs :applied ?app }\n  OPTIONAL { ?app :from_zone ?fz }\n  OPTIONAL { ?app :to_zone ?tz }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 28,
+        "rows_shown": 28,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 41,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.045173971040640026,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?name ?app WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?rs :applied ?app }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?name ?app WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?rs :applied ?app }\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rs ?name ?app WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name ?name .\n  OPTIONAL { ?rs :applied ?app }\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 15,
+        "rows_shown": 15,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 42,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.8004608229966834,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rule ?order ?action ?protocol ?source ?destination WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name \"TRUST-SITE\" .\n  ?rs :rules ?r .\n  ?r :order ?o .\n  OPTIONAL { ?r :action ?a }\n  OPTIONAL { ?r :protocol ?p }\n  OPTIONAL { ?r :source ?s }\n  OPTIONAL { ?r :destination ?d }\n  BIND(?r AS ?rule)\n  BIND(?o AS ?order)\n  BIND(?a AS ?action)\n  BIND(?p AS ?protocol)\n  BIND(?s AS ?source)\n  BIND(?d AS ?destination)\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "disjoint": [],
+        "edit": 0,
+        "fixed_query": "PREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rule ?order ?action ?protocol ?source ?destination WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name \"TRUST-SITE\" .\n  ?rs :rules ?r .\n  ?r :order ?o .\n  OPTIONAL { ?r :action ?a }\n  OPTIONAL { ?r :protocol ?p }\n  OPTIONAL { ?r :source ?s }\n  OPTIONAL { ?r :destination ?d }\n  BIND(?r AS ?rule)\n  BIND(?o AS ?order)\n  BIND(?a AS ?action)\n  BIND(?p AS ?protocol)\n  BIND(?s AS ?source)\n  BIND(?d AS ?destination)\n}",
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.022,
+        "inverted": [],
+        "iri_strings": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nSELECT ?rule ?order ?action ?protocol ?source ?destination WHERE {\n  ?rs a :Ruleset ;\n    :device d:firewall ;\n    :name \"TRUST-SITE\" .\n  ?rs :rules ?r .\n  ?r :order ?o .\n  OPTIONAL { ?r :action ?a }\n  OPTIONAL { ?r :protocol ?p }\n  OPTIONAL { ?r :source ?s }\n  OPTIONAL { ?r :destination ?d }\n  BIND(?r AS ?rule)\n  BIND(?o AS ?order)\n  BIND(?a AS ?action)\n  BIND(?p AS ?protocol)\n  BIND(?s AS ?source)\n  BIND(?d AS ?destination)\n}",
+        "repository": "network-kg-sparql-simple",
+        "rewritten": [],
+        "rows": 3,
+        "rows_shown": 3,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 43,
+      "tool": "search_sparql_update_examples",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.029924170987214893,
+      "arguments": {
+        "change": "apply firewall ruleset to TRUST-SITE zone pair"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "doc_type": "SPARQL endpoints update examples",
+        "documents": [
+          {
+            "id": "update:ruleset_default_action",
+            "score": 0.032522,
+            "type": "update_example"
+          },
+          {
+            "id": "update:zone_pair_ruleset",
+            "score": 0.032266,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_zone",
+            "score": 0.032002,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_action",
+            "score": 0.03125,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_order",
+            "score": 0.030536,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_copy_sibling",
+            "score": 0.030536,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_recreate",
+            "score": 0.029851,
+            "type": "update_example"
+          },
+          {
+            "id": "update:rule_delete",
+            "score": 0.029412,
+            "type": "update_example"
+          },
+          {
+            "id": "update:port_admin_up",
+            "score": 0.028986,
+            "type": "update_example"
+          },
+          {
+            "id": "update:vyos_forwarding",
+            "score": 0.014286,
+            "type": "update_example"
+          }
+        ],
+        "queries": [
+          "apply firewall ruleset to TRUST-SITE zone pair"
+        ]
+      }
+    },
+    {
+      "position": 44,
+      "tool": "execute_sparql_update",
+      "kind": "graph_write",
+      "ok": true,
+      "duration_seconds": 2.1288108940352686,
+      "arguments": {
+        "sparql_update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nINSERT DATA {\n  d:firewall:ruleset:TRUST-SITE :applied d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE .\n  d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE a :Application ;\n    :from_zone d:firewall:zone:TRUST ;\n    :to_zone d:firewall:zone:SITE .\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "graph_write": {
+        "added": 4,
+        "directory": "reports/manual/results/artifacts/kg_sparql_simple/sut-a361fa0ce92e3e190f2e2342a0efab5c-20261214T122218/simple.edit_001",
+        "edit": 1,
+        "fixed_update": null,
+        "graph_version": 0,
+        "inverted": [],
+        "kind": null,
+        "nodes": [
+          "d:firewall:ruleset:TRUST-SITE",
+          "d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE"
+        ],
+        "operations": [
+          "InsertData"
+        ],
+        "policy": [],
+        "refusal": null,
+        "removed": 0,
+        "rewritten": [],
+        "schema_warnings": [],
+        "seconds": {
+          "load": 0.264,
+          "policy": 0.201,
+          "total": 2.129,
+          "trial": 0.025
+        },
+        "shacl": {
+          "checked": true,
+          "error": null,
+          "fixed": 0,
+          "new": 0,
+          "new_by_origin": {},
+          "remaining": 0,
+          "seconds": 1.609,
+          "violations": []
+        },
+        "update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#>\nPREFIX d: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-simple-data#>\nINSERT DATA {\n  d:firewall:ruleset:TRUST-SITE :applied d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE .\n  d:firewall:ruleset:TRUST-SITE:applied:TRUST:SITE a :Application ;\n    :from_zone d:firewall:zone:TRUST ;\n    :to_zone d:firewall:zone:SITE .\n}"
+      }
+    },
+    {
+      "position": 46,
+      "tool": "apply_graph_to_network",
+      "kind": "apply",
+      "ok": true,
+      "duration_seconds": 17.157955306989606,
+      "arguments": {
+        "dry_run": true
+      },
+      "error": null,
+      "transaction_id": null,
+      "graph_apply": {
+        "commands": 1,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "firewall"
+        ],
+        "dry_run": true,
+        "kinds": {},
+        "outcome": "previewed"
+      }
+    },
+    {
+      "position": 48,
+      "tool": "apply_graph_to_network",
+      "kind": "apply",
+      "ok": true,
+      "duration_seconds": 26.719608779007103,
+      "arguments": {
+        "dry_run": false
+      },
+      "error": null,
+      "transaction_id": "ani_tx_57e7b48ae8667119",
+      "graph_apply": {
+        "commands": 1,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "firewall"
+        ],
+        "dry_run": false,
+        "kinds": {},
+        "outcome": "applied"
+      }
+    }
+  ]
+}

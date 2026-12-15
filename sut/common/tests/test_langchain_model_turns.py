@@ -70,3 +70,21 @@ def test_without_a_counter_the_turns_are_still_measured():
     callback.on_llm_end(_response(["get_topology"]))
     snapshot = callback.snapshot()
     assert snapshot["model_turns"][0]["operations"] == [] and snapshot["model_turns"][0]["seconds"] >= 0.0
+
+
+def test_turns_record_the_providers_reasoning_token_count():
+    """The count stands where the words are withheld, and no count is not a count of zero."""
+    def response(reasoning_tokens: int | None) -> LLMResult:
+        usage = {"input_tokens": 10, "output_tokens": 20, "total_tokens": 30}
+        if reasoning_tokens is not None:
+            usage["output_token_details"] = {"reasoning": reasoning_tokens}
+        message = AIMessage(content="hello", usage_metadata=usage)
+        return LLMResult(generations=[[ChatGeneration(message=message)]])
+
+    callback = RunUsageCallback(None)
+    for count in (296, 0, None):
+        callback.on_llm_start({}, ["prompt"])
+        callback.on_llm_end(response(count))
+    turns = callback.snapshot()["model_turns"]
+    assert [turn["reasoning_tokens"] for turn in turns] == [296, 0, None]
+    assert all(turn["reasoning_chars"] == 0 for turn in turns)

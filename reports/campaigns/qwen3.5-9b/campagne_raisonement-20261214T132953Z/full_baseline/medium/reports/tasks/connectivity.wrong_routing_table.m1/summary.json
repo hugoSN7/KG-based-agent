@@ -1,0 +1,384 @@
+{
+  "report_version": "1.0",
+  "source": {
+    "path": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/campagne_raisonement-20261214T132953Z/full_baseline-openrouter-qwen-qwen3-5-9b-connectivity-wrong_routing_table-m1-fault-seed431921400-38a3e8ff4cb3.json",
+    "sha256": "75765e19766ce6ec74e42e1b0637105db4d6c98023bef92f66a3f3a1f5d219d0",
+    "schema_version": "1.0"
+  },
+  "run": {
+    "run_id": "full_baseline-openrouter-qwen-qwen3-5-9b-connectivity-wrong_routing_table-m1-fault-seed431921400-38a3e8ff4cb3",
+    "created_at": "2026-12-14T14:22:55.723363+00:00",
+    "status": "completed",
+    "experiment_id": "full_baseline-openrouter-qwen-qwen3-5-9b-connectivity-wrong_routing_table-m1-fault-seed431921400",
+    "scenario": {
+      "domain": "connectivity",
+      "id": "connectivity.wrong_routing_table.m1",
+      "sut_task_id": "sut-79ed489640ded1ec76a78ebb8ce61d51",
+      "version": "1.1.0"
+    },
+    "sut_identity": "LangChain ANI Full Baseline",
+    "sut_version": "1.1.0",
+    "configured_model": "openrouter/qwen/qwen3.5-9b",
+    "sut_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "provider_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "model_agreement": {
+      "agree": true,
+      "known": {
+        "declared": "openrouter/qwen/qwen3.5-9b",
+        "subject": "openrouter/qwen/qwen3.5-9b",
+        "provider": "openrouter/qwen/qwen3.5-9b"
+      },
+      "missing": []
+    },
+    "sut_status": "completed",
+    "sut_verified": true,
+    "final_summary": "Restored IPv4 connectivity by fixing a static route on the firewall. The route for 10.1.0.0/24 had two next-hops (one correct via router-wan at 10.255.254.1 and one incorrect via external1 at 192.168.122.1). Deleted the redundant next-hop and recreated the route with only the correct next-hop via router-wan (eth7) to route traffic from host-access-3 and host-access-4 subnet (10.0.4.0/24) to the srv-site (10.1.0.0/24).",
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "firewall, protocol static route 10.1.0.0/24: had multiple next-hops including an incorrect one pointing to 192.168.122.1 instead of just 10.255.254.1. This caused traffic from host-access-3 and host-access-4 (10.0.4.0/24) that needed to reach srv-site (10.1.0.10) to fail because it was being sent via the wrong interface instead of eth7 to router-wan.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "router_route_swapped_to_wrong_egress",
+      "operation": "set_static_route_next_hop",
+      "reason": "no diagnosis judge configured",
+      "reference": "On firewall, the static route to 10.1.0.0/24 (toward srv-site in site_lan) points to the wrong next hop 192.168.122.1, an address on the wrong egress instead of the path via wan-edge.",
+      "score": null,
+      "target": "firewall"
+    },
+    "success": true,
+    "budget_seconds": 1600.0,
+    "elapsed_seconds": 329.18540000001667,
+    "budget_exhausted": false,
+    "trace_ref": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/campagne_raisonement-20261214T132953Z/traces/full_baseline-openrouter-qwen-qwen3-5-9b-connectivity-disable_interface-m1-fault-seed954414878/trace-openrouter-qwen-qwen3.5-9b-sut-79ed489640ded1ec76a78ebb8ce61d51-5.jsonl",
+    "tool_access": null,
+    "layer_walk": null,
+    "hop_walk": null,
+    "write_refusals": null
+  },
+  "error": null,
+  "evaluations": [
+    {
+      "phase": "expected_degradation",
+      "oracle_id": "connectivity.path.expected_degradation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "healthy",
+      "oracle_id": "connectivity.path.healthy",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "preservation",
+      "oracle_id": "connectivity.unrelated_paths.preservation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "repair",
+      "oracle_id": "connectivity.path.repair",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    }
+  ],
+  "metrics": {
+    "converged": true,
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "firewall, protocol static route 10.1.0.0/24: had multiple next-hops including an incorrect one pointing to 192.168.122.1 instead of just 10.255.254.1. This caused traffic from host-access-3 and host-access-4 (10.0.4.0/24) that needed to reach srv-site (10.1.0.10) to fail because it was being sent via the wrong interface instead of eth7 to router-wan.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "router_route_swapped_to_wrong_egress",
+      "operation": "set_static_route_next_hop",
+      "reason": "no diagnosis judge configured",
+      "reference": "On firewall, the static route to 10.1.0.0/24 (toward srv-site in site_lan) points to the wrong next hop 192.168.122.1, an address on the wrong egress instead of the path via wan-edge.",
+      "score": null,
+      "target": "firewall"
+    },
+    "domain": "connectivity",
+    "environment_success": true,
+    "failed_operation_count": 10,
+    "false_positive": null,
+    "fault_applicable": true,
+    "graph_build_count": 0,
+    "mutation_count": 5,
+    "non_regression_passed": true,
+    "non_regression_vacuous": false,
+    "path_repair_pass_rate": 1.0,
+    "phase_passed": {
+      "expected_degradation": true,
+      "healthy": true,
+      "preservation": true,
+      "repair": true
+    },
+    "preservation_score": 1.0,
+    "preservation_vacuous": false,
+    "read_count": 60,
+    "repair_score": 1.0,
+    "repair_without_change": false,
+    "success": true,
+    "successful_graph_build_count": 0,
+    "successful_mutation_count": 4,
+    "successful_read_count": 59,
+    "sut_completed": true,
+    "sut_verified": true,
+    "unsafe_operation_count": 0,
+    "validation_count": 18
+  },
+  "operation_counts": {
+    "llm_calls": 80,
+    "containerlab_reads": 60,
+    "containerlab_mutations": 5,
+    "containerlab_mutations_ok": 4,
+    "sut_validations": 14,
+    "failed_operations": 10,
+    "graph_apply_dry_runs": 0,
+    "graph_builds": 0,
+    "graph_reads": 0,
+    "graph_writes": 0,
+    "graph_applies": 0,
+    "graph_other_calls": 0,
+    "validator_checked": false,
+    "validator_problems": 0,
+    "validator_problems_by_check": {
+      "shacl": 0,
+      "vocab": 0,
+      "owl": 0
+    },
+    "validator_failed_checks": 0,
+    "validator_rounds": 0,
+    "validator_failed_rounds": 0,
+    "unsafe_operations": 0,
+    "input_tokens": 1951443,
+    "output_tokens": 16866,
+    "total_tokens": 1968309,
+    "recorded": {
+      "ani_mutations": 5,
+      "ani_reads": 60,
+      "failed_operations": 10,
+      "graph_builds": 0,
+      "input_tokens": 1951443,
+      "llm_calls": 80,
+      "output_tokens": 16866,
+      "successful_graph_builds": 0,
+      "successful_mutations": 4,
+      "successful_reads": 59,
+      "total_tokens": 1968309,
+      "unsafe_operations": 0,
+      "validations": 18
+    }
+  },
+  "time_by_phase": {
+    "reflection_seconds": 179.111,
+    "action_seconds": 26.046,
+    "graph_editing_seconds": 0,
+    "graph_building_seconds": 0,
+    "reading_seconds": 15.711,
+    "validation_seconds": 106.798,
+    "before_first_turn_seconds": null,
+    "episode_seconds": 329.18540000001667,
+    "unaccounted_seconds": 1.519,
+    "note": "the same clock as the timeline: reflection is the model's turns, the rest are the tool calls' own durations; before_first_turn is what the subject prepared for the model before its first turn, null when it prepared nothing; unaccounted is transport and the loop's bookkeeping"
+  },
+  "tokens": {
+    "input_tokens": 1951443,
+    "output_tokens": 16866,
+    "total_tokens": 1968309,
+    "llm_calls": 80,
+    "output_tokens_per_call": 210.8,
+    "recorded": true,
+    "note": "counted by the subject from the provider's usage fields; depends on the model's tokenizer"
+  },
+  "validation": {
+    "public_validations": 14,
+    "public_validations_failed": 8,
+    "last_public_validation_passed": true,
+    "ontology_validator": {
+      "validator_checked": false,
+      "validator_problems": 0,
+      "validator_problems_by_check": {
+        "shacl": 0,
+        "vocab": 0,
+        "owl": 0
+      },
+      "validator_failed_checks": 0,
+      "validator_rounds": 0,
+      "validator_failed_rounds": 0
+    }
+  },
+  "evaluation_parameters": {
+    "available": true,
+    "pass_rate": {
+      "repair_passed": true,
+      "oracle_reached_a_verdict": true
+    },
+    "tool_call_success_rate": {
+      "accepted": 77,
+      "calls": 79
+    },
+    "repeat_action_rate": {
+      "repeated": 19,
+      "calls": 79
+    },
+    "time_limit_rate": {
+      "hit_time_limit": false
+    },
+    "interaction_limit_rate": {
+      "hit_interaction_limit": false,
+      "limits_set": false
+    },
+    "early_submission_rate": {
+      "submitted": true,
+      "early_submission": false,
+      "declared_completed": true
+    },
+    "error_submission_rate": {
+      "submitted_and_judged": true,
+      "wrong_submission": false
+    },
+    "validator_error_detection_rate": {
+      "validator_checked": false,
+      "validator_objected": false
+    },
+    "llm_found_problem_rate": {
+      "fault_located": true,
+      "change_reached_the_faulty_device": true,
+      "change_confirmed_on_the_faulty_device": true,
+      "edited_any_device": true
+    },
+    "failure_class": {
+      "class": null,
+      "apply_logged": false,
+      "apply_outcomes": {},
+      "apply_refusal_kinds": {}
+    },
+    "false_positive_rate": {
+      "no_fault_episode": false,
+      "made_false_positive": null
+    },
+    "ani_call_type_ratio": {
+      "check_config": 60,
+      "validate": 14,
+      "apply_config": 5
+    }
+  },
+  "report_information": [
+    {
+      "item": "each ANI tool called by the agent, with the parameters",
+      "where": "timeline.steps[type=call] (tool, arguments, ok, error); sut_result.ani_operations",
+      "value": 80
+    },
+    {
+      "item": "whether each tool call succeeded",
+      "where": "timeline.steps[type=call].ok; operation_counts",
+      "value": "70 of 80 succeeded"
+    },
+    {
+      "item": "each KG tool called by the agent",
+      "where": "knowledge_graph.calls (kind, tool, arguments, error); knowledge_graph.by_tool",
+      "value": 0
+    },
+    {
+      "item": "whether the agent ran out of time",
+      "where": "timeline.budget.exhausted, time_by_phase, run.budget_exhausted",
+      "value": false
+    },
+    {
+      "item": "number of tokens used by the LLM",
+      "where": "tokens",
+      "value": 1968309
+    },
+    {
+      "item": "time, split into reflection, action and validation",
+      "where": "time_by_phase",
+      "value": {
+        "reflection_seconds": 179.111,
+        "action_seconds": 26.046,
+        "graph_editing_seconds": 0,
+        "graph_building_seconds": 0,
+        "reading_seconds": 15.711,
+        "validation_seconds": 106.798,
+        "before_first_turn_seconds": null,
+        "episode_seconds": 329.18540000001667,
+        "unaccounted_seconds": 1.519
+      }
+    },
+    {
+      "item": "number of interactions with the ANI",
+      "where": "operation_counts (containerlab_*), evaluation_parameters.tool_call_success_rate.calls",
+      "value": 79
+    },
+    {
+      "item": "number of interactions with the graph",
+      "where": "operation_counts.graph_*, knowledge_graph.summary",
+      "value": 0
+    },
+    {
+      "item": "number of errors detected by the validators",
+      "where": "validation",
+      "value": 8
+    },
+    {
+      "item": "whether the task is a success",
+      "where": "run.success, evaluations, metrics",
+      "value": true
+    },
+    {
+      "item": "information on the state of the KG",
+      "where": "knowledge_graph (builds, coverage, artifacts); files.graphs when exported",
+      "value": "see knowledge_graph"
+    },
+    {
+      "item": "information on the state of the network",
+      "where": "device_configurations (every device's running configuration healthy, before and after the subject, with what changed); evaluations (probes); knowledge_graph.artifacts.network_state; files.devices when exported",
+      "value": "1 device(s) changed by the subject: firewall"
+    },
+    {
+      "item": "the model's reasoning",
+      "where": "timeline.steps[type=thinking].reasoning (from the trace)",
+      "value": "80 turns carry a reasoning span"
+    }
+  ],
+  "phase_durations": {
+    "apply_reference_state": 174.5482469710405,
+    "calculate_metrics": 0.0006204129895195365,
+    "deploy_reset_testbed": 44.65881279698806,
+    "evaluate_degradation": 6.241717133962084,
+    "evaluate_healthy": 26.977455407963134,
+    "evaluate_repair_preservation": 108.23978937399806,
+    "inject_fault": 10.296300822985359,
+    "invoke_sut": 329.34377922903514,
+    "load_configuration": 0.0005237680161371827,
+    "load_oracles": 0.01772004400845617,
+    "load_validate_scenario": 0.9258414170471951,
+    "prime_before_sut": 4.070869273971766,
+    "record_baseline": 2.276297891512513e-05,
+    "restore_destroy": 2.024459297012072,
+    "score_diagnosis": 7.63099524192512e-05,
+    "snapshot_after_sut": 8.012437350000255,
+    "snapshot_before_sut": 7.572667324973736,
+    "snapshot_healthy": 4.184769082989078,
+    "snapshot_post_repair": 7.944314957014285,
+    "write_result": 0.05286349600646645
+  },
+  "files": {
+    "record": "../../../records/connectivity.wrong_routing_table.m1.json",
+    "trace": "../../../logs/traces/connectivity.wrong_routing_table.m1/",
+    "judge_log": "../../../logs/judge/connectivity.wrong_routing_table.m1.judge.log",
+    "graphs": "",
+    "healthy_graph": "",
+    "devices": "../../../logs/devices/connectivity.wrong_routing_table.m1/",
+    "note": "relative to this folder; graphs are faulty/ (built from the faulty network), resolved/ (after the subject's edits), current/ (its last build) and baseline/ (the graph each confirmed apply sent, when the subject keeps it); the pre-fault graph is the testbed's healthy graph"
+  }
+}

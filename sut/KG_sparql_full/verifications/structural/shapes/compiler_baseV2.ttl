@@ -1,0 +1,36 @@
+# ==========================================================================
+# The compiler's shapes: what kg2network (graph_management/kg2network) needs of a graph to write it on the lab's
+# devices, which the ontology does not require. Written here, not copied from NetworkManagementOntology: the ontology
+# is tied to no platform (shapes_baseV2.ttl leaves :dhcp_subnet_id optional on purpose), the compiler is.
+#
+# The structural gate validates them with the ontology's shapes, differentially: a write is refused for a violation
+# the graph before it did not have, so that the model reads at the write what apply_graph_to_network would refuse
+# whatever the devices hold. The compiler's other refusals that need no device (a changed fact the registry does not
+# account for) judge a change, not a graph, and are checked by graph_management/write_compiler.py.
+#
+# Each shape names the compiler's own check it restates; tests/test_structural_gate.py holds the healthy campus_small
+# graph conforming to them.
+# ==========================================================================
+@prefix : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#> .
+@prefix compiler: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-shapes/compiler#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+# --- DHCP pool: what dhcp_reconcile._creation_lines needs to create one ---
+# "pool ... states no reservation and this compiler writes no range; a pool that hands out nothing is not created",
+# and "VyOS refuses a subnet without a subnet-id, so the pool cannot be created". In the campaign
+# test_full_sparql_kg-20261211T133209Z the model recreated a pool alone, every write kept, and apply_graph_to_network
+# refused it. The lab hands addresses out by reservation only: in its healthy graph every pool has its reservations.
+# A graph is judged, not a change: the last reservation of a pool deleted alone is refused too, which the compiler
+# would write (a pool left handing out nothing); deleted and replaced in one update, it is not.
+compiler:DHCPPoolShape a sh:NodeShape ;
+    sh:targetClass :DHCPPool ;
+    sh:property [
+        sh:path [ sh:inversePath :mappingInPool ] ;
+        sh:minCount 1 ;
+        sh:message "A :DHCPPool hands out addresses by reservation only: the compiler of the network writes no range, and does not create a pool that hands out nothing. A pool has at least one :DHCPStaticMapping that is :mappingInPool it (with :reservesAddress, :reservesForMac and the host as rdfs:label): write a pool and its reservations in one update, and replace the last reservation of a pool in one update too (DELETE DATA { ... } ; INSERT DATA { ... })." ;
+    ] ;
+    sh:property [
+        sh:path :dhcp_subnet_id ;
+        sh:minCount 1 ;
+        sh:message "A :DHCPPool states its :dhcp_subnet_id: VyOS refuses a DHCP subnet without one, and the compiler of the network does not create the pool." ;
+    ] .

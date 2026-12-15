@@ -7,7 +7,7 @@ This repository evaluates autonomous networking systems against declarative Conn
   loaded into GraphDB at each build and read in SPARQL, with sparql-llm's tools and its retrieval of query examples and
   class schemas before the first turn
 - `sut/KG_sparql_simple` — `sut/KG_sparql_full` with the graph rewritten in the simple ontology (simpleV2, 8 types of
-  object) before it is loaded
+  object) before it is loaded: the model reads, changes and applies that graph
 
 All five are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
 `langchain_agent_v2`). Only `KG_sparql_full` and `KG_sparql_simple` need GraphDB (`deploy/graphdb/`, see `RUNNING.md`

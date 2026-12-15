@@ -222,6 +222,11 @@ class _Rewriter:
         self.seen: set[str] = set()
         #: The object (or the part of one) each node is written into: its unknown predicates go there.
         self.host: dict[str, dict[str, Any]] = {}
+        #: Every object or part written, with the node it is written from: `host` keeps one per node, and a node
+        #: several objects are written with (an OS, a match) has one per object here.
+        self.written: list[tuple[str, dict[str, Any]]] = []
+        #: Each DHCP service written, with the pools it manages.
+        self.managed: list[tuple[dict[str, Any], list[str]]] = []
         #: Each interface node's Interface: (device, name).
         self.interface_of: dict[str, tuple[str, str]] = {}
         self.objects: list[dict[str, Any]] = []
@@ -255,6 +260,12 @@ class _Rewriter:
         if node_id in self.interface_of:
             return self.interface_of[node_id][0]
         return self.owners.get(node_id)
+
+    def write(self, node_id: str, part: dict[str, Any]) -> dict[str, Any]:
+        """Note that `part` is what `node_id` is written into."""
+        self.host[node_id] = part
+        self.written.append((node_id, part))
+        return part
 
     # --- writing a node in place --------------------------------------------------------
 
@@ -292,13 +303,13 @@ class _Rewriter:
         if "Discriminant" in kinds:
             match = {"name": self.label(node_id)}
             self.fill(match, node_id, MATCH_KEYS, device)
-            self.host[node_id] = match
+            self.write(node_id, match)
             return match
         if "NetworkOS" in kinds:
             os = {"name": self.label(node_id)}
             _put(os, "vendor", self.values(node_id, "osVendor"))
             _put(os, "version", self.values(node_id, "osVersion"))
-            self.host[node_id] = os
+            self.write(node_id, os)
             return os
         if "NetworkProcess" in kinds:
             return _one_or_many(sorted(kinds - {"NetworkProcess"}) or [self.label(node_id)])
@@ -321,6 +332,7 @@ class _Rewriter:
         for node_id in node_ids:
             self.seen.add(node_id)
             self.host.setdefault(node_id, obj)
+            self.written.append((node_id, obj))
         self.objects.append(obj)
         return obj
 
@@ -361,7 +373,7 @@ class _Rewriter:
                     _put(vrf, "type", self.values(table, "vrfType"))
                     _put(vrf, "admin_status", self.values(table, "routingAdminStatus"))
                     self.seen.add(table)
-                    self.host[table] = vrf
+                    self.write(table, vrf)
                     vrfs.append(vrf)
                 _put(obj, "vrfs", vrfs)
                 arp, mac = [], []
@@ -374,7 +386,7 @@ class _Rewriter:
                         self.fill(row, entry, {"ip_address": "ip", "mac_address": "mac", "interface": "interface",
                                                "arp_type": "type"}, device)
                         self.seen.add(entry)
-                        self.host[entry] = row
+                        self.write(entry, row)
                         arp.append(row)
                 for table in self.targets(vm, "hasMACTable"):
                     self.seen.add(table)
@@ -385,7 +397,7 @@ class _Rewriter:
                         self.fill(row, entry, {"mac_address": "mac", "vlan": "vlan", "interface_l2": "interface"},
                                   device)
                         self.seen.add(entry)
-                        self.host[entry] = row
+                        self.write(entry, row)
                         mac.append(row)
                 _put(obj, "arp_table", sorted(arp, key=lambda row: _natural(row.get("ip", ""))))
                 _put(obj, "mac_table", sorted(mac, key=lambda row: (_natural(row.get("interface", "")),
@@ -394,6 +406,7 @@ class _Rewriter:
                 self.fill(mlag, vm, MLAG_KEYS, device)
                 if mlag:
                     obj["mlag"] = mlag
+                    self.written.append((vm, mlag))
 
     def service(self, node_id: str, device: str) -> dict[str, Any]:
         """A service a device runs: its kind, its label, and for DHCP what it listens on, the
@@ -406,9 +419,11 @@ class _Rewriter:
         _put(service, "listens_on", self.values(node_id, "listensOn")
              + [self.ref(target, device) for target in self.targets(node_id, "listensOn")])
         _put(service, "resolver", [self.label(target) for target in self.targets(node_id, "domainResolutionBy")])
-        _put(service, "pools", [self.label(target) for target in self.targets(node_id, "managesPool")])
+        pools = self.targets(node_id, "managesPool")
+        _put(service, "pools", [self.label(target) for target in pools])
+        self.managed.append((service, pools))
         self.seen.update(self.targets(node_id, "domainResolutionBy"))
-        self.host[node_id] = service
+        self.write(node_id, service)
         return service
 
     def interfaces(self) -> None:
@@ -492,7 +507,7 @@ class _Rewriter:
                 else:
                     use = {"policy": self.label(policy)}
                 self.seen.add(policy)
-                self.host[policy] = use
+                self.write(policy, use)
                 applied.append(use)
             _put(obj, "applied", applied)
             self.add(obj, node_id)
@@ -502,7 +517,7 @@ class _Rewriter:
                 self.fill(written, rule, RULE_KEYS, device)
                 written["label"] = self.label(rule)
                 self.seen.add(rule)
-                self.host[rule] = written
+                self.write(rule, written)
                 rules.append(written)
             _put(obj, "rules", sorted(rules, key=_rule_position))
 
@@ -552,10 +567,16 @@ class _Rewriter:
                 written = {"name": self.label(mapping)}
                 self.fill(written, mapping, {"reservesAddress": "ip", "reservesForMac": "mac"}, device)
                 self.seen.add(mapping)
-                self.host[mapping] = written
+                self.write(mapping, written)
                 mappings.append(written)
             _put(obj, "static_mappings", mappings)
             self.add(obj, node_id)
+        # One shared network with two subnets is two pools of one name: a service names those by their ids.
+        for service, targets in self.managed:
+            names = [self.label(target) for target in targets]
+            if len(set(names)) < len(names):
+                service["pools"] = [self.host[target]["id"] if names.count(name) > 1 and target in self.host else name
+                                    for target, name in zip(targets, names)]
 
     def qos_rules(self) -> None:
         for node_id in self.of_class("QoSRule"):

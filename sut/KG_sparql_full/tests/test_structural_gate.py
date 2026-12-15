@@ -81,6 +81,19 @@ def test_a_string_where_a_number_goes_is_blocked_once(gate, healthy):
     assert len(keys) == len(set(keys)) >= 1
 
 
+def test_a_pool_the_compiler_cannot_create_is_blocked_by_the_compiler_shapes(gate, healthy):
+    """A pool with no reservation, or no subnet id: what kg2network does not create, refused at the write."""
+    pool = NS["DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24"]
+    mapping = NS["DHCPStaticMapping_firewall_KG_VLAN_110_10_0_1_0_24_host-access-2"]
+    verdict = gate.judge(changed(healthy, remove=list(healthy.triples((mapping, None, None)))))
+    assert verdict.blocked and [(item.shape, item.origin, item.focus) for item in verdict.new] == [
+        ("DHCPPoolShape", "compiler", str(pool))]
+    assert "reservation" in verdict.new[0].message
+    verdict = gate.judge(changed(healthy, remove=list(healthy.triples((pool, NS.dhcp_subnet_id, None)))))
+    assert [(item.shape, item.origin) for item in verdict.new] == [("DHCPPoolShape", "compiler")]
+    assert ":dhcp_subnet_id" in verdict.new[0].message
+
+
 def test_the_violations_the_graph_had_before_do_not_block_and_those_a_write_removes_are_said(healthy):
     faulty = changed(healthy, remove=[(ROUTE, NS.routeNextHop, Literal("10.255.254.1"))],
                      add=[(ROUTE, NS.routeNextHop, Literal("10.255.254.1/31"))])

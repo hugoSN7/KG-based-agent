@@ -20,13 +20,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, XSD
+
+#: The namespaces an update writes by prefix: the graph's own, for `:`, or each prefix's (KG_sparql_simple's `d:`).
+Names = str | Mapping[str, str]
+#: A local name a prefixed name holds as it is (SPARQL's PN_LOCAL, in ASCII).
+_LOCAL = re.compile(r"[A-Za-z0-9_:](?:(?:[A-Za-z0-9_.:-]|%[0-9A-Fa-f]{2})*(?:[A-Za-z0-9_:-]|%[0-9A-Fa-f]{2}))?")
 
 
 def seal(directory: Path) -> dict[str, str]:
@@ -77,12 +83,12 @@ def delta_between(before: Graph, after: Graph) -> Delta:
     return Delta(frozenset(new - old), frozenset(old - new))
 
 
-def _term(term: Any, namespace: str) -> str:
+def _term(term: Any, names: Names) -> str:
     if isinstance(term, URIRef):
         text = str(term)
-        for prefix, base in (("", namespace), ("rdf", str(RDF)), ("rdfs", str(RDFS)), ("owl", str(OWL)),
-                             ("xsd", str(XSD))):
-            if text.startswith(base) and all(char.isalnum() or char in "_-." for char in text[len(base):]):
+        own = {"": names} if isinstance(names, str) else dict(names)
+        for prefix, base in {**own, "rdf": str(RDF), "rdfs": str(RDFS), "owl": str(OWL), "xsd": str(XSD)}.items():
+            if text.startswith(base) and _LOCAL.fullmatch(text[len(base):]):
                 return f"{prefix}:{text[len(base):]}"
         return f"<{text}>"
     if isinstance(term, Literal) and term.datatype is not None:
@@ -92,17 +98,17 @@ def _term(term: Any, namespace: str) -> str:
     return term.n3()
 
 
-def triple_lines(triples: set[tuple] | frozenset[tuple], namespace: str) -> list[str]:
+def triple_lines(triples: set[tuple] | frozenset[tuple], namespace: Names) -> list[str]:
     """Triples as an update writes them, one per line: `:node :predicate value .`, sorted."""
     return [f"{_term(s, namespace)} {_term(p, namespace)} {_term(o, namespace)} ." for s, p, o in sorted(triples)]
 
 
-def triples_text(triples: set[tuple] | frozenset[tuple], namespace: str) -> str:
+def triples_text(triples: set[tuple] | frozenset[tuple], namespace: Names) -> str:
     """Triples as an update writes them in a DATA block, sorted."""
     return " ".join(triple_lines(triples, namespace))
 
 
-def undo_text(delta: Delta, namespace: str) -> str:
+def undo_text(delta: Delta, namespace: Names) -> str:
     """The update that puts back what a write changed."""
     parts = []
     if delta.added:
@@ -112,7 +118,7 @@ def undo_text(delta: Delta, namespace: str) -> str:
     return " ;\n".join(parts)
 
 
-def pending(initial: Graph, current: Graph, namespace: str) -> list[dict[str, Any]]:
+def pending(initial: Graph, current: Graph, namespace: Names) -> list[dict[str, Any]]:
     """How the current graph differs from the first one, node by node: each node added, removed or modified, with
     the predicates that changed."""
     changes: dict[Any, dict[str, Any]] = {}
@@ -130,7 +136,7 @@ def pending(initial: Graph, current: Graph, namespace: str) -> list[dict[str, An
     return rows
 
 
-def no_change_reason(prepared: Any, graph: Graph, namespace: str) -> str:
+def no_change_reason(prepared: Any, graph: Graph, namespace: Names) -> str:
     """Why an update that parsed changed nothing: its WHERE matched no solution, it matched some but each triple to
     insert was there and each to delete was not, or a DATA triple to delete is not in the graph (a value of another
     datatype is named)."""
@@ -183,7 +189,7 @@ class WorkingGraph:
 
     initial: Graph
     initial_directory: Path
-    namespace: str
+    namespace: Names
     graph: Graph = field(init=False)
     directory: Path = field(init=False)
     version: int = 0

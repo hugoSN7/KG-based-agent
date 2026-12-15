@@ -1,7 +1,9 @@
 """KG_sparql_simple: the graph in the simple ontology, loaded in GraphDB and read in SPARQL.
 
 What differs from KG_sparql_full is tested here: the graph written in RDF in the simple ontology, its vocabulary, its
-query examples, the graph's message and the repository. The rest is KG_sparql_full's, tested there. A fake ANI and a
+query examples, the graph's message and the repository. Its writes are in test_simple_write_policy.py,
+test_simple_update_examples.py, test_simple_structural_gate.py and test_simple_graph_only_episodes.py. The rest is
+KG_sparql_full's, tested there. A fake ANI and a
 scripted model as KG_sparql_full's tests have them; the pipeline stood in for by the healthy campus_small Turtle,
 GraphDB by an rdflib graph, fastembed by a bag of words (conftest)."""
 from __future__ import annotations
@@ -13,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 import rdflib
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from rdflib import RDF
 from rdflib.compare import isomorphic
 
@@ -21,13 +24,15 @@ from sut.KG_full_context.agent import superseded
 from sut.KG_sparql_full import index as index_module
 from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
-from sut.KG_sparql_full.tests.test_kg_sparql_full import FakeANI, SUBMIT, TASK, WRITE, answer_of, call, model_replying
+from sut.KG_sparql_full.tests.test_graph_only_episodes import LabANI, apply
+from sut.KG_sparql_full.tests.test_kg_sparql_full import FakeANI, SUBMIT, TASK, answer_of, call, model_replying
 from sut.KG_sparql_full.tests.test_kg_sparql_full import port_down, rows, sent
 from sut.KG_sparql_full.verifications.content import shared_labels
 
 import sut.KG_sparql_simple as subject
 from sut.KG_sparql_simple import agent as agent_module
 from sut.KG_sparql_simple import rdf, simple
+from sut.KG_sparql_simple.verifications.structural import shacl
 from sut.KG_sparql_simple.vocabulary import SIMPLE
 
 KGSparqlSimpleAgent, KGSparqlSimpleConfig = subject.KGSparqlSimpleAgent, subject.KGSparqlSimpleConfig
@@ -114,13 +119,30 @@ def test_an_id_keeps_in_its_iri_what_a_prefixed_name_keeps(object_id, local):
     assert rdf.local(object_id) == local
 
 
-def test_a_reference_is_an_iri_and_a_part_a_typed_blank_node(healthy):
+def test_a_reference_is_an_iri_and_a_part_a_typed_node_named_after_its_object(healthy):
     eth = rdf.iri("firewall:eth1.100")
     assert (eth, S.zone, rdf.iri("firewall:zone:TRUST")) in healthy
     assert (eth, S.bound_to, rdf.iri("firewall:eth1")) in healthy
     [rule] = [rule for rule in healthy.objects(rdf.iri("firewall:ruleset:TRUST-DMZ"), S.rules)
               if (rule, S.order, rdflib.Literal(10)) in healthy]
-    assert isinstance(rule, rdflib.BNode) and (rule, RDF.type, S.Rule) in healthy
+    assert rule == rdf.iri("firewall:ruleset:TRUST-DMZ:rule:10") and (rule, RDF.type, S.Rule) in healthy
+    # A part has no id: it is no object. And a write can name every node, since none is blank.
+    parts = {part for key in rdf.tbox().records for part in healthy.objects(None, key)}
+    assert parts and not any((part, S.id, None) in healthy for part in parts)
+    assert not any(isinstance(term, rdflib.BNode) for triple in healthy for term in triple)
+    for holder, key, part in ((h, k, p) for k in rdf.tbox().records for h, p in healthy.subject_objects(k)):
+        assert str(part).startswith(f"{holder}:"), (holder, key, part)
+
+
+def test_the_pools_of_one_shared_network_are_each_linked_to_their_service():
+    """A shared network with two subnets is two pools of one name on the device: the DHCP service names each."""
+    base = rdflib.Namespace(rdf.NM_NS)
+    pipeline = sparql.read_turtle(rdf.PIPELINE_HEALTHY)
+    pipeline.set((base.DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24, rdflib.RDFS.label, rdflib.Literal("KG_VLAN_100")))
+    _simplified, graph = rdf.simple_graph(full_graph.rdf_nodes(pipeline))
+    pools = set(graph.objects(rdf.iri("firewall:service:DHCP"), S.pools))
+    assert pools == set(graph.subjects(RDF.type, S.DHCPPool)) and len(pools) == 4
+    assert rdf.iri("firewall:dhcp:KG_VLAN_100 #2") in pools
 
 
 def test_what_the_ontology_does_not_declare_is_kept_in_nm(healthy):
@@ -232,7 +254,7 @@ def test_a_key_a_type_does_not_carry_is_a_warning_and_the_prefixes_are_declared(
     assert "`:Interface`" in warning and "`:fw_order`" in warning
 
 
-def test_results_write_objects_in_d_keys_in_the_colon_and_parts_as_blank_nodes(healthy):
+def test_results_write_objects_and_parts_in_d_and_keys_in_the_colon(healthy):
     checked = sparql.check("SELECT ?route ?interface ?rule WHERE { ?route a :Route ; :device d:firewall ; "
                            ':destination "0.0.0.0/0" ; :interface ?interface . '
                            "OPTIONAL { d:firewall:ruleset:TRUST-DMZ :rules ?rule } } LIMIT 1",
@@ -240,7 +262,7 @@ def test_results_write_objects_in_d_keys_in_the_colon_and_parts_as_blank_nodes(h
     answer = json.loads(healthy.query(checked.sent).serialize(format="json"))
     [[route, interface, rule]] = json.loads(sparql.format_results("SELECT", answer, None, vocabulary=SIMPLE).text)["rows"]
     assert route == "d:firewall:route:default:0.0.0.0%2F0" and interface == "d:firewall:eth6"
-    assert rule.startswith("_:")
+    assert rule.startswith("d:firewall:ruleset:TRUST-DMZ:rule:")
 
 
 def examples() -> list[dict]:
@@ -341,7 +363,21 @@ def test_the_tools_are_kg_sparql_fulls_with_the_simple_ontologys_words(tmp_path)
     tools = {item.name: item for item in adapter.tools()}
     assert list(tools) == list(agent_module.TOOLS)
     assert "(:, d, nm, rdf, rdfs, owl, xsd)" in tools["execute_sparql_query"].description
-    assert ":id of a :Device" in json.dumps(tools["update_object"].args_schema.model_json_schema())
+    assert not {"update_config", "update_object", "rollback_config"} & set(tools)
+    assert adapter.graph_writes is True and adapter.validate_shapes is shacl.validate
+    # What a write must give is said in the simple ontology's keys.
+    assert ":device and the IRI of its id" in tools["execute_sparql_update"].description
+    assert not any(name in item.description for item in tools.values() for name in ("factKind", "rdfs:label\"", ":fw_"))
+
+
+def test_the_retrieval_before_the_first_turn_searches_every_form(tmp_path, simple_index):
+    """KG_sparql_full keeps the SELECT examples only since its 3.1.0."""
+    adapter = KGSparqlSimpleANIAdapter(FakeANI(), task={
+        **TASK, "intent": "Yes or no: is one device cabled to another?"}, artifact_directory=tmp_path)
+    adapter.index = simple_index
+    adapter.retrieved_message()
+    assert adapter.retrieval["ok"] is True
+    assert "example:ask_devices_cabled" in [doc["id"] for doc in adapter.retrieval["documents"]]
 
 
 def test_the_prompt_reads_the_graph_in_sparql_in_the_simple_ontology():
@@ -350,6 +386,39 @@ def test_the_prompt_reads_the_graph_in_sparql_in_the_simple_ontology():
     assert all(namespace in prompt for namespace in (rdf.SIMPLE_NS, rdf.DATA_NS, rdf.NM_NS))
     assert all(f"- {cls}:" in prompt for cls in simple.CLASSES)
     assert not any(name in prompt for name in ("get_running_config", "get_state", "get_object", "get_topology"))
+
+
+def test_the_prompt_changes_the_graph_then_applies_it_once():
+    """KG_sparql_full's steps, word for word; the rules of an update are the simple ontology's."""
+    prompt = (ROOT / "sut" / "KG_sparql_simple" / "prompts" / "default.txt").read_text()
+    full = (ROOT / "sut" / "KG_sparql_full" / "prompts" / "default.txt").read_text()
+    [section, theirs] = [text.split("\n# Changing the graph\n", 1)[1].split("\n# ", 1)[0] for text in (prompt, full)]
+
+    def steps(text):
+        return [line for line in text.splitlines() if re.match(r"\d\. ", line)]
+
+    assert len(steps(section)) == 6 and steps(section) == steps(theirs)
+    rules = section.split("\nAn update:\n", 1)[1]
+    assert all(key in rules for key in ("`:id`", "`:device`", ":rules", "`:ip_forwarding`", "`:admin_status`"))
+    # Nothing of the pipeline's ontology, nor of the device tools it had before 3.0.0.
+    assert not any(name in prompt for name in (":factKind", ":ipForwarding", ":routingAdminStatus", "update_config",
+                                               "update_object", "rollback_config", "blank nodes", "`_:id`"))
+    assert "never applied to the network is sent back once" in prompt.split("\n# Finish\n", 1)[1]
+
+
+def test_every_past_turn_goes_back_with_its_reasoning(tmp_path):
+    """KG_sparql_full 3.2.0's, inherited: a thinking model's conclusions are in its reasoning alone."""
+    config = KGSparqlSimpleConfig(model="openrouter/qwen/qwen3.5-9b", api_base="http://127.0.0.1:9/v1", api_key="k",
+                                  artifact_directory=str(tmp_path), index_directory=str(tmp_path / "index"))
+    agent = KGSparqlSimpleAgent(config, ani=FakeANI(), index=object())
+    history = [HumanMessage("repair")]
+    for number in range(8):
+        history += [AIMessage("", additional_kwargs={"reasoning_content": f"think {number}"},
+                              tool_calls=[{"name": "execute_sparql_query", "args": {}, "id": f"c{number}"}]),
+                    ToolMessage("{}", tool_call_id=f"c{number}")]
+    dicts, _params = agent._model()._create_message_dicts(history, None)
+    assert [item.get("reasoning") for item in dicts if item["role"] == "assistant"] == [
+        f"think {number}" for number in range(8)]
 
 
 def test_the_prompt_names_every_key_the_ontology_declares():
@@ -389,14 +458,18 @@ def test_the_simple_graph_is_loaded_before_the_first_turn(tmp_path, store, simpl
     assert row["sparql"]["repository"] == agent_module.DEFAULT_REPOSITORY and row["sparql"]["graph_version"] == 0
 
 
-def test_a_change_reloads_the_rebuilt_graph_in_the_simple_ontology(tmp_path, store, simple_index, builds):
-    report, model = run(tmp_path, store, simple_index, call("update_object", 0, **WRITE),
-                        call("execute_sparql_query", 1, sparql_query=PORT_STATUS), SUBMIT)
-    assert json.loads(answer_of(model, 2, 1))["results"]["rows"] == [["down"]]
-    later = {message_id: content for _kind, content, message_id in sent(model, 2)}
-    assert later["knowledge_graph_0"] == superseded(agent_module.BUILT_BEFORE_FIRST_TURN, ["update_object"])
-    assert f"{OBJECTS} objects" in later["knowledge_graph_1"] and "Every query reads this graph from now on." in later[
-        "knowledge_graph_1"]
+def test_an_application_reloads_the_rebuilt_graph_in_the_simple_ontology(tmp_path, store, simple_index, builds):
+    down = ('DELETE DATA { d:firewall:eth1 :admin_status "up" } ; INSERT DATA { d:firewall:eth1 :admin_status "down" }')
+    model = model_replying(call("execute_sparql_update", 0, sparql_update=down), apply(1),
+                           call("execute_sparql_query", 2, sparql_query=PORT_STATUS), SUBMIT)
+    agent = KGSparqlSimpleAgent(KGSparqlSimpleConfig(artifact_directory=str(tmp_path), shacl=False), ani=LabANI(),
+                                model=model, graphdb=store.client(agent_module.DEFAULT_REPOSITORY),
+                                index=simple_index)
+    report = json.loads(agent.invoke(json.dumps(TASK)))
+    assert json.loads(answer_of(model, 3, 2))["results"]["rows"] == [["down"]]
+    later = {message_id: content for _kind, content, message_id in sent(model, 3)}
+    assert later["knowledge_graph_0"] == superseded(agent_module.BUILT_BEFORE_FIRST_TURN, ["apply_graph_to_network"])
+    assert f"{OBJECTS} objects" in later["knowledge_graph_1"]
     [rebuild] = report["execution"]["knowledge_graph_after_changes"]
     assert rebuild["graphdb"]["ok"] is True and rebuild["ontology"]["objects"] == OBJECTS
 

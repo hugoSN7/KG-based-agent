@@ -3,7 +3,9 @@
 [KG_sparql_full](../KG_sparql_full/) with its knowledge graph rewritten in the simple ontology, simpleV2
 ([ontology/ontologySimple.ttl](ontology/ontologySimple.ttl), NetworkManagementOntology
 `data/ontology/simpleV2/ontologySimple.ttl`), before it is loaded into GraphDB. The model reads it in SPARQL, in the
-terms of the prompt's `# Ontology` section: 8 types of object instead of the pipeline's 38 classes.
+terms of the prompt's `# Ontology` section: 8 types of object instead of the pipeline's 38 classes. Since 3.0.0
+(2026-12-11) it also repairs the network through that graph, and through it only: it edits the simple graph
+(`execute_sparql_update`), then applies it to the network once (`apply_graph_to_network`), as KG_sparql_full does.
 `KGSparqlSimpleAgent` ([agent.py](agent.py)) is a subclass of `KGSparqlFullAgent`, so a defect fixed there is fixed
 here.
 
@@ -15,20 +17,35 @@ here.
 | a node and a device named by `rdfs:label` | an object named by `:name` within its device, a device by its `:id` |
 | 17 inverses the ontology names and the graph never stores, read backwards in a query | none: simpleV2 names no inverse |
 | 44 query examples, a ShEx shape per class of baseV2 | 46 query examples, a ShEx shape per type of simpleV2 |
+| 26 update examples on baseV2's nodes | the same 26 changes, written on the simple graph's objects and parts |
+| a write checked by baseV2's rules and SHACL shapes | a write checked by the simple ontology's rules and simpleV2's SHACL shapes |
+| the edited graph compiled as it is | the simple graph's changes written in baseV2 when it is applied, for the compiler only |
 | repository `network-kg-sparql`, index in `sut/KG_sparql_full/data/index` | repository `network-kg-sparql-simple`, index in `sut/KG_sparql_simple/data/index` |
 | port 8021, variables `KG_SPARQL_FULL_*` | port 8022, variables `KG_SPARQL_SIMPLE_*` |
 
 The rest is KG_sparql_full's:
-- the build, by its baseV2 pipeline, before the first turn and after each change;
+- the build, by its baseV2 pipeline, before the first turn and after the application;
 - the load into GraphDB;
 - the retrieval before the first turn;
-- the three SPARQL tools and the five of KG_full_context;
+- the eight tools: three to read the graph, two to change it, the apply, `execute_validation` and `submit_result`.
+  `update_config`, `update_object` and `rollback_config`, offered until 2.1.0, are gone;
+- the model's copy of the graph, its edits and their undo, the one application an episode and its rollback;
 - the check of each query, and the warning for a selected variable no pattern binds;
 - the note when a name the query writes for an object it does not select is shared by several objects it matches;
+- since 2.1.0 (2026-12-11), every past turn sent back to the model with its reasoning, not the last three alone;
 - the record and the report.
 
+The prompt's `# Changing the graph` is KG_sparql_full's: the same six steps, word for word (a test checks it), from the
+`execute_validation` before the first query to the one after the application. The rules of an update that follow are
+the simple ontology's.
+
+One of KG_sparql_full's changes to the message before the first turn is not here: its filter on the query examples
+(3.1.0, the SELECTs only). There it brought in the example that reads the interfaces' admin status. Here it would take
+out the one that looks for the interfaces not up (`ask_interface_not_up`), with no SELECT on them in its place.
+
 KG_sparql_full's adapter has the hooks for this: its `vocabulary`, `descriptions`, `graph_header`, `graph_text` and
-`outside_lead`. The vocabulary says which predicates name an object (`names`: `:name` here, `rdfs:label` there) and
+`outside_lead`, and for the writes `validate_shapes`, `check_write`, `start_writes` and `graphs_to_compile`. The
+vocabulary says which predicates name an object (`names`: `:name` here, `rdfs:label` there) and
 which names a device (`device_name`: `:id` here). The shared-name note then reads, for
 `SELECT ?address WHERE { ?i a :Interface ; :name "eth1" ; :addresses ?address }`:
 
@@ -64,7 +81,10 @@ ontology:
 - **References.** A reference (an interface's `zone`, `cabled_to`, `bound_to`, a route's `interface`…) is the IRI of
   the object it names.
 - **Parts.** A part written in place (a device's `os`, `vrfs`, `arp_table`…, a ruleset's `rules` and `applied`, a
-  pool's `static_mappings`, a QoS rule's `match`) is a blank node of its own type (`:Rule`, `:Application`, `:VRF`…).
+  pool's `static_mappings`, a QoS rule's `match`) is a node of its own type (`:Rule`, `:Application`, `:VRF`…). It has
+  no `:id`, and since 3.0.0 its IRI is its object's followed by what it is: `d:firewall:ruleset:TRUST-DMZ:rule:10`,
+  `d:firewall:dhcp:KG_VLAN_110:mapping:host-access-2`. The original writes a blank node, which no update can name: the
+  model could neither point at a rule it read nor undo a change to it.
 - **Undeclared terms.** A type or a key the ontology does not declare is written in `nm:` under the graph's own name
   (`nm:AddressObject`, `nm:addr_prefix`).
 
@@ -99,9 +119,70 @@ A test fails when it differs.
 - the predicates that name an object and a device, for the shared-name note;
 - what `compact` writes as `prefix:local` in a result, a SPARQL `PN_LOCAL`.
 
-A part has no IRI, so a result writes it `_:id`.
+It also gives the update examples, and how an update names a node, which the refusal of a blank node says.
+
+## Changing the graph
+
+The simple graph is the one the model edits, and the only one it reads about. `execute_sparql_update` checks an update
+in this order, and keeps it whole or not at all:
+
+1. **Syntax**, by KG_sparql_full's `check_update` with this vocabulary.
+2. **A trial** on a copy of the graph. An update that changes nothing is refused and says why.
+3. **The rules of a write** ([graph_management/write_policy.py](graph_management/write_policy.py)). Refused:
+   - a change to what a device reports or the lab's declared topology states (ARP and MAC tables, connected routes, user
+     endpoints, cables), to a route's `:protocol` or to an interface's `:mac`;
+   - a change to an object's type, `:id`, `:name` or `:device`;
+   - a new object without its `:id`, its `:device` or its name, or at another IRI than its id's; a new part no object
+     points at, or at an IRI that does not say whose it is;
+   - an IRI the graph does not hold (with the closest ones), a deleted object still pointed at, a part left alone;
+   - a value of another kind than its key's;
+   - more than 80 triples or 12 objects in one update.
+4. **What the devices can be given** ([graph_management/translate.py](graph_management/translate.py)). The compiler reads
+   baseV2, so the change is written in baseV2 in memory, then rewritten in simpleV2 and compared with what the model
+   wrote. A change that does not come back the same is refused, and the answer says which key is lost (`not_carried`).
+   The model learns it at the write, not when it applies.
+5. **The shapes** ([verifications/structural](verifications/structural/)): simpleV2's SHACL shapes and the ontology's
+   disjointness axioms, on the simple graph, through KG_sparql_full's differential gate.
+
+The shapes are the longest of the five: about 2 s an update on campus_small, 3.5 s on campus_large.
+
+The files of an episode, beside the pipeline's build:
+
+| Path | What it holds |
+|---|---|
+| `<build>/*.ttl` | the pipeline's graph, in baseV2 |
+| `<build>/simple/graph_simple.ttl` | the simple graph written from it: what the model starts from |
+| `<build>/simple.edit_NNN/` | one kept edit of the simple graph: `graph.ttl`, which GraphDB loads, `update.rq`, `delta.nt` and a manifest |
+| `<build>/simple.edit_NNN/compiled/graph.ttl` | written at the apply only: the same edit as the compiler reads it |
+
+`apply_graph_to_network` compiles `compiled/graph.ttl` against `<build>/*.ttl` with KG_sparql_full's compiler, once the
+seals of the simple graphs and of the build are checked. The whole difference from the episode's first graph is
+written each time, so an edit the model undid leaves nothing behind. The compiler names baseV2 nodes in its refusals:
+[graph_management/wording.py](graph_management/wording.py) says them as the model reads them
+(`d:firewall:eth1.100 :addresses`, not `:L3Interface_firewall_eth1_100 :interfaceAddress`). The commands are never
+reworded.
+
+What the compiler cannot write is the same as in KG_sparql_full, NAT, a port's mode and a Linux host's forwarding among
+them. So are the tools' limits and the record ("The record" in
+[KG_sparql_full's README](../KG_sparql_full/README.md#the-record)).
+
+Both graphs were compared on 2026-12-11 on the 19 distinct faults whose device reads `reports/` keeps, the healthy
+values written back in each. In 16 they compile to the same commands. In two, which recreate a DHCP pool, only the
+simple graph's values compile, and to the judge's own restore of the devices the graph covers. The last one, a Linux
+host's forwarding, shows in neither graph.
+
+The shapes come from NetworkManagementOntology (`shapes/SOURCES.json` names the files, the commit and their sha256).
+Those of the axioms are generated from [ontology/axiome_reasoner_simple.ttl](ontology/axiome_reasoner_simple.ttl):
+
+```bash
+.venv/bin/python -m sut.KG_sparql_simple.verifications.structural.shacl --check   # or --write
+```
 
 ## The documents
+
+[examples/network_update_examples.ttl](examples/network_update_examples.ttl) holds 26 updates, KG_sparql_full's changes
+under the same names, written on the simple graph. A test runs each on the graph of the fault it repairs: it passes
+every check, gives the healthy simple graph back, and compiles to the expected commands.
 
 [examples/network_examples.ttl](examples/network_examples.ttl) holds 46 queries in sparql-llm's SHACL form, written by
 Claude for Hugo to review:
@@ -126,8 +207,8 @@ labs among them, and each found something on 26 to 75 of them. The tests run eac
 graph. The uncabled ports example is gone: the cables are the lab's declared ones since baseV2, and every port of
 campus_small has one.
 
-Every example finds on GraphDB what it finds in rdflib. GraphDB's DESCRIBE also follows a blank node: a device's ARP
-entry that names a described interface comes with the triple that holds it.
+Every example finds on GraphDB what it finds in rdflib. GraphDB's DESCRIBE gives the triples where the object is the
+value as well as those where it is the subject: an ARP entry that names a described interface comes with it.
 
 The examples keep to one list per row (`GROUP_CONCAT`), for two reasons:
 
@@ -135,8 +216,8 @@ The examples keep to one list per row (`GROUP_CONCAT`), for two reasons:
 - rdflib, the tests' store, gets two forms wrong that GraphDB answers rightly: `GROUP_CONCAT(DISTINCT …)` over an
   unbound variable is an error, and a subquery inside an `OPTIONAL` multiplies the rows.
 
-The index holds 84 documents: the 46 examples, and 38 shapes, two per type of the simple ontology and one per type of
-`nm:`. It is built at the server's start in `data/index` (git-ignored). It uses KG_sparql_full's embedding model, whose
+The index holds 110 documents: the 46 query examples, the 26 update examples, and 38 shapes, two per type of the simple
+ontology and one per type of `nm:`. It is built at the server's start in `data/index` (git-ignored). It uses KG_sparql_full's embedding model, whose
 download it shares (`sut/KG_sparql_full/data/fastembed`).
 
 ## GraphDB
@@ -166,6 +247,8 @@ under another id, so both subjects can run at once on one GraphDB.
 | — | `KG_SPARQL_SIMPLE_QUERY_SECONDS` | 60 |
 | — | `KG_SPARQL_SIMPLE_INDEX_DIRECTORY` | `sut/KG_sparql_simple/data/index` |
 | — | `KG_SPARQL_SIMPLE_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` |
+| — | `KG_SPARQL_SIMPLE_SHACL` | on; `off` skips the shapes |
+| — | `KG_SPARQL_SIMPLE_MAX_WRITE_TRIPLES`, `KG_SPARQL_SIMPLE_MAX_WRITE_SUBJECTS` | 80, 12 |
 
 The others are KG_full_context's, under `KG_SPARQL_SIMPLE_`.
 
@@ -176,6 +259,14 @@ The others are KG_full_context's, under `KG_SPARQL_SIMPLE_`.
 ```
 
 They use KG_sparql_full's stand-ins (its `tests/conftest.py`) and need no lab, no model and no GraphDB.
+
+| File | What it tests |
+|---|---|
+| `test_kg_sparql_simple.py` | the graph in RDF, the vocabulary, the query examples, the prompt, the messages |
+| `test_simple_write_policy.py` | the rules of a write, what the devices can be given, the compiler's answers reworded |
+| `test_simple_update_examples.py` | each update example, down to the device commands |
+| `test_simple_structural_gate.py` | simpleV2's shapes, and the copied files |
+| `test_simple_graph_only_episodes.py` | whole episodes: write, preview, apply, rebuild, submit |
 
 `tests/test_kg_sparql_simple_graphdb.py` runs every example on a real GraphDB when one answers with the repository, and
 checks that it finds what rdflib finds. It is configured by `KG_SPARQL_SIMPLE_TEST_GRAPHDB_URL` and

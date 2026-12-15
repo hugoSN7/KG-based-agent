@@ -1,0 +1,1064 @@
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix :       <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#> .
+@prefix shapes: <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-shapes-simple#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+
+#####################################################################
+#  Prefix declarations for sh:sparql constraints
+#####################################################################
+# As in shapes.ttl: a SPARQL constraint is a string parsed on its own and does not
+# inherit the Turtle @prefix directives, so every sh:select below points
+# sh:prefixes at this node. Requires pyshacl advanced=True (src/validate.py).
+
+shapes:prefixes a owl:Ontology ;
+    sh:declare [
+        sh:prefix "" ;
+        sh:namespace "http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management-simple#"^^xsd:anyURI ;
+    ] .
+
+#####################################################################
+#  SHACL Shapes — hand-written, simpleV2 variant
+#
+#  The shapes of simpleV2 (data/ontology/simpleV2/), copied from
+#  shapes_simple.ttl at 2.0.0-lot0 and changed with simpleV2 lot by lot;
+#  shapes_simple.ttl stays simple's. The counterpart of shapes.ttl for the
+#  simple ontology (data/ontology/simple/ontologySimple.ttl), which has a term namespace
+#  of its own: the base shapes cannot apply to it, and these do not apply
+#  to the base. Complements shapes_generated_simpleV2.ttl (one shape per
+#  object property: types of both ends, sh:maxCount 1 when functional).
+#
+#  Same design and same three blocks as shapes.ttl, each shape below
+#  saying which base shape it ports when it ports one:
+#    Point 5  : value formats / ranges         -- targeted BY PROPERTY
+#    Point 5b : mandatory presence             -- targeted by class
+#    Point 6  : structure, cardinalities, and the coherence the simple
+#               form makes checkable (references by name, ids)
+#
+#  Value shapes target the property, not the class, for the reason
+#  shapes.ttl gives: a node the LLM forgot to type would escape
+#  sh:targetClass, and sh:targetSubjectsOf + sh:class catches it. A part
+#  written in place is targeted the same way, by the key that holds it
+#  (sh:targetObjectsOf), so an untyped record is caught as well.
+#
+#  What is deliberately NOT here:
+#    - sh:closed. The prompt keeps what the rewriting does not know -- an
+#      object of the graph's own type, a key under the graph's own name
+#      (nm:...) -- so an unknown key is the ontology working, not a fault;
+#    - the "Configuration compliance" rules of the prompt (default-drop
+#      policies, no overlapping subnets, ...). They describe the lab as
+#      designed, and the prompt says a rule found unmet is not a reason to
+#      change it: they are the agent's evidence, not the graph's form.
+#####################################################################
+
+
+#####################################################################
+#  POINT 5 — Typed values (PROPERTY targeting, type-independent)
+#####################################################################
+
+# --- id: what an object is, and what a part written in place is not ---
+# Not an sh:or of the eight object classes: an object the rewriting keeps as is
+# (an address object no rule uses, typed nm:NetworkGroup) is an object too and has
+# an id. What must hold is the converse -- a part has none: it is identified by the
+# object it is written in, and a record carrying an id is an object that lost its
+# place in the list.
+shapes:IdValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :id ;
+    sh:not [ sh:or (
+        [ sh:class :OS ] [ sh:class :Service ] [ sh:class :VRF ] [ sh:class :ARPEntry ]
+        [ sh:class :MACEntry ] [ sh:class :MLAG ] [ sh:class :Application ] [ sh:class :Rule ]
+        [ sh:class :StaticMapping ] [ sh:class :Match ]
+    ) ] ;
+    sh:message "A part written in place (OS, service, VRF, ARP/MAC entry, MLAG, application, rule, static mapping, match) carries no :id." ;
+    sh:property [
+        sh:path :id ;
+        sh:datatype xsd:string ; sh:maxCount 1 ; sh:minLength 1 ;
+        sh:message "An :id is a single non-empty string." ;
+    ] .
+
+# --- admin_status: up | down, on an Interface or a VRF ---
+# Port of InterfaceAdminStatusShape and RoutingAdminStatusShape: one key here for
+# the two, so an sh:or of the two carriers, and the same closed vocabulary.
+shapes:AdminStatusValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :admin_status ;
+    sh:or ( [ sh:class :Interface ] [ sh:class :VRF ] ) ;
+    sh:message "The subject of :admin_status must be typed :Interface or :VRF." ;
+    sh:property [
+        sh:path :admin_status ;
+        sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "up" "down" ) ;
+        sh:message "An :admin_status is exactly one of 'up' or 'down'." ;
+    ] .
+
+# --- admin_status per layer: the same vocabulary, on an Interface only ---
+shapes:AdminStatusPerLayerValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :admin_status_L1 , :admin_status_L2 , :admin_status_L3 ;
+    sh:class :Interface ;
+    sh:message "Only an :Interface states an admin status per layer." ;
+    sh:property [ sh:path :admin_status_L1 ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "up" "down" ) ;
+                  sh:message "An :admin_status_L1 is exactly one of 'up' or 'down'." ] ;
+    sh:property [ sh:path :admin_status_L2 ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "up" "down" ) ;
+                  sh:message "An :admin_status_L2 is exactly one of 'up' or 'down'." ] ;
+    sh:property [ sh:path :admin_status_L3 ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "up" "down" ) ;
+                  sh:message "An :admin_status_L3 is exactly one of 'up' or 'down'." ] .
+
+# --- mtu: an integer in [68, 65536], one value or one per layer ---
+# Port of InterfaceMtuShape, same bounds for the same reasons: 68 is the IPv4
+# floor (RFC 791), a smaller value a parse artefact; 65536 the Linux loopback.
+shapes:MtuValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :mtu , :mtu_L1 , :mtu_L2 , :mtu_L3 ;
+    sh:class :Interface ;
+    sh:message "Only an :Interface carries an MTU." ;
+    sh:property [ sh:path :mtu ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 68 ; sh:maxInclusive 65536 ;
+                  sh:message "An :mtu is a single integer between 68 and 65536 bytes." ] ;
+    sh:property [ sh:path :mtu_L1 ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 68 ; sh:maxInclusive 65536 ;
+                  sh:message "An :mtu_L1 is a single integer between 68 and 65536 bytes." ] ;
+    sh:property [ sh:path :mtu_L2 ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 68 ; sh:maxInclusive 65536 ;
+                  sh:message "An :mtu_L2 is a single integer between 68 and 65536 bytes." ] ;
+    sh:property [ sh:path :mtu_L3 ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 68 ; sh:maxInclusive 65536 ;
+                  sh:message "An :mtu_L3 is a single integer between 68 and 65536 bytes." ] .
+
+# --- mode: access | trunk, the two the prompt names ---
+shapes:InterfaceModeValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :mode ;
+    sh:class :Interface ;
+    sh:message "Only an :Interface carries a :mode." ;
+    sh:property [
+        sh:path :mode ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "access" "trunk" ) ;
+        sh:message "A :mode is exactly one of 'access' (untagged) or 'trunk' (802.1Q-tagged)." ;
+    ] .
+
+# --- VLANs: integers in [1, 4094] ---
+# Port of VlanValueShape. :vlan is functional (:onVlan is): an interface sits on
+# one VLAN, a MAC entry was learnt in one. :vlans is one triple per VLAN.
+shapes:VlanValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vlan ;
+    sh:or ( [ sh:class :Interface ] [ sh:class :MACEntry ] ) ;
+    sh:message "The subject of :vlan must be typed :Interface or :MACEntry." ;
+    sh:property [
+        sh:path :vlan ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 4094 ;
+        sh:message "A :vlan is a single integer between 1 and 4094." ;
+    ] .
+
+shapes:VlansValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vlans ;
+    sh:class :Interface ;
+    sh:message "Only an :Interface is tagged with :vlans." ;
+    sh:property [
+        sh:path :vlans ; sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:maxInclusive 4094 ;
+        sh:message "Each of :vlans is an integer between 1 and 4094." ;
+    ] .
+
+# --- addresses: ip/prefix-length, IPv4 or IPv6 ---
+# The base keeps the address and its subnet as two nodes (:hasIpValue,
+# :ipBelongsToSubnet); the simple form writes them as one value, the prompt's
+# "each with the prefix length of its subnet". A bare address, or the rewriting's
+# "10.0.0.5 (subnet 10.0.1.0/24)" for an address outside its subnet, is not that.
+shapes:AddressesValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :addresses ;
+    sh:class :Interface ;
+    sh:message "Only an :Interface carries :addresses." ;
+    sh:property [
+        sh:path :addresses ;
+        sh:datatype xsd:string ;
+        sh:or (
+            [ sh:pattern "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/(3[0-2]|[12]?[0-9])$" ]
+            [ sh:pattern "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(:[0-9a-fA-F]{1,4}){1,6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$" ]
+        ) ;
+        sh:message "Each of :addresses is an IPv4 or IPv6 address with its prefix length (e.g. 10.0.0.1/24)." ;
+    ] .
+
+# --- mac: the MAC pattern, wherever a MAC is written ---
+# Port of MacAddressValueShape. No sh:maxCount: an Interface may carry several.
+shapes:MacValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :mac ;
+    sh:or ( [ sh:class :Interface ] [ sh:class :ARPEntry ] [ sh:class :MACEntry ] [ sh:class :StaticMapping ] ) ;
+    sh:message "The subject of :mac must be typed :Interface, :ARPEntry, :MACEntry or :StaticMapping." ;
+    sh:property [
+        sh:path :mac ; sh:datatype xsd:string ;
+        sh:pattern "^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$" ;
+        sh:message "A :mac is a valid MAC address (e.g. 00:1A:2B:3C:4D:5E)." ;
+    ] .
+
+# --- An address written alone: IPv4 or IPv6 ---
+# Port of L3AddressValueShape, on every key the prompt writes an address under.
+# One shape per carrier, so that the subject check names the right class.
+shapes:IpValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :ip ;
+    sh:or ( [ sh:class :ARPEntry ] [ sh:class :StaticMapping ] ) ;
+    sh:message "The subject of :ip must be typed :ARPEntry or :StaticMapping." ;
+    sh:property [ sh:path :ip ; sh:maxCount 1 ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "An :ip is a single valid IPv4 or IPv6 address." ] .
+
+# The value side, shared by every address key below.
+shapes:IpAddressLiteral a sh:NodeShape ;
+    sh:datatype xsd:string ;
+    sh:or (
+        [ sh:pattern "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$" ]
+        [ sh:pattern "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(:[0-9a-fA-F]{1,4}){1,6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))$" ]
+    ) .
+
+# The value side of a prefix (a Route's destination, a pool's subnet).
+shapes:PrefixLiteral a sh:NodeShape ;
+    sh:datatype xsd:string ;
+    sh:or (
+        [ sh:pattern "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/(3[0-2]|[12]?[0-9])$" ]
+        [ sh:pattern "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(:[0-9a-fA-F]{1,4}){1,6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$" ]
+    ) .
+
+# --- vrf: the name of a routing instance ---
+# Port of RoutingTableShape's :vrfName (a string), on the three keys that write it.
+# Functional on an Interface and a Route, as :interfaceInVrf / :routePartOfTable.
+shapes:VrfValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vrf ;
+    sh:or ( [ sh:class :Interface ] [ sh:class :Route ] [ sh:class :VRF ] ) ;
+    sh:message "The subject of :vrf must be typed :Interface, :Route or :VRF." ;
+    sh:property [
+        sh:path :vrf ; sh:datatype xsd:string ; sh:maxCount 1 ;
+        sh:message "A :vrf is a single routing-instance name ('default' for the main table)." ;
+    ] .
+
+shapes:VrfTypeValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vrf_type ;
+    sh:class :VRF ;
+    sh:message "Only a :VRF carries a :vrf_type." ;
+    sh:property [
+        sh:path :vrf_type ; sh:datatype xsd:string ; sh:maxCount 1 ;
+        sh:message "A :vrf_type is a single string, as the device states it (mac-vrf, ip-vrf, default)." ;
+    ] .
+
+# --- order: a rule's rank, a hook's rank -- a positive integer ---
+# Port of FwOrderValueShape and HookOrderShape: first match wins in both, so the
+# value must compare numerically. No upper bound, as for :fw_order.
+shapes:OrderValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :order ;
+    sh:or ( [ sh:class :Rule ] [ sh:class :Application ] ) ;
+    sh:message "The subject of :order must be typed :Rule or :Application." ;
+    sh:property [
+        sh:path :order ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 1 ;
+        sh:message "An :order is a single integer >= 1." ;
+    ] .
+
+# --- default_action: on a Zone or a Ruleset ---
+# The vocabulary differs by carrier (ZoneDefaultActionShape closes the zone's,
+# the base leaves the ruleset's open), so it is stated in ZoneShape below; what
+# holds for both is one string.
+shapes:DefaultActionValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :default_action ;
+    sh:or ( [ sh:class :Zone ] [ sh:class :Ruleset ] ) ;
+    sh:message "The subject of :default_action must be typed :Zone or :Ruleset." ;
+    sh:property [
+        sh:path :default_action ; sh:datatype xsd:string ; sh:maxCount 1 ;
+        sh:message "A :default_action is a single string." ;
+    ] .
+
+# --- protocol: one key, four vocabularies ---
+# The carriers are checked here; the Route's vocabulary in RouteShape.
+shapes:ProtocolValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :protocol ;
+    sh:or ( [ sh:class :Route ] [ sh:class :Rule ] [ sh:class :NATRule ] [ sh:class :QoSRule ] ) ;
+    sh:message "The subject of :protocol must be typed :Route, :Rule, :NATRule or :QoSRule." ;
+    sh:property [ sh:path :protocol ; sh:datatype xsd:string ;
+                  sh:message "A :protocol is a string." ] .
+
+shapes:SourceValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :source ;
+    sh:or ( [ sh:class :Rule ] [ sh:class :NATRule ] ) ;
+    sh:message "The subject of :source must be typed :Rule or :NATRule." ;
+    sh:property [ sh:path :source ; sh:datatype xsd:string ;
+                  sh:message "A :source is a string: an address object 'NAME (prefix, ...)' or a prefix." ] .
+
+shapes:DestinationValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :destination ;
+    sh:or ( [ sh:class :Rule ] [ sh:class :NATRule ] [ sh:class :Route ] ) ;
+    sh:message "The subject of :destination must be typed :Rule, :NATRule or :Route." ;
+    sh:property [ sh:path :destination ; sh:datatype xsd:string ;
+                  sh:message "A :destination is a string." ] .
+
+# --- Route values: next hop, preference, metric, discard ---
+# Port of RoutePreferenceValueShape and RouteMetricValueShape (integers >= 0,
+# no vendor ceiling), plus the next hop's address format and :discard a boolean.
+shapes:RouteValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :next_hop , :preference , :metric , :discard ;
+    sh:class :Route ;
+    sh:message "The subject of :next_hop, :preference, :metric or :discard must be typed :Route." ;
+    sh:property [ sh:path :next_hop ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "A :next_hop is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :preference ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 0 ;
+                  sh:message "A route :preference (administrative distance) is a single integer >= 0." ] ;
+    sh:property [ sh:path :metric ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 0 ;
+                  sh:message "A route :metric is a single integer >= 0." ] ;
+    sh:property [ sh:path :discard ; sh:datatype xsd:boolean ; sh:maxCount 1 ;
+                  sh:message "A route :discard is a single boolean." ] .
+
+# --- Rule values: action, state, destination port, label ---
+# The :state vocabulary is FirewallRuleStateShape's: netfilter's own fixed set,
+# one triple per state ('established' and 'related' are one condition).
+shapes:RuleValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :action , :state , :destination_port ;
+    sh:class :Rule ;
+    sh:message "The subject of :action, :state or :destination_port must be typed :Rule." ;
+    sh:property [ sh:path :action ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A rule :action is a single string." ] ;
+    sh:property [ sh:path :state ; sh:datatype xsd:string ; sh:in ( "new" "established" "related" "invalid" ) ;
+                  sh:message "A :state is one of 'new', 'established', 'related' or 'invalid'." ] ;
+    sh:property [ sh:path :destination_port ; sh:datatype xsd:string ;
+                  sh:message "A :destination_port is a port spec string ('53', '0-65535')." ] .
+
+shapes:LabelValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :label ;
+    sh:or ( [ sh:class :Service ] [ sh:class :Rule ] ) ;
+    sh:message "The subject of :label must be typed :Service or :Rule." ;
+    sh:property [ sh:path :label ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A :label is a single string." ] .
+
+# --- Application values: the hook's name, table and chain ---
+# Port of HookPolicyShape's :hookChain vocabulary and of HookTableShape, which
+# deliberately has none: a table is a per-platform spelling.
+shapes:ApplicationValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :hook , :table , :chain ;
+    sh:class :Application ;
+    sh:message "Only an :Application carries :hook, :table or :chain." ;
+    sh:property [ sh:path :hook ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A :hook is a single name." ] ;
+    sh:property [ sh:path :table ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A hook sits in at most one :table, stated as a string." ] ;
+    sh:property [ sh:path :chain ; sh:maxCount 1 ;
+                  sh:in ( "forward" "input" "output" "prerouting" "postrouting" ) ;
+                  sh:message "A hook :chain is one of forward, input, output, prerouting or postrouting." ] .
+
+# --- NAT values ---
+shapes:NatValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :nat_type , :rule_set , :translation , :original_port , :translated_port ;
+    sh:class :NATRule ;
+    sh:message "The subject of a NAT key must be typed :NATRule." ;
+    sh:property [ sh:path :nat_type ; sh:datatype xsd:string ; sh:message "A :nat_type is a string." ] ;
+    sh:property [ sh:path :rule_set ; sh:datatype xsd:string ; sh:message "A :rule_set is a string." ] ;
+    sh:property [ sh:path :translation ; sh:datatype xsd:string ; sh:message "A :translation is a string." ] ;
+    sh:property [ sh:path :original_port ; sh:datatype xsd:string ; sh:message "An :original_port is a port spec string." ] ;
+    sh:property [ sh:path :translated_port ; sh:datatype xsd:string ; sh:message "A :translated_port is a port spec string." ] .
+
+# --- DHCP pool values ---
+# Port of DhcpPoolValueShape (subnet id, lease, search domains), plus the address
+# formats the base gets from its :L3Address and :Subnet nodes.
+shapes:DhcpPoolValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :subnet , :gateway , :dns_servers , :domain_name , :domain_search ,
+                        :lease_seconds , :range_low , :range_high , :subnet_id ;
+    sh:class :DHCPPool ;
+    sh:message "The subject of a DHCP pool key must be typed :DHCPPool." ;
+    sh:property [ sh:path :subnet ; sh:maxCount 1 ; sh:node shapes:PrefixLiteral ;
+                  sh:message "A pool :subnet is a single prefix (e.g. 10.0.0.0/24)." ] ;
+    sh:property [ sh:path :gateway ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "A pool :gateway is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :dns_servers ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "Each of :dns_servers is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :range_low ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "A :range_low is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :range_high ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "A :range_high is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :domain_name ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A :domain_name is a single string." ] ;
+    sh:property [ sh:path :domain_search ; sh:datatype xsd:string ;
+                  sh:message "A DHCP search domain is a string, one triple per domain." ] ;
+    sh:property [ sh:path :lease_seconds ; sh:datatype xsd:integer ; sh:maxCount 1 ; sh:minInclusive 1 ;
+                  sh:message "A DHCP lease is a single positive number of seconds." ] ;
+    sh:property [ sh:path :subnet_id ; sh:datatype xsd:integer ; sh:maxCount 1 ;
+                  sh:minInclusive 1 ; sh:maxInclusive 4294967294 ;
+                  sh:message "A DHCP subnet identifier is a single integer between 1 and 4294967294." ] .
+
+# --- QoS values ---
+# Port of ClassCeilingShape / CircuitCeilingShape: a rule enforcing two class
+# ceilings states two policies as one. No pattern on a rate, as RateValueShape
+# has none: the spelling is the platform's ("8Mbit", "50%").
+shapes:QosValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :priority , :rate , :class_ceiling , :circuit_ceiling ;
+    sh:class :QoSRule ;
+    sh:message "The subject of :priority, :rate, :class_ceiling or :circuit_ceiling must be typed :QoSRule." ;
+    sh:property [ sh:path :priority ; sh:datatype xsd:string ; sh:message "A :priority is a string, as the device writes it." ] ;
+    sh:property [ sh:path :rate ; sh:datatype xsd:string ; sh:message "A :rate is a string, as the device writes it." ] ;
+    sh:property [ sh:path :class_ceiling ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A :QoSRule enforces at most one :class_ceiling." ] ;
+    sh:property [ sh:path :circuit_ceiling ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A :QoSRule enforces at most one :circuit_ceiling." ] .
+
+shapes:ShapingRateValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :shaping_rate ;
+    sh:or ( [ sh:class :Interface ] [ sh:class :QoSRule ] ) ;
+    sh:message "The subject of :shaping_rate must be typed :Interface or :QoSRule." ;
+    sh:property [ sh:path :shaping_rate ; sh:datatype xsd:string ;
+                  sh:message "A :shaping_rate is a string, as the device writes it." ] .
+
+# --- Match values ---
+# Port of DiscFilterPreferenceShape: 16 bits, and 0 is the kernel's "pick one".
+shapes:MatchValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :dscp , :application , :source_prefix , :filter_preference ;
+    sh:class :Match ;
+    sh:message "The subject of :dscp, :application, :source_prefix or :filter_preference must be typed :Match." ;
+    sh:property [ sh:path :dscp ; sh:datatype xsd:string ; sh:message "A :dscp is a string." ] ;
+    sh:property [ sh:path :application ; sh:datatype xsd:string ; sh:message "An :application is a string." ] ;
+    sh:property [ sh:path :source_prefix ; sh:datatype xsd:string ; sh:message "A :source_prefix is a string." ] ;
+    sh:property [ sh:path :filter_preference ; sh:datatype xsd:integer ; sh:maxCount 1 ;
+                  sh:minInclusive 1 ; sh:maxInclusive 65535 ;
+                  sh:message "A tc :filter_preference is a single integer between 1 and 65535." ] .
+
+# --- Device values: its processes ---
+# The three SubKinds of the base :NetworkProcess, by name: a closed set, as the
+# base's disjointness axiom lists it.
+shapes:ProcessesValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :processes ;
+    sh:class :Device ;
+    sh:message "Only a :Device runs :processes." ;
+    sh:property [
+        sh:path :processes ; sh:in ( "ForwardingL2" "TrafficFiltering" ) ;
+        sh:message "A process is one of ForwardingL2 (switching) or TrafficFiltering (filtering); routing is :ip_forwarding (2.0.0)." ;
+    ] .
+
+# --- OS values ---
+shapes:OsValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vendor , :version ;
+    sh:class :OS ;
+    sh:message "Only an :OS carries a :vendor or a :version." ;
+    sh:property [ sh:path :vendor ; sh:datatype xsd:string ; sh:message "A :vendor is a string." ] ;
+    sh:property [ sh:path :version ; sh:datatype xsd:string ; sh:message "A :version is a string." ] .
+
+# --- Service values: what it is, and what only a DHCP service says ---
+# 'NetworkService' is what the rewriting writes for a service of no SubKind.
+shapes:ServiceValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :service ;
+    sh:class :Service ;
+    sh:message "Only a :Service carries a :service." ;
+    sh:property [
+        sh:path :service ; sh:maxCount 1 ; sh:in ( "DHCP" "DNS" "NetworkService" ) ;
+        sh:message "A :service is exactly one of 'DHCP', 'DNS' or 'NetworkService'." ;
+    ] .
+
+# The addresses it listens on, the resolver it hands out and the pools it serves
+# are a DHCP service's: the base declares :listensOn, :domainResolutionBy and
+# :managesPool on :DHCPService alone.
+shapes:DhcpServiceKeysShape a sh:NodeShape ;
+    sh:targetSubjectsOf :listens_on , :resolver , :pools ;
+    sh:class :Service ;
+    sh:message "Only a :Service carries :listens_on, :resolver or :pools." ;
+    sh:property [ sh:path :service ; sh:hasValue "DHCP" ;
+                  sh:message "Only a DHCP service listens on addresses, hands out a resolver and serves pools." ] ;
+    sh:property [ sh:path :listens_on ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "Each of :listens_on is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :resolver ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "A DHCP service hands out at most one :resolver, by its label." ] .
+
+shapes:ArpTypeValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :arp_type ;
+    sh:class :ARPEntry ;
+    sh:message "Only an :ARPEntry carries an :arp_type." ;
+    sh:property [ sh:path :arp_type ; sh:datatype xsd:string ; sh:maxCount 1 ;
+                  sh:message "An :arp_type is a single string." ] .
+
+# --- MLAG values ---
+shapes:MlagValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :domain , :peer_address_value , :local_interface_name , :heartbeat_address ,
+                        :dual_primary_action , :reload_delay ;
+    sh:class :MLAG ;
+    sh:message "Only an :MLAG record carries MLAG settings." ;
+    sh:property [ sh:path :domain ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:message "An MLAG :domain is a single name." ] ;
+    sh:property [ sh:path :peer_address_value ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "A :peer_address_value is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :heartbeat_address ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "A :heartbeat_address is a valid IPv4 or IPv6 address." ] ;
+    sh:property [ sh:path :local_interface_name ; sh:datatype xsd:string ; sh:message "A :local_interface_name is a string." ] ;
+    sh:property [ sh:path :dual_primary_action ; sh:datatype xsd:string ; sh:message "A :dual_primary_action is a string." ] ;
+    sh:property [ sh:path :reload_delay ; sh:datatype xsd:string ; sh:message "A :reload_delay is a string." ] .
+
+shapes:MlagIdValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :mlag_id ;
+    sh:class :Interface ;
+    sh:message "Only an :Interface carries an :mlag_id." ;
+    sh:property [ sh:path :mlag_id ; sh:datatype xsd:string ; sh:message "An :mlag_id is a string." ] .
+
+# --- name: a string ---
+# No subject check, like FactKindValueShape: an object kept as is (typed in the
+# base namespace) carries a name as well, and there is no one type to demand.
+shapes:NameValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :name ;
+    sh:property [ sh:path :name ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:minLength 1 ;
+                  sh:message "A :name is a single non-empty string." ] .
+
+
+#####################################################################
+#  POINT 5b — Mandatory presence (class targeting)
+#  (requiring a value presupposes knowing the type -> targetClass)
+#####################################################################
+
+# Every object is its id: one, and only one. The eight classes in one shape, as
+# they share the key (owl:hasKey ( :id ) on each).
+shapes:ObjectIdRequiredShape a sh:NodeShape ;
+    sh:targetClass :Device , :Interface , :Zone , :Ruleset , :Route , :NATRule , :DHCPPool , :QoSRule ;
+    sh:property [ sh:path :id ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An object (Device, Interface, Zone, Ruleset, Route, NATRule, DHCPPool, QoSRule) carries exactly one :id." ] .
+
+# --- Device: exactly one OS, which names its vendor and version ---
+# Port of VirtualMachineOSShape and NetworkOSShape. maxCount 1 on the version is
+# load-bearing in the base (one node shared by a family); here the OS is written
+# per device, and two versions on one record are two OSes merged into one.
+# Conditional since 2.0.0-lot2, as baseV2's VirtualMachineOSShape: a device only the
+# inventory knows (:fact_kind "inventory") states no OS; any other runs exactly one.
+shapes:DeviceShape a sh:NodeShape ;
+    sh:targetClass :Device ;
+    sh:or (
+        [ sh:property [ sh:path :fact_kind ; sh:hasValue "inventory" ] ]
+        [ sh:property [ sh:path :os ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A Device runs an OS (:os), unless only the inventory knows it (:fact_kind \"inventory\")." ;
+    sh:property [ sh:path :os ; sh:maxCount 1 ;
+                  sh:message "A Device runs at most one OS (:os)." ] .
+
+# The mark is set on inventory devices only, and has one value.
+shapes:FactKindValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :fact_kind ;
+    sh:class :Device ;
+    sh:message "Only a :Device carries a :fact_kind." ;
+    sh:property [
+        sh:path :fact_kind ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "inventory" ) ;
+        sh:message "A :fact_kind is 'inventory', set on a device the inventory alone knows." ;
+    ] .
+
+shapes:OsShape a sh:NodeShape ;
+    sh:targetClass :OS ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "An OS must carry its :name." ] ;
+    sh:property [ sh:path :vendor ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An OS must name exactly one vendor." ] ;
+    sh:property [ sh:path :version ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An OS must carry exactly one version." ] .
+
+# --- Interface: its name and its device ---
+# An interface is named by its name on its device: without either, nothing can
+# point at it.
+shapes:InterfaceShape a sh:NodeShape ;
+    sh:targetClass :Interface ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "An Interface must carry its :name." ] ;
+    sh:property [ sh:path :device ; sh:minCount 1 ;
+                  sh:message "An Interface must name its :device." ] .
+
+# --- Zone: its name, its device, and the zone vocabulary of default actions ---
+# Port of SecurityZoneShape (one device) and ZoneDefaultActionShape (drop,
+# reject, accept). The default action stays optional: most zones state none.
+shapes:ZoneShape a sh:NodeShape ;
+    sh:targetClass :Zone ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A Zone must carry its :name." ] ;
+    sh:property [ sh:path :device ; sh:minCount 1 ;
+                  sh:message "A security zone must sit on exactly one device." ] ;
+    sh:property [ sh:path :default_action ; sh:in ( "drop" "reject" "accept" ) ;
+                  sh:message "A zone :default_action is exactly one of 'drop', 'reject' or 'accept'." ] .
+
+# --- Ruleset: its name and its default action ---
+# Port of FirewallRulesetRequiredShape: without its default action a list of
+# accept rules is ambiguous, and it is all a rule-less ruleset has to say.
+shapes:RulesetShape a sh:NodeShape ;
+    sh:targetClass :Ruleset ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A Ruleset must carry its :name." ] ;
+    sh:property [ sh:path :default_action ; sh:minCount 1 ;
+                  sh:message "A Ruleset must carry exactly one :default_action." ] .
+
+# --- Route: one device, one routing instance, one destination ---
+# Port of RouteShape (one target subnet, one table) and RouteProtocolValueShape
+# (one lowercase token: "STATIC" and "static" from two devices would split one
+# protocol into two). The exit interface is required by RouteForwardingShape
+# only, for the reason the base gives: a discard or attached route has none.
+shapes:RouteShape a sh:NodeShape ;
+    sh:targetClass :Route ;
+    sh:property [ sh:path :device ; sh:minCount 1 ;
+                  sh:message "A Route must name its :device." ] ;
+    sh:property [ sh:path :vrf ; sh:minCount 1 ;
+                  sh:message "A Route must belong to exactly one routing instance (:vrf)." ] ;
+    sh:property [ sh:path :destination ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shapes:PrefixLiteral ;
+                  sh:message "A Route must target exactly one destination prefix (e.g. 0.0.0.0/0)." ] ;
+    sh:property [ sh:path :protocol ; sh:maxCount 1 ; sh:pattern "^[a-z0-9_-]+$" ;
+                  sh:message "A route :protocol is a single lowercase token (e.g. 'static', 'bgp')." ] ;
+    sh:property [ sh:path :interface ; sh:maxCount 1 ;
+                  sh:message "A Route leaves by at most one exit :interface." ] .
+
+# --- NATRule: a name, a translation, the port and protocol it matches on ---
+# Port of NatRuleShape: "matches everything" must be stated ("0-65535", "any"),
+# or a permissive rule reads exactly like a parsing gap.
+shapes:NatRuleShape a sh:NodeShape ;
+    sh:targetClass :NATRule ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A NATRule must carry its :name." ] ;
+    sh:property [ sh:path :translation ; sh:minCount 1 ;
+                  sh:message "A NATRule must define at least one :translation." ] ;
+    sh:property [ sh:path :original_port ; sh:minCount 1 ;
+                  sh:message "A NATRule must state the port it matches on (:original_port '0-65535' when unconstrained)." ] ;
+    sh:property [ sh:path :protocol ; sh:minCount 1 ;
+                  sh:message "A NATRule must state the protocol it matches on (:protocol 'any' when unconstrained)." ] .
+
+shapes:DhcpPoolShape a sh:NodeShape ;
+    sh:targetClass :DHCPPool ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A DHCPPool must carry its :name." ] .
+
+shapes:QosRuleShape a sh:NodeShape ;
+    sh:targetClass :QoSRule ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A QoSRule must carry its :name." ] .
+
+# --- Rule: a label, and the matcher stated on every side ---
+# Port of FirewallRuleShape: at least one source and one destination address, and
+# the port it matches on ("0-65535" when unconstrained), so that a permissive rule
+# and one whose port was never extracted are not the same absence.
+shapes:RuleShape a sh:NodeShape ;
+    sh:targetClass :Rule ;
+    sh:property [ sh:path :label ; sh:minCount 1 ;
+                  sh:message "A Rule must carry its :label." ] ;
+    sh:property [ sh:path :source ; sh:minCount 1 ;
+                  sh:message "A Rule must state at least one :source." ] ;
+    sh:property [ sh:path :destination ; sh:minCount 1 ;
+                  sh:message "A Rule must state at least one :destination." ] ;
+    sh:property [ sh:path :destination_port ; sh:minCount 1 ;
+                  sh:message "A Rule must state the port it matches on (:destination_port '0-65535' when unconstrained)." ] .
+
+# --- StaticMapping: one name, one address, one MAC ---
+# Port of DHCPStaticMappingShape (its pool is the one it is written in).
+shapes:StaticMappingShape a sh:NodeShape ;
+    sh:targetClass :StaticMapping ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A static mapping must carry its :name." ] ;
+    sh:property [ sh:path :ip ; sh:minCount 1 ;
+                  sh:message "A static mapping must reserve exactly one :ip." ] ;
+    sh:property [ sh:path :mac ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A static mapping must reserve for exactly one :mac." ] .
+
+shapes:MatchShape a sh:NodeShape ;
+    sh:targetClass :Match ;
+    sh:property [ sh:path :name ; sh:minCount 1 ;
+                  sh:message "A Match must carry its :name." ] .
+
+# --- VRF: named ---
+# Port of RoutingTableShape's :vrfName: the name is what tells two instances of
+# one device apart, and how an Interface or a Route names the one it is in.
+shapes:VrfShape a sh:NodeShape ;
+    sh:targetClass :VRF ;
+    sh:property [ sh:path :vrf ; sh:minCount 1 ;
+                  sh:message "A VRF must carry its name (:vrf, 'default' for the main table)." ] .
+
+shapes:ServiceShape a sh:NodeShape ;
+    sh:targetClass :Service ;
+    sh:property [ sh:path :service ; sh:minCount 1 ;
+                  sh:message "A Service must say what it is (:service DHCP or DNS)." ] .
+
+# --- Learnt entries: the address or MAC they are an entry for ---
+shapes:ArpEntryShape a sh:NodeShape ;
+    sh:targetClass :ARPEntry ;
+    sh:property [ sh:path :ip ; sh:minCount 1 ;
+                  sh:message "An ARP entry must carry its :ip." ] ;
+    sh:property [ sh:path :mac ; sh:maxCount 1 ;
+                  sh:message "An ARP entry maps its address to at most one :mac." ] ;
+    sh:property [ sh:path :interface ; sh:maxCount 1 ;
+                  sh:message "An ARP entry was learnt on at most one :interface." ] .
+
+shapes:MacEntryShape a sh:NodeShape ;
+    sh:targetClass :MACEntry ;
+    sh:property [ sh:path :mac ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A MAC entry must carry exactly one :mac." ] ;
+    sh:property [ sh:path :interface ; sh:maxCount 1 ;
+                  sh:message "A MAC entry was learnt on at most one :interface." ] .
+
+# --- Application: a zone pair XOR a hook ---
+# Port of ZonePairPolicyShape and HookPolicyShape, which the base can keep apart
+# by SubKind. Here one record holds either form, so sh:xone: exactly one of them,
+# complete -- a pair missing a side would let a consumer pair zones the device
+# never put together, a hook missing its chain or its point cannot be rendered back.
+shapes:ApplicationShape a sh:NodeShape ;
+    sh:targetClass :Application ;
+    sh:xone (
+        [ sh:property [ sh:path :from_zone ; sh:minCount 1 ] ;
+          sh:property [ sh:path :to_zone ; sh:minCount 1 ] ;
+          sh:property [ sh:path :chain ; sh:maxCount 0 ] ;
+          sh:property [ sh:path :at ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path :chain ; sh:minCount 1 ] ;
+          sh:property [ sh:path :at ; sh:minCount 1 ] ;
+          sh:property [ sh:path :from_zone ; sh:maxCount 0 ] ;
+          sh:property [ sh:path :to_zone ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "An application is exactly one of: a zone pair (:from_zone and :to_zone) or a hook (:chain and :at)." .
+
+
+#####################################################################
+#  POINT 6 — Structure and coherence
+#####################################################################
+
+# --- A forwarding route needs an exit interface (property targeting) ---
+# Port of RouteForwardingShape: targeted by the next hop, so that a discard
+# route -- which has neither -- is not asked for an interface it cannot have.
+shapes:RouteForwardingShape a sh:NodeShape ;
+    sh:targetSubjectsOf :next_hop ;
+    sh:class :Route ;
+    sh:message "The subject of :next_hop must be typed :Route." ;
+    sh:property [ sh:path :interface ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A forwarding Route must have exactly one exit :interface." ] ;
+    sh:property [ sh:path :discard ; sh:not [ sh:hasValue true ] ;
+                  sh:message "A Route cannot both forward (:next_hop) and discard (:discard true)." ] .
+
+# --- An attached route is delivered, not forwarded ---
+# Port of AttachedRouteNoNextHopShape, FILTER ... IN for the reason it gives
+# (SHACL forbids VALUES, and pyshacl aborts the whole validation on one).
+# $this a :Route: :protocol is shared with three other carriers.
+# --- Lot 2.0.0 of baseV2, ported ---
+# Observed instants and forwarding on the Device: typed values, one each.
+shapes:DeviceObservedValueShape a sh:NodeShape ;
+    sh:targetSubjectsOf :arp_observed_at , :mac_observed_at , :ip_forwarding ;
+    sh:class :Device ;
+    sh:message "Only a :Device carries :arp_observed_at, :mac_observed_at or :ip_forwarding." ;
+    sh:property [ sh:path :arp_observed_at ; sh:datatype xsd:dateTime ; sh:maxCount 1 ;
+                  sh:message "An :arp_observed_at is one xsd:dateTime, the instant the ARP table was read." ] ;
+    sh:property [ sh:path :mac_observed_at ; sh:datatype xsd:dateTime ; sh:maxCount 1 ;
+                  sh:message "A :mac_observed_at is one xsd:dateTime, the instant the MAC table was read." ] ;
+    sh:property [ sh:path :ip_forwarding ; sh:datatype xsd:boolean ; sh:maxCount 1 ;
+                  sh:message "An :ip_forwarding is one boolean." ] .
+
+# A table written is a table read at one instant (baseV2's ObservedTableShape).
+shapes:ObservedTablesShape a sh:NodeShape ;
+    sh:targetSubjectsOf :arp_table , :mac_table ;
+    sh:sparql [
+        sh:message "A device's ARP table states when it was read (:arp_observed_at)." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                $this :arp_table ?entry .
+                FILTER NOT EXISTS { $this :arp_observed_at ?at }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "A device's MAC table states when it was read (:mac_observed_at)." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                $this :mac_table ?entry .
+                FILTER NOT EXISTS { $this :mac_observed_at ?at }
+            }
+        """ ;
+    ] .
+
+# A connected route is read in the device's table, with its exit interface (baseV2's
+# ConnectedRouteShape; the observed mark is the route's protocol here, simple having
+# no fact_kind on a route).
+shapes:ConnectedRouteShape a sh:NodeShape ;
+    sh:targetSubjectsOf :protocol ;
+    sh:sparql [
+        sh:message "A connected route names its exit :interface." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this WHERE {
+                $this a :Route ; :protocol ?attached .
+                FILTER (?attached IN ("local", "connected", "directly_connected"))
+                FILTER NOT EXISTS { $this :interface ?exit }
+            }
+        """ ;
+    ] .
+
+# An interface on a VLAN (a sub-interface, a VLAN interface) rests on at most one
+# interface: baseV2's :boundToL2 is functional, and a VLAN interface rests on its
+# VLAN, not on the ports of that VLAN, which state it themselves (:vlans).
+shapes:BoundToOneShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vlan ;
+    sh:sparql [
+        sh:message "An interface on a VLAN is bound to at most one interface: a VLAN interface rests on its VLAN, not on its ports." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                $this a :Interface ; :vlan ?v ; :bound_to ?a , ?b .
+                FILTER (?a != ?b)
+            }
+        """ ;
+    ] .
+
+# A route's id names no next hop (2.0.0, the naming rule of baseV2): a repair changes
+# the next hop, and the id would then misstate the route.
+shapes:RouteIdShape a sh:NodeShape ;
+    sh:targetClass :Route ;
+    sh:property [ sh:path :id ; sh:not [ sh:pattern " via " ] ;
+                  sh:message "A route's id is its device, instance and destination: it names no next hop (' via ...')." ] .
+
+shapes:AttachedRouteNoNextHopShape a sh:NodeShape ;
+    sh:targetSubjectsOf :protocol ;
+    sh:sparql [
+        sh:message "An attached route (:protocol 'local'/'connected') is delivered directly: it must not carry a :next_hop." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this a :Route ; :protocol ?attached .
+                FILTER (?attached IN ("local", "connected", "directly_connected"))
+                $this :next_hop ?value .
+            }
+        """ ;
+    ] .
+
+# --- NATRule: source and destination NAT are exclusive ---
+# Port of NatRuleDirectionShape: VyOS has outbound-interface under nat/source and
+# inbound-interface under nat/destination, never both on one rule.
+shapes:NatRuleDirectionShape a sh:NodeShape ;
+    sh:targetSubjectsOf :outbound_interface ;
+    sh:property [ sh:path :inbound_interface ; sh:maxCount 0 ;
+                  sh:message "A NATRule cannot be both source NAT (:outbound_interface) and destination NAT (:inbound_interface)." ] .
+
+# --- MLAG: the three keys travel together, and the peer is another device ---
+# Port of MlagControlPlaneShape. Targeted by any of the three keys, not by the
+# peer link alone: a record stating one must state all three.
+shapes:MlagControlPlaneShape a sh:NodeShape ;
+    sh:targetSubjectsOf :peer_link , :peer_address , :local_interface ;
+    sh:class :MLAG ;
+    sh:message "The subject of an MLAG control-plane key must be an :MLAG record." ;
+    sh:property [ sh:path :peer_link ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An MLAG member has exactly one :peer_link." ] ;
+    sh:property [ sh:path :peer_address ; sh:minCount 1 ; sh:maxCount 1 ; sh:node shapes:IpAddressLiteral ;
+                  sh:message "An MLAG member has exactly one :peer_address, a valid IP address." ] ;
+    sh:property [ sh:path :local_interface ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An MLAG member has exactly one keepalive :local_interface." ] ;
+    # The peer address belongs to the OTHER switch: one of the declaring device's
+    # own interface addresses (written ip/len) is a device peering with itself.
+    sh:sparql [
+        sh:message "An MLAG peer address must belong to another device, not to the declaring one." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                ?device :mlag $this .
+                $this :peer_address ?value .
+                ?iface :device ?device ; :addresses ?address .
+                FILTER (STRBEFORE(?address, "/") = STR(?value))
+            }
+        """ ;
+    ] .
+
+# --- Cables: both ends name each other, and no port is cabled to itself ---
+# :cabled_to is symmetric and irreflexive in the T-Box, as :isWiredTo is. The
+# reasoner never sees the data, and SHACL runs with inference off, so the two
+# ends must be WRITTEN: the JSON names the cable from both ports, and one end
+# naming a port that does not name it back describes a cable the other side
+# does not have.
+shapes:CableShape a sh:NodeShape ;
+    sh:targetSubjectsOf :cabled_to ;
+    sh:sparql [
+        sh:message "The interface at the other end of this cable does not name this one back (:cabled_to is symmetric)." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this :cabled_to ?value .
+                FILTER NOT EXISTS { ?value :cabled_to $this }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "An interface cannot be cabled to itself." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ($this AS ?value) WHERE { $this :cabled_to $this . }
+        """ ;
+    ] .
+
+# --- ids: unique, and built as the prompt builds them ---
+# owl:hasKey would MERGE two objects sharing an id, silently; this reports them.
+shapes:UniqueIdShape a sh:NodeShape ;
+    sh:targetSubjectsOf :id ;
+    sh:sparql [
+        sh:message "Two objects share this :id: an id is unique in a graph." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this :id ?value .
+                ?other :id ?value .
+                FILTER (?other != $this)
+            }
+        """ ;
+    ] .
+
+# The prompt states it: an Interface's id is <device>:<name>. It is what lets
+# another device name it, so an id built otherwise cannot be reached by name.
+shapes:InterfaceIdShape a sh:NodeShape ;
+    sh:targetClass :Interface ;
+    sh:sparql [
+        sh:message "An Interface's :id must be <device>:<name>." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this :id ?value ; :name ?name ; :device ?device .
+                ?device :id ?deviceId .
+                FILTER (STR(?value) != CONCAT(STR(?deviceId), ":", STR(?name)))
+            }
+        """ ;
+    ] .
+
+# Every object of a device has an id that starts with the device's: the
+# rewriting builds them so (<device>:route:..., <device>:zone:...), and an id
+# under another device's name is an object filed under the wrong device.
+shapes:ObjectOfDeviceIdShape a sh:NodeShape ;
+    sh:targetSubjectsOf :device ;
+    sh:sparql [
+        sh:message "The :id of an object of a device must start with its device's id and ':'." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this :id ?value ; :device ?device .
+                ?device :id ?deviceId .
+                FILTER (!STRSTARTS(STR(?value), CONCAT(STR(?deviceId), ":")))
+            }
+        """ ;
+    ] .
+
+# --- References by name stay on the device ---
+# The prompt names an interface by its bare name on the same device; so is a zone,
+# a pool. A reference resolving to an object of ANOTHER device is therefore a
+# graph that says two things: the base's SecurityZoneShape coherence check (an
+# interface of a zone is managed by the zone's device), extended to every
+# reference the simple form writes by name. :cabled_to is the one exception --
+# a cable joins two devices.
+shapes:SameDeviceReferenceShape a sh:NodeShape ;
+    sh:targetSubjectsOf :zone , :bound_to , :interface , :inbound_interface , :outbound_interface ;
+    sh:sparql [
+        sh:message "This object names an interface or a zone of another device (zone, bound_to, interface, inbound/outbound_interface stay on the object's device)." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this :device ?device .
+                $this :zone|:bound_to|:interface|:inbound_interface|:outbound_interface ?value .
+                ?value :device ?other .
+                FILTER (?other != ?device)
+            }
+        """ ;
+    ] .
+
+# The same rule for the parts of a Device, which name no device of their own:
+# their device is the one they are written in.
+shapes:DevicePartReferenceShape a sh:NodeShape ;
+    sh:targetObjectsOf :arp_table , :mac_table , :mlag , :services ;
+    sh:sparql [
+        sh:message "A part of this device names an interface or a pool of another device." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                ?device :arp_table|:mac_table|:mlag|:services $this .
+                $this :interface|:peer_link|:local_interface|:pools ?value .
+                ?value :device ?other .
+                FILTER (?other != ?device)
+            }
+        """ ;
+    ] .
+
+# And for a ruleset's applications: its zones, and a hook's point -- the ruleset's
+# device itself, or one of its interfaces.
+shapes:ApplicationReferenceShape a sh:NodeShape ;
+    sh:targetObjectsOf :applied ;
+    sh:sparql [
+        sh:message "An application of this ruleset names a zone, a device or an interface other than its ruleset's device." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                ?ruleset :applied $this ; :device ?device .
+                $this :from_zone|:to_zone|:at ?value .
+                OPTIONAL { ?value :device ?valueDevice }
+                # A Device is its own owner; a zone or an interface naming no device is
+                # ZoneShape's / InterfaceShape's to report, not a cross-device reference.
+                BIND (IF(BOUND(?valueDevice), ?valueDevice,
+                         IF(EXISTS { ?value a :Device }, ?value, ?device)) AS ?owner)
+                FILTER (?owner != ?device)
+            }
+        """ ;
+    ] .
+
+# --- A routing instance named where it is used exists on the device ---
+# An Interface or a Route writes its VRF by name; the VRF is a part of the device.
+# Naming one the device does not have is a reference to nothing.
+shapes:VrfReferenceShape a sh:NodeShape ;
+    sh:targetSubjectsOf :vrf ;
+    sh:sparql [
+        sh:message "This object names a :vrf its device does not have (see the device's :vrfs)." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this :device ?device ; :vrf ?value .
+                FILTER NOT EXISTS { ?device :vrfs ?instance . ?instance :vrf ?value . }
+            }
+        """ ;
+    ] .
+
+# Two routing instances of one device with one name cannot be told apart -- the
+# reason the base makes :vrfName mandatory.
+shapes:UniqueVrfShape a sh:NodeShape ;
+    sh:targetClass :Device ;
+    sh:sparql [
+        sh:message "Two routing instances of this device share a name." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT DISTINCT $this ?value WHERE {
+                $this :vrfs ?a , ?b .
+                ?a :vrf ?value . ?b :vrf ?value .
+                FILTER (?a != ?b)
+            }
+        """ ;
+    ] .
+
+# --- Rules of one ruleset: one rule per rank ---
+# First match wins, so the order decides the verdict; two rules at one rank leave
+# the device's verdict undefined -- and no device accepts it (the VyOS rule number
+# is the rule's key).
+shapes:UniqueRuleOrderShape a sh:NodeShape ;
+    sh:targetClass :Ruleset ;
+    sh:sparql [
+        sh:message "Two rules of this ruleset share an :order." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT DISTINCT $this ?value WHERE {
+                $this :rules ?a , ?b .
+                ?a :order ?value . ?b :order ?value .
+                FILTER (?a != ?b)
+            }
+        """ ;
+    ] .
+
+# --- One value, or one per layer when the layers differ ---
+# The prompt's rule for admin_status and mtu. Both forms on one Interface say the
+# same thing twice, possibly two different things; per-layer values that agree
+# are one value written three times -- the form a reader takes for a
+# disagreement between the layers.
+shapes:AdminStatusFormShape a sh:NodeShape ;
+    sh:targetSubjectsOf :admin_status_L1 , :admin_status_L2 , :admin_status_L3 ;
+    sh:sparql [
+        sh:message "An Interface states its admin status once (:admin_status) or per layer, not both." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE { $this :admin_status ?value . }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "The per-layer admin statuses agree: write them as one :admin_status." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this WHERE {
+                $this :admin_status_L1|:admin_status_L2|:admin_status_L3 ?status .
+            }
+            GROUP BY $this HAVING (COUNT(DISTINCT ?status) = 1)
+        """ ;
+    ] .
+
+shapes:MtuFormShape a sh:NodeShape ;
+    sh:targetSubjectsOf :mtu_L1 , :mtu_L2 , :mtu_L3 ;
+    sh:sparql [
+        sh:message "An Interface states its MTU once (:mtu) or per layer, not both." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this ?value WHERE { $this :mtu ?value . }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "The per-layer MTUs agree: write them as one :mtu." ;
+        sh:prefixes shapes:prefixes ;
+        sh:select """
+            SELECT $this WHERE {
+                $this :mtu_L1|:mtu_L2|:mtu_L3 ?mtu .
+            }
+            GROUP BY $this HAVING (COUNT(DISTINCT ?mtu) = 1)
+        """ ;
+    ] .

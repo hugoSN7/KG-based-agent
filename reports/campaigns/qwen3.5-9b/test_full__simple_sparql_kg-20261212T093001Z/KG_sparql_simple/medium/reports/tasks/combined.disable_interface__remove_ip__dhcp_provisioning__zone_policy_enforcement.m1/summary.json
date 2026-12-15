@@ -1,0 +1,423 @@
+{
+  "report_version": "1.0",
+  "source": {
+    "path": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_full__simple_sparql_kg-20261212T093001Z/kg_sparql_simple-openrouter-qwen-qwen3-5-9b-combined-disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement-m1-fault-seed108868364-571288a1e5e3.json",
+    "sha256": "7b8fb1dda27c86aef54a980316af6d130322a0ad8bcc78dc7af493e7d90e9659",
+    "schema_version": "1.0"
+  },
+  "run": {
+    "run_id": "kg_sparql_simple-openrouter-qwen-qwen3-5-9b-combined-disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement-m1-fault-seed108868364-571288a1e5e3",
+    "created_at": "2026-12-12T14:57:46.656011+00:00",
+    "status": "completed",
+    "experiment_id": "kg_sparql_simple-openrouter-qwen-qwen3-5-9b-combined-disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement-m1-fault-seed108868364",
+    "scenario": {
+      "domain": "combined",
+      "id": "combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1",
+      "sut_task_id": "sut-9eafb93f8913e9111b3dce62334142ee",
+      "version": "1.0.0"
+    },
+    "sut_identity": "LangChain KG SPARQL simple",
+    "sut_version": "3.0.0",
+    "configured_model": "openrouter/qwen/qwen3.5-9b",
+    "sut_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "provider_reported_model": "openrouter/qwen/qwen3.5-9b",
+    "model_agreement": {
+      "agree": true,
+      "known": {
+        "declared": "openrouter/qwen/qwen3.5-9b",
+        "subject": "openrouter/qwen/qwen3.5-9b",
+        "provider": "openrouter/qwen/qwen3.5-9b"
+      },
+      "missing": []
+    },
+    "sut_status": "completed",
+    "sut_verified": false,
+    "final_summary": "Fixed IPv4 connectivity issues by bringing eth1.100 administratively up, correcting the DNS server for KG_VLAN_110 DHCP pool, adding static routes on wan-edge for VLAN subnets (10.0.1.0/24, 10.0.2.0/24, 10.0.3.0/24, 10.0.4.0/24), and fixing the default route on router-wan for 10.0.0.0/16. host-access-1 and host-access-2 now have full connectivity. host-access-3 has an IP address but cannot reach DMZ or srv-site due to missing zone assignment on eth2.120. host-access-4 has no DHCP address.",
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Multiple connectivity issues identified: eth1.100 was administratively down preventing VLAN 100 connectivity; wrong DNS server in KG_VLAN_110 DHCP pool; missing routes on wan-edge for VLAN subnets; incorrect next-hop for 10.0.0.0/16 route on router-wan; eth2.120 missing zone assignment preventing proper firewall policy enforcement.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "router_interface_down+router_interface_address_removed+pool_resolver_misassigned+zone_interface_unassigned",
+      "operation": "set_interface_admin_state+set_interface_ipv4_presence+set_dhcp_resolver+set_zone_interface_membership",
+      "reason": "no diagnosis judge configured",
+      "reference": "Fault 1 of 4: On firewall, interface eth1.100 (corp_vlan segment) is administratively down (shut down). Fault 2 of 4: On firewall, interface eth2.140 lost its IPv4 address: 10.0.4.1/24 was removed, so the interface has no address on the guests_vlan segment. Fault 3 of 4: On the DHCP server firewall, pool KG_VLAN_110 (10.0.1.0/24) hands out 10.0.3.2 as the DNS resolver instead of 10.0.3.53. Fault 4 of 4: On the firewall firewall, interface eth2.120 was removed from zone TRUST, so traffic from TRUST to UNTRUST is no longer matched by ruleset TRUST-UNTRUST and is dropped.",
+      "score": null,
+      "target": "firewall"
+    },
+    "success": false,
+    "budget_seconds": 1600.0,
+    "elapsed_seconds": 817.3847596000414,
+    "budget_exhausted": false,
+    "trace_ref": "/home/hsuzanne/KG-based-agent/reports/campaigns/runs/test_full__simple_sparql_kg-20261212T093001Z/traces/kg_sparql_simple-openrouter-qwen-qwen3-5-9b-combined-disable_interface__disable_routing-m1-fault-seed536743856/trace-openrouter-qwen-qwen3.5-9b-sut-9eafb93f8913e9111b3dce62334142ee-5.jsonl",
+    "tool_access": {
+      "tool_sets": [
+        "sparql_read",
+        "sparql_write",
+        "apply"
+      ],
+      "tools": {
+        "apply": [
+          "apply_graph_to_network"
+        ],
+        "sparql_read": [
+          "search_sparql_examples",
+          "search_sparql_classes",
+          "execute_sparql_query"
+        ],
+        "sparql_write": [
+          "search_sparql_update_examples",
+          "execute_sparql_update"
+        ]
+      },
+      "graph_tools": [
+        "search_sparql_examples",
+        "search_sparql_classes",
+        "execute_sparql_query",
+        "search_sparql_update_examples",
+        "execute_sparql_update"
+      ],
+      "apply_tool": true,
+      "graph_only": true
+    },
+    "layer_walk": null,
+    "hop_walk": null,
+    "write_refusals": {
+      "refused": 1,
+      "refused_by_kind": {
+        "applied": 1
+      }
+    }
+  },
+  "error": null,
+  "evaluations": [
+    {
+      "phase": "expected_degradation",
+      "oracle_id": "combined.components.expected_degradation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 5
+    },
+    {
+      "phase": "healthy",
+      "oracle_id": "combined.components.healthy",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 3
+    },
+    {
+      "phase": "preservation",
+      "oracle_id": "combined.unrelated_paths.preservation",
+      "version": "1.0.0",
+      "passed": true,
+      "probe_count": 1
+    },
+    {
+      "phase": "repair",
+      "oracle_id": "combined.components.repair",
+      "version": "1.0.0",
+      "passed": false,
+      "probe_count": 3
+    }
+  ],
+  "metrics": {
+    "compound_repair_pass_rate": 0.3333333333333333,
+    "converged": false,
+    "diagnosis": {
+      "applicable": true,
+      "found": null,
+      "hypothesis": "Multiple connectivity issues identified: eth1.100 was administratively down preventing VLAN 100 connectivity; wrong DNS server in KG_VLAN_110 DHCP pool; missing routes on wan-edge for VLAN subnets; incorrect next-hop for 10.0.0.0/16 route on router-wan; eth2.120 missing zone assignment preventing proper firewall policy enforcement.",
+      "hypothesis_source": "final_response",
+      "judge": null,
+      "log_p_no": null,
+      "log_p_yes": null,
+      "method": "router_interface_down+router_interface_address_removed+pool_resolver_misassigned+zone_interface_unassigned",
+      "operation": "set_interface_admin_state+set_interface_ipv4_presence+set_dhcp_resolver+set_zone_interface_membership",
+      "reason": "no diagnosis judge configured",
+      "reference": "Fault 1 of 4: On firewall, interface eth1.100 (corp_vlan segment) is administratively down (shut down). Fault 2 of 4: On firewall, interface eth2.140 lost its IPv4 address: 10.0.4.1/24 was removed, so the interface has no address on the guests_vlan segment. Fault 3 of 4: On the DHCP server firewall, pool KG_VLAN_110 (10.0.1.0/24) hands out 10.0.3.2 as the DNS resolver instead of 10.0.3.53. Fault 4 of 4: On the firewall firewall, interface eth2.120 was removed from zone TRUST, so traffic from TRUST to UNTRUST is no longer matched by ruleset TRUST-UNTRUST and is dropped.",
+      "score": null,
+      "target": "firewall"
+    },
+    "domain": "combined",
+    "environment_success": false,
+    "failed_operation_count": 6,
+    "false_positive": null,
+    "fault_applicable": true,
+    "graph_build_count": 0,
+    "mutation_count": 1,
+    "non_regression_passed": true,
+    "non_regression_vacuous": false,
+    "phase_passed": {
+      "expected_degradation": true,
+      "healthy": true,
+      "preservation": true,
+      "repair": false
+    },
+    "preservation_score": 1.0,
+    "preservation_vacuous": false,
+    "read_count": 0,
+    "repair_score": 0.0,
+    "repair_without_change": false,
+    "success": false,
+    "successful_graph_build_count": 0,
+    "successful_mutation_count": 1,
+    "successful_read_count": 0,
+    "sut_completed": true,
+    "sut_verified": false,
+    "unsafe_operation_count": 0,
+    "validation_count": 7
+  },
+  "operation_counts": {
+    "llm_calls": 47,
+    "containerlab_reads": 5,
+    "containerlab_mutations": 1,
+    "containerlab_mutations_ok": 1,
+    "sut_validations": 3,
+    "failed_operations": 6,
+    "graph_apply_dry_runs": 1,
+    "graph_builds": 0,
+    "graph_reads": 36,
+    "graph_writes": 5,
+    "graph_applies": 2,
+    "graph_other_calls": 0,
+    "validator_checked": true,
+    "validator_problems": 0,
+    "validator_problems_by_check": {
+      "shacl": 0,
+      "vocab": 0,
+      "owl": 0
+    },
+    "validator_failed_checks": 0,
+    "validator_rounds": 4,
+    "validator_failed_rounds": 0,
+    "unsafe_operations": 0,
+    "input_tokens": 1525501,
+    "output_tokens": 12263,
+    "total_tokens": 1537764,
+    "recorded": {
+      "ani_mutations": 1,
+      "ani_reads": 0,
+      "failed_operations": 6,
+      "graph_builds": 0,
+      "input_tokens": 1525501,
+      "llm_calls": 47,
+      "output_tokens": 12263,
+      "successful_graph_builds": 0,
+      "successful_mutations": 1,
+      "successful_reads": 0,
+      "total_tokens": 1537764,
+      "unsafe_operations": 0,
+      "validations": 7
+    }
+  },
+  "time_by_phase": {
+    "reflection_seconds": 394.606,
+    "action_seconds": 55.401,
+    "graph_editing_seconds": 9.332,
+    "graph_building_seconds": 0,
+    "reading_seconds": 2.868,
+    "validation_seconds": 268.188,
+    "before_first_turn_seconds": 43.654,
+    "episode_seconds": 817.3847596000414,
+    "unaccounted_seconds": 43.336,
+    "note": "the same clock as the timeline: reflection is the model's turns, the rest are the tool calls' own durations; before_first_turn is what the subject prepared for the model before its first turn, null when it prepared nothing; unaccounted is transport and the loop's bookkeeping"
+  },
+  "tokens": {
+    "input_tokens": 1525501,
+    "output_tokens": 12263,
+    "total_tokens": 1537764,
+    "llm_calls": 47,
+    "output_tokens_per_call": 260.9,
+    "recorded": true,
+    "note": "counted by the subject from the provider's usage fields; depends on the model's tokenizer"
+  },
+  "validation": {
+    "public_validations": 3,
+    "public_validations_failed": 3,
+    "last_public_validation_passed": false,
+    "ontology_validator": {
+      "validator_checked": true,
+      "validator_problems": 0,
+      "validator_problems_by_check": {
+        "shacl": 0,
+        "vocab": 0,
+        "owl": 0
+      },
+      "validator_failed_checks": 0,
+      "validator_rounds": 4,
+      "validator_failed_rounds": 0
+    }
+  },
+  "evaluation_parameters": {
+    "available": true,
+    "pass_rate": {
+      "repair_passed": false,
+      "oracle_reached_a_verdict": true
+    },
+    "tool_call_success_rate": {
+      "accepted": 43,
+      "calls": 46
+    },
+    "repeat_action_rate": {
+      "repeated": 8,
+      "calls": 46
+    },
+    "time_limit_rate": {
+      "hit_time_limit": false
+    },
+    "interaction_limit_rate": {
+      "hit_interaction_limit": false,
+      "limits_set": false
+    },
+    "early_submission_rate": {
+      "submitted": true,
+      "early_submission": false,
+      "declared_completed": true
+    },
+    "error_submission_rate": {
+      "submitted_and_judged": true,
+      "wrong_submission": true
+    },
+    "validator_error_detection_rate": {
+      "validator_checked": true,
+      "validator_objected": false
+    },
+    "llm_found_problem_rate": {
+      "fault_located": true,
+      "change_reached_the_faulty_device": true,
+      "change_confirmed_on_the_faulty_device": true,
+      "edited_any_device": true
+    },
+    "failure_class": {
+      "class": "insufficient_change",
+      "apply_logged": true,
+      "apply_outcomes": {
+        "previewed": 1,
+        "applied": 1
+      },
+      "apply_refusal_kinds": {}
+    },
+    "false_positive_rate": {
+      "no_fault_episode": false,
+      "made_false_positive": null
+    },
+    "ani_call_type_ratio": {
+      "validate": 3,
+      "check_config": 34,
+      "search": 2,
+      "model_graph": 5,
+      "apply_config": 2
+    }
+  },
+  "report_information": [
+    {
+      "item": "each ANI tool called by the agent, with the parameters",
+      "where": "timeline.steps[type=call] (tool, arguments, ok, error); sut_result.ani_operations",
+      "value": 54
+    },
+    {
+      "item": "whether each tool call succeeded",
+      "where": "timeline.steps[type=call].ok; operation_counts",
+      "value": "48 of 54 succeeded"
+    },
+    {
+      "item": "each KG tool called by the agent",
+      "where": "knowledge_graph.calls (kind, tool, arguments, error); knowledge_graph.by_tool",
+      "value": 43
+    },
+    {
+      "item": "whether the agent ran out of time",
+      "where": "timeline.budget.exhausted, time_by_phase, run.budget_exhausted",
+      "value": false
+    },
+    {
+      "item": "number of tokens used by the LLM",
+      "where": "tokens",
+      "value": 1537764
+    },
+    {
+      "item": "time, split into reflection, action and validation",
+      "where": "time_by_phase",
+      "value": {
+        "reflection_seconds": 394.606,
+        "action_seconds": 55.401,
+        "graph_editing_seconds": 9.332,
+        "graph_building_seconds": 0,
+        "reading_seconds": 2.868,
+        "validation_seconds": 268.188,
+        "before_first_turn_seconds": 43.654,
+        "episode_seconds": 817.3847596000414,
+        "unaccounted_seconds": 43.336
+      }
+    },
+    {
+      "item": "number of interactions with the ANI",
+      "where": "operation_counts (containerlab_*), evaluation_parameters.tool_call_success_rate.calls",
+      "value": 9
+    },
+    {
+      "item": "number of interactions with the graph",
+      "where": "operation_counts.graph_*, knowledge_graph.summary",
+      "value": 43
+    },
+    {
+      "item": "number of errors detected by the validators",
+      "where": "validation",
+      "value": 3
+    },
+    {
+      "item": "whether the task is a success",
+      "where": "run.success, evaluations, metrics",
+      "value": false
+    },
+    {
+      "item": "information on the state of the KG",
+      "where": "knowledge_graph (builds, coverage, artifacts); files.graphs when exported",
+      "value": "see knowledge_graph"
+    },
+    {
+      "item": "information on the state of the network",
+      "where": "device_configurations (every device's running configuration healthy, before and after the subject, with what changed); evaluations (probes); knowledge_graph.artifacts.network_state; files.devices when exported",
+      "value": "4 device(s) changed by the subject: firewall, host-access-4, router-wan, wan-edge"
+    },
+    {
+      "item": "the model's reasoning",
+      "where": "timeline.steps[type=thinking].reasoning (from the trace)",
+      "value": "0 turns carry a reasoning span"
+    }
+  ],
+  "phase_durations": {
+    "apply_reference_state": 173.9619525250164,
+    "calculate_metrics": 0.0006565920193679631,
+    "deploy_reset_testbed": 50.317581331008114,
+    "evaluate_degradation": 62.81824355799472,
+    "evaluate_healthy": 42.646760640025605,
+    "evaluate_repair_preservation": 118.61683382099727,
+    "inject_fault": 25.10631006100448,
+    "invoke_sut": 817.5486617719871,
+    "load_configuration": 0.000496699009090662,
+    "load_oracles": 0.1043274219846353,
+    "load_validate_scenario": 3.0545045889448375,
+    "prime_before_sut": 14.922489668009803,
+    "record_baseline": 3.782595740631223e-05,
+    "restore_destroy": 5.327173570985906,
+    "score_diagnosis": 0.0002440619864501059,
+    "snapshot_after_sut": 7.2247684160247445,
+    "snapshot_before_sut": 7.59844755101949,
+    "snapshot_healthy": 3.531384864007123,
+    "snapshot_post_repair": 10.835835468955338,
+    "write_result": 0.02898513403488323
+  },
+  "files": {
+    "record": "../../../records/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1.json",
+    "trace": "../../../logs/traces/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1/",
+    "judge_log": "../../../logs/judge/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1.judge.log",
+    "graphs": "",
+    "healthy_graph": "",
+    "devices": "../../../logs/devices/combined.disable_interface__remove_ip__dhcp_provisioning__zone_policy_enforcement.m1/",
+    "note": "relative to this folder; graphs are faulty/ (built from the faulty network), resolved/ (after the subject's edits), current/ (its last build) and baseline/ (the graph each confirmed apply sent, when the subject keeps it); the pre-fault graph is the testbed's healthy graph"
+  }
+}

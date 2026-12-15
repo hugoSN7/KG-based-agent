@@ -617,3 +617,49 @@ def test_a_provider_that_reported_no_model_is_not_a_mismatch(tmp_path: Path):
     })
     cells = summarize_campaign.build_summary(tmp_path)["cells"]
     assert "model_mismatch" not in cells[0]["flags"]
+
+
+# --- thinking asked for and not seen -------------------------------------------
+
+THINKING_ON = {**BASE_PARAMETERS, "model": "openrouter/qwen/qwen3.5-9b", "enable_thinking": True,
+               "thinking_mechanism": "chat_template",
+               "thinking_request": {"extra_body": {"chat_template_kwargs": {"enable_thinking": True}}}}
+
+
+def turns(*reasoning: tuple[int, int | None]) -> list[dict[str, Any]]:
+    """Answered turns, one per (reasoning_chars, reasoning_tokens)."""
+    return [{"turn": index, "kind": "tool_calls", "reasoning_chars": chars, "reasoning_tokens": tokens}
+            for index, (chars, tokens) in enumerate(reasoning, 1)]
+
+
+def test_a_thinkon_episode_with_no_reasoning_on_any_turn_is_flagged(tmp_path: Path):
+    """test_full__simple_sparql_kg (2026-12-12): every KG_sparql_simple turn came back without."""
+    write_results(tmp_path, {
+        # The lie: asked to think, not one answered turn did.
+        "x/results/a.json": make_result(**{
+            "run_id": "a", "provenance.model_parameters": THINKING_ON,
+            "sut_result.execution.model_turns": [*turns((0, None), (0, 0)),
+                                                 {"turn": 3, "kind": "error", "reasoning_chars": 0}]}),
+        # A model allowed to think may answer a tool result without it.
+        "x/results/b.json": make_result(**{
+            "run_id": "b", "provenance.model_parameters": THINKING_ON,
+            "sut_result.execution.model_turns": turns((0, None), (412, None), (0, 0))}),
+        # A provider that withholds the words still counts the tokens.
+        "x/results/c.json": make_result(**{
+            "run_id": "c", "provenance.model_parameters": THINKING_ON,
+            "sut_result.execution.model_turns": turns((0, 296), (0, 0))}),
+    })
+    cells = summarize_campaign.build_summary(tmp_path)["cells"]
+    assert len(cells) == 1 and cells[0]["flags"] == {"thinking_unobserved": 1}
+
+
+def test_thinking_is_not_judged_where_it_was_not_asked_or_not_measured():
+    unobserved = summarize_campaign.thinking_unobserved
+    silent = turns((0, None), (0, 0))
+    assert unobserved(THINKING_ON, silent)
+    assert not unobserved({**THINKING_ON, "enable_thinking": False}, silent)
+    assert not unobserved({**THINKING_ON, "enable_thinking": None}, silent)
+    # Turns that do not measure reasoning, or no answered turn at all, say nothing.
+    assert not unobserved(THINKING_ON, [{"turn": 1, "kind": "tool_calls"}])
+    assert not unobserved(THINKING_ON, [{"turn": 1, "kind": "error", "reasoning_chars": 0}])
+    assert not unobserved(THINKING_ON, None)

@@ -12,8 +12,8 @@ KG_simple_context hands its model as RDF in the simple ontology. The rewriting i
   JSON and resolved here as the prompt names things: an interface by its name on the same device, as
   `<device>:<name>` from another; a zone, a pool by their name on the same device; a device by its id;
 - a key whose property is an object property whose range is a class with no id holds parts written in place (the
-  parthood keys, such as `:rules` and `:vrfs`, and `:applied`): each becomes a blank node typed with the range class,
-  its own keys converted the same way.
+  parthood keys, such as `:rules` and `:vrfs`, and `:applied`): each becomes a node typed with the range class, at an
+  IRI made from its object's id (`part_id`), its own keys converted the same way.
 
 Three keys are spelled otherwise in the ontology, as one JSON key would carry two things there: `type` inside a VRF
 and an ARP entry (`:vrf_type`, `:arp_type`), and `admin_status` / `mtu` written per layer (`:admin_status_L1`,
@@ -25,6 +25,10 @@ would have.
 Changed from the original:
 - the namespaces are written here instead of read from its `variants` module, and the ontology is simpleV2's, copied
   in `ontology/`;
+- a part has an IRI of its own, `<its object's id>:<what it is>:<what tells it from its siblings>`
+  (`d:firewall:ruleset:TRUST-DMZ:rule:10`, `d:firewall:vrf:default`), where the original writes a blank node: an
+  update must name the part it changes, deletes or creates, and an answer the update that undoes it (2026-12-11,
+  since the model changes this graph). It still has no `:id`, which is what makes an object;
 - an id keeps in its IRI only what a SPARQL prefixed name keeps as is (ASCII letters and digits, `_`, `-`, `.`,
   `:`), everything else percent-encoded (`iri`), so that every object is written `d:<local>` in a query and in its
   results: `d:firewall:eth1`, `d:firewall:route:default:0.0.0.0%2F0`;
@@ -75,6 +79,34 @@ RENAMED = {
 PER_LAYER = {"admin_status", "mtu"}
 #: What an id keeps as is in its IRI: what a SPARQL prefixed name's local part keeps unescaped.
 KEPT = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.:")
+
+
+#: What tells a part from its siblings, by its class: the word its IRI says it by (None for the one part of its kind
+#: an object has), and the keys whose values follow it. The order of a rule and the zones of an application are the
+#: base graph's own ids (`:FirewallRule_firewall_TRUST-DMZ_10`, `:ZonePairPolicy_firewall_TRUST_DMZ`).
+PART_NAMES: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
+    "Rule": ("rule", (("order",), ("label",))),
+    "Application": ("applied", (("from_zone", "to_zone"), ("hook",), ("policy",))),
+    "StaticMapping": ("mapping", (("name",), ("ip",))),
+    "VRF": ("vrf", (("vrf",),)),
+    "Service": ("service", (("service",),)),
+    "ARPEntry": ("arp", (("interface", "ip"), ("ip",), ("mac",))),
+    "MACEntry": ("mac", (("interface", "vlan", "mac"), ("interface", "mac"), ("mac",))),
+    "Match": ("match", (("name",),)),
+    "OS": ("os", ()),
+    "MLAG": ("mlag", ()),
+}
+
+
+def part_id(owner: Any, cls: str, record: Any) -> str:
+    """What names a part of `owner` (its object's id): the first keys of `PART_NAMES` it has all of."""
+    word, choices = PART_NAMES.get(cls, (cls.lower(), (("name",),)))
+    if not isinstance(record, dict):
+        return f"{owner}:{word}:{record}"
+    for keys in choices:
+        if all(key in record for key in keys):
+            return ":".join([str(owner), word, *(str(record[key]) for key in keys)])
+    return f"{owner}:{word}"
 
 
 def _encoded(char: str) -> str:
@@ -138,6 +170,9 @@ class Converter:
         self.g.bind("d", DATA)
         self.ids = {str(o.get("id")) for o in objects}
         self.devices = {str(o["id"]) for o in objects if o.get("type") == "Device"}
+        #: The IRI each object and each part is written at, by the identity of its dict.
+        self.written_at: dict[int, URIRef] = {}
+        self.parts: set[URIRef] = set()
         # (type, device, name) -> ids: a zone or a pool is named by its name, and its id may carry a ' #2' suffix
         # when two share one.
         self.by_name: dict[tuple[Any, Any, str], list[str]] = {}
@@ -159,6 +194,8 @@ class Converter:
         return iri(name if ":" in name and prefix in self.devices else local_id)
 
     def named(self, kind: str, name: Any, device: Any, infix: str) -> URIRef:
+        if str(name) in self.ids:  # by its id, where its name is shared
+            return iri(name)
         found = self.by_name.get((kind, device, str(name)))
         if found:
             return iri(found[0])
@@ -207,7 +244,19 @@ class Converter:
             else:
                 self.g.add((node, NM[key], self.literal(item)))
 
-    def keys(self, node: Any, cls: Any, record: dict[str, Any], device: Any, skip: Iterable[str] = ()) -> None:
+    def part(self, owner: Any, cls: Any, record: Any) -> URIRef:
+        """The IRI of a part of the object of id `owner`, ` #2` after a second one of the same name."""
+        wanted = part_id(owner, str(cls)[len(SIMPLE_NS):], record)
+        node, number = iri(wanted), 2
+        while node in self.parts or wanted in self.ids:
+            wanted = f"{wanted.removesuffix(f' #{number - 1}')} #{number}"
+            node, number = iri(wanted), number + 1
+        self.parts.add(node)
+        self.written_at[id(record)] = node
+        return node
+
+    def keys(self, node: Any, cls: Any, record: dict[str, Any], device: Any, owner: Any,
+             skip: Iterable[str] = ()) -> None:
         known = self.t.keys.get(cls, set())
         renamed = RENAMED.get(cls, {})
         for key, value in record.items():
@@ -227,11 +276,11 @@ class Converter:
             elif prop in self.t.records:
                 part_cls = next(iter(self.t.range_of(prop)))
                 for item in self.items(value):
-                    part = BNode()
+                    part = self.part(owner, part_cls, item)
                     self.g.add((node, prop, part))
                     self.g.add((part, RDF.type, part_cls))
                     if isinstance(item, dict):
-                        self.keys(part, part_cls, item, device)
+                        self.keys(part, part_cls, item, device, owner)
                     else:
                         self.g.add((part, SIMPLE.name, self.literal(item)))
             elif prop in self.t.object:
@@ -247,7 +296,7 @@ class Converter:
 
     def convert(self) -> Graph:
         for obj in self.objects:
-            node = iri(obj["id"])
+            node = self.written_at[id(obj)] = iri(obj["id"])
             kinds = obj.get("type")
             kinds = kinds if isinstance(kinds, list) else [kinds]
             simple_kinds = [SIMPLE[k] for k in kinds if SIMPLE[str(k)] in self.t.objects]
@@ -256,7 +305,7 @@ class Converter:
             self.g.add((node, SIMPLE.id, Literal(str(obj["id"]))))
             device = str(obj["id"]) if "Device" in kinds else obj.get("device")
             if simple_kinds:
-                self.keys(node, simple_kinds[0], obj, device, skip=("id", "type"))
+                self.keys(node, simple_kinds[0], obj, device, obj["id"], skip=("id", "type"))
             else:
                 # An object of the graph's own type: the prompt's fallback. `device` and `name` are the rewriting's
                 # own keys, the others the graph's.
@@ -292,6 +341,20 @@ def simple_graph(nodes: list[dict[str, Any]]) -> tuple[simple.Simplified, Graph]
     """The pipeline's nodes (`graph.graph_nodes`) in the simple ontology: the objects, and their RDF."""
     rewritten = simple.simplify(nodes)
     return rewritten, to_graph(rewritten.objects)
+
+
+def named_graph(nodes: list[dict[str, Any]]) -> tuple[simple._Rewriter, Graph, dict[URIRef, list[str]]]:
+    """`simple_graph` with what was written from what: the rewriter, the RDF, and the node_ids of the pipeline each
+    object and part of it is written from (the three layers of an Interface, the chassis of a Device)."""
+    rewritten, rewriter = simple.rewrite(nodes)
+    converter = Converter(list(rewritten.objects), tbox())
+    graph = converter.convert()
+    sources: dict[URIRef, list[str]] = {}
+    for node_id, record in rewriter.written:
+        node = converter.written_at.get(id(record))
+        if node is not None and node_id not in sources.setdefault(node, []):
+            sources[node].append(node_id)
+    return rewriter, graph, sources
 
 
 def write(graph: Graph, directory: str | Path, name: str = HEALTHY_FILE) -> Path:

@@ -1,0 +1,1793 @@
+{
+  "note": "ani_operations is the subject's own log of every call it made through the ANI, in order, with the arguments it sent; knowledge_graph_calls is the graph tool calls as the report reads them",
+  "ani_operations": [
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "priming",
+      "duration_seconds": 7.145969839999452,
+      "error": null,
+      "ok": true,
+      "operation": "prime_learned_tables",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.748065382009372,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 0.00016414700075984,
+      "error": null,
+      "ok": true,
+      "operation": "get_topology",
+      "source": "knowledge_graph_before_first_turn",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "checks": [
+          {
+            "type": "public_success_criteria"
+          }
+        ]
+      },
+      "artifact_ref": null,
+      "category": "validation",
+      "duration_seconds": 52.64895325800171,
+      "error": null,
+      "ok": false,
+      "operation": "execute_validation",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable :hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.006134120048955083,
+      "error": "refused: the query does not parse: Expected SelectQuery, found '?'  (at char 279), (line:6, col:39)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable :hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}",
+        "refusal": "the query does not parse: Expected SelectQuery, found '?'  (at char 279), (line:6, col:39)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable/:hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry .\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable ?table .\n    ?table :hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.12980499997502193,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.019,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable/:hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry .\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable ?table .\n    ?table :hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "ip"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n  LIMIT 50\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.013278767990414053,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'LIMIT'  (at char 380), (line:10, col:3)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n  LIMIT 50\n}",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'LIMIT'  (at char 380), (line:10, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n}\nLIMIT 50"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.0850541690015234,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.021,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n}\nLIMIT 50",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 10,
+        "rows_shown": 10,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n}\nWHERE {\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.015562876011244953,
+      "error": "refused: the query does not parse: Expected end of text, found 'WHERE'  (at char 415), (line:12, col:1)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n}\nWHERE {\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port",
+        "refusal": "the query does not parse: Expected end of text, found 'WHERE'  (at char 415), (line:12, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.1651911360095255,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.011,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?vlan ?vlanNumber WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?vlanNumber .\n  ?v :vlanNumber ?vlanNumber\n}\nLIMIT 20"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.02258342201821506,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?vlan ?vlanNumber WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?vlanNumber .\n  ?v :vlanNumber ?vlanNumber\n}\nLIMIT 20",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 5,
+        "rows_shown": 5,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "vlan"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlanMode ?trunkMode ?vtests WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :accessVlan ?v . BIND(\"accessVlan\" AS ?accessVlanMode) }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :trunkAllowedVlan ?v . BIND(\"trunkAllowedVlan\" AS ?trunkMode) }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.01118543796474114,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 335), (line:8, col:3)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlanMode ?trunkMode ?vtests WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :accessVlan ?v . BIND(\"accessVlan\" AS ?accessVlanMode) }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :trunkAllowedVlan ?v . BIND(\"trunkAllowedVlan\" AS ?trunkMode) }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 335), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlan ?trunkAllowedVlan WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?accessVlan }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trunkAllowedVlan }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.017955304007045925,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 330), (line:8, col:3)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlan ?trunkAllowedVlan WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?accessVlan }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trunkAllowedVlan }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 330), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?acv ?trv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?acv }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trv }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.011540013016201556,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 310), (line:8, col:3)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?acv ?trv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?acv }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trv }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 310), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?vlan1 ?vlan2 ?vlan3 ?vlan4 WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v1 ; ?v1 :vlanNumber ?vlan1 }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v2 ; ?v2 :vlanNumber ?vlan2 }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port\nLIMIT 20"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.013479205954354256,
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 328), (line:8, col:3)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?vlan1 ?vlan2 ?vlan3 ?vlan4 WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v1 ; ?v1 :vlanNumber ?vlan1 }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v2 ; ?v2 :vlanNumber ?vlan2 }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port\nLIMIT 20",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 328), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "question": "switch port VLAN configuration accessVlan trunkAllowedVlan"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.02193381596589461,
+      "error": null,
+      "ok": true,
+      "operation": "search_sparql_examples",
+      "sparql": {
+        "doc_type": "SPARQL endpoints query examples",
+        "documents": [
+          {
+            "id": "example:vlan_ports",
+            "score": 0.032787,
+            "type": "example"
+          },
+          {
+            "id": "example:switch_port_modes",
+            "score": 0.032002,
+            "type": "example"
+          },
+          {
+            "id": "example:endpoint_attachment",
+            "score": 0.03101,
+            "type": "example"
+          },
+          {
+            "id": "example:ask_devices_cabled",
+            "score": 0.030579,
+            "type": "example"
+          },
+          {
+            "id": "example:mac_tables",
+            "score": 0.030415,
+            "type": "example"
+          },
+          {
+            "id": "example:routed_interfaces",
+            "score": 0.029911,
+            "type": "example"
+          },
+          {
+            "id": "example:locate_endpoint",
+            "score": 0.029644,
+            "type": "example"
+          },
+          {
+            "id": "example:interfaces_not_up",
+            "score": 0.015385,
+            "type": "example"
+          },
+          {
+            "id": "example:dhcp_reservations",
+            "score": 0.015152,
+            "type": "example"
+          },
+          {
+            "id": "example:security_zones",
+            "score": 0.014925,
+            "type": "example"
+          }
+        ],
+        "queries": [
+          "switch port VLAN configuration accessVlan trunkAllowedVlan"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-1\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.12093633197946474,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.01,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-1\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 3,
+        "rows_shown": 3,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-2\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.9000600419822149,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.025,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-2\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?pool ?subnet ?gateway ?dns WHERE {\n  ?server :runsNetworkService ?service ;\n    rdfs:label ?device .\n  ?service :managesPool ?p .\n  ?p rdfs:label ?pool .\n  OPTIONAL { ?p :managesSubnet/:subnetPrefix ?subnet }\n  OPTIONAL { ?p :assignsDefaultGateway ?gateway }\n  OPTIONAL { ?p :dhcp_dns_server ?dns }\n}\nORDER BY ?device ?pool"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.07984284497797489,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?pool ?subnet ?gateway ?dns WHERE {\n  ?server :runsNetworkService ?service ;\n    rdfs:label ?device .\n  ?service :managesPool ?p .\n  ?p rdfs:label ?pool .\n  OPTIONAL { ?p :managesSubnet/:subnetPrefix ?subnet }\n  OPTIONAL { ?p :assignsDefaultGateway ?gateway }\n  OPTIONAL { ?p :dhcp_dns_server ?dns }\n}\nORDER BY ?device ?pool",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "change": "put a switch's access port back in its VLAN"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.04136594902956858,
+      "error": null,
+      "ok": true,
+      "operation": "search_sparql_update_examples",
+      "sparql": {
+        "doc_type": "SPARQL endpoints update examples",
+        "documents": [
+          {
+            "id": "update:access_vlan",
+            "score": 0.032787,
+            "type": "update_example"
+          },
+          {
+            "id": "update:trunk_vlan",
+            "score": 0.032258,
+            "type": "update_example"
+          },
+          {
+            "id": "update:vif_admin_up",
+            "score": 0.031498,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_zone",
+            "score": 0.031025,
+            "type": "update_example"
+          },
+          {
+            "id": "update:dhcp_reservation_recreate",
+            "score": 0.03009,
+            "type": "update_example"
+          },
+          {
+            "id": "update:port_admin_up",
+            "score": 0.029877,
+            "type": "update_example"
+          },
+          {
+            "id": "update:dhcp_pool_recreate",
+            "score": 0.028992,
+            "type": "update_example"
+          },
+          {
+            "id": "update:dhcp_gateway",
+            "score": 0.015625,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_mtu",
+            "score": 0.015152,
+            "type": "update_example"
+          },
+          {
+            "id": "update:vyos_forwarding",
+            "score": 0.014925,
+            "type": "update_example"
+          }
+        ],
+        "queries": [
+          "put a switch's access port back in its VLAN"
+        ]
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?interface ?port ?acv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :accessVlan ?v ;\n    ?v :vlanNumber ?acv .\n  ?l2 :l2ManagedBy/rdfs:label \"switch-access-1\" .\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.006825738004408777,
+      "error": "refused: the query does not parse: Expected SelectQuery, found '?'  (at char 262), (line:7, col:20)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?interface ?port ?acv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :accessVlan ?v ;\n    ?v :vlanNumber ?acv .\n  ?l2 :l2ManagedBy/rdfs:label \"switch-access-1\" .\n}",
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?interface ?port ?acv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :accessVlan ?v ;\n    ?v :vlanNumber ?acv .\n  ?l2 :l2ManagedBy/rdfs:label \"switch-access-1\" .\n}",
+        "refusal": "the query does not parse: Expected SelectQuery, found '?'  (at char 262), (line:7, col:20)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?acv ?iface WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv ;\n    :vlanNumber ?acv .\n  BIND(\"110\" AS ?target)\n  ?l2 :accessVlan ?v ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  ?v rdfs:label ?ifaceLabel\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.061701003985945135,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?acv ?iface WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv ;\n    :vlanNumber ?acv .\n  BIND(\"110\" AS ?target)\n  ?l2 :accessVlan ?v ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  ?v rdfs:label ?ifaceLabel\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 5,
+        "rows_shown": 5,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "iface"
+        ],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  ?v :vlanNumber ?acv\n}\nWHERE {\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "dispatched": false,
+      "duration_seconds": 0.004884997964836657,
+      "error": "refused: the query does not parse: Expected end of text, found 'WHERE'  (at char 173), (line:7, col:1)",
+      "ok": false,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  ?v :vlanNumber ?acv\n}\nWHERE {\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}",
+        "refusal": "the query does not parse: Expected end of text, found 'WHERE'  (at char 173), (line:7, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.15959615097381175,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.064,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n}\nLIMIT 20"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 0.025156766001600772,
+      "error": null,
+      "ok": true,
+      "operation": "execute_sparql_query",
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n}\nLIMIT 20",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 5,
+        "rows_shown": 5,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      },
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "sparql_update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nDELETE { ?l2 :accessVlan :VLANid_100 }\nINSERT { ?l2 :accessVlan :VLANid_110 }\nWHERE {\n  VALUES ?l2 { :L2Interface_switch-access-1_Ethernet4 }\n  OPTIONAL { ?l2 :accessVlan ?old }\n}"
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 5.806321825017221,
+      "error": null,
+      "graph_write": {
+        "added": 1,
+        "directory": "reports/manual/results/artifacts/kg_sparql_full/sut-c0c4135858351df51a31feb7f22307a6-20261211T182721.edit_001",
+        "edit": 1,
+        "fixed_update": null,
+        "graph_version": 0,
+        "inverted": [],
+        "kind": null,
+        "nodes": [
+          ":L2Interface_switch-access-1_Ethernet4"
+        ],
+        "operations": [
+          "Modify"
+        ],
+        "policy": [],
+        "refusal": null,
+        "removed": 1,
+        "rewritten": [],
+        "schema_warnings": [],
+        "seconds": {
+          "load": 0.726,
+          "policy": 0.011,
+          "total": 5.806,
+          "trial": 0.05
+        },
+        "shacl": {
+          "checked": true,
+          "error": null,
+          "fixed": 0,
+          "new": 0,
+          "new_by_origin": {},
+          "remaining": 0,
+          "seconds": 4.956,
+          "violations": []
+        },
+        "update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nDELETE { ?l2 :accessVlan :VLANid_100 }\nINSERT { ?l2 :accessVlan :VLANid_110 }\nWHERE {\n  VALUES ?l2 { :L2Interface_switch-access-1_Ethernet4 }\n  OPTIONAL { ?l2 :accessVlan ?old }\n}"
+      },
+      "ok": true,
+      "operation": "execute_sparql_update",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.894371642032638,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "apply_evidence_refresh",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "dry_run": true
+      },
+      "artifact_ref": null,
+      "category": "tool",
+      "duration_seconds": 16.002683227008674,
+      "error": null,
+      "graph_apply": {
+        "commands": 4,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "switch-access-1"
+        ],
+        "dry_run": true,
+        "kinds": {},
+        "outcome": "previewed"
+      },
+      "ok": true,
+      "operation": "apply_graph_to_network",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.380153753969353,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "apply_evidence_refresh",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "dry_run": false
+      },
+      "artifact_ref": null,
+      "category": "mutation",
+      "duration_seconds": 16.444619535002857,
+      "error": null,
+      "graph_apply": {
+        "commands": 4,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "switch-access-1"
+        ],
+        "dry_run": false,
+        "kinds": {},
+        "outcome": "applied"
+      },
+      "ok": true,
+      "operation": "apply_graph_to_network",
+      "transaction_id": "ani_tx_7824aaddbd0eab53"
+    },
+    {
+      "arguments": {},
+      "artifact_ref": null,
+      "category": "priming",
+      "duration_seconds": 6.991416108037811,
+      "error": null,
+      "ok": true,
+      "operation": "prime_learned_tables",
+      "source": "knowledge_graph_after_change",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "format": "json",
+        "nodes": [
+          "dns-access-4",
+          "dns-dmz",
+          "firewall",
+          "router-wan",
+          "sftp-dmz",
+          "srv-site",
+          "switch-access-1",
+          "switch-access-2",
+          "wan-edge",
+          "web-dmz"
+        ]
+      },
+      "artifact_ref": null,
+      "category": "read",
+      "duration_seconds": 14.719950377009809,
+      "error": null,
+      "ok": true,
+      "operation": "get_running_config",
+      "source": "knowledge_graph_after_change",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "checks": [
+          {
+            "type": "public_success_criteria"
+          }
+        ]
+      },
+      "artifact_ref": null,
+      "category": "validation",
+      "duration_seconds": 58.718958564975765,
+      "error": null,
+      "ok": true,
+      "operation": "execute_validation",
+      "transaction_id": null
+    },
+    {
+      "arguments": {
+        "diagnosis": "switch-access-1, L2Interface Ethernet4: incorrect accessVlan 100 assigned to host-access-2's port; changed to 110 to match the DHCP pool KG_VLAN_110 for subnet 10.0.1.0/24.",
+        "status": "completed",
+        "summary": "host-access-2 could not reach the web-dmz or other hosts in VLAN 100 because it was incorrectly attached to switch-access-1's Ethernet4 port with VLAN 100 as the access VLAN instead of VLAN 110 (its intended subnet 10.0.1.0/24). Changed switch-access-1's Ethernet4 access VLAN from 100 to 110. All lab_connectivity tests now pass, including host-access-2 reaching 172.16.2.10 and 10.0.1.150 inter-host communication working correctly."
+      },
+      "artifact_ref": null,
+      "category": "submission",
+      "duration_seconds": 1.4584977179765701e-05,
+      "error": null,
+      "ok": true,
+      "operation": "submit_result",
+      "transaction_id": null
+    }
+  ],
+  "knowledge_graph_calls": [
+    {
+      "position": 5,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.006134120048955083,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable :hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found '?'  (at char 279), (line:6, col:39)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable :hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}",
+        "refusal": "the query does not parse: Expected SelectQuery, found '?'  (at char 279), (line:6, col:39)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 6,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.12980499997502193,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable/:hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry .\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable ?table .\n    ?table :hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.019,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?ip ?mac ?device ?port ?vlan WHERE {\n  ?arp :ip_address \"10.0.1.150\" ;\n    :mac_address ?mac .\n  ?observer :hasARPTable/:hasARPEntry ?arp ;\n    rdfs:label ?device .\n  OPTIONAL {\n    ?switchDevice :hasMACTable/:hasMACEntry ?entry .\n    ?entry :mac_address ?learned .\n    FILTER(LCASE(?learned) = LCASE(?mac))\n    ?switchDevice :hasMACTable ?table .\n    ?table :hasMACEntry ?entry ;\n      rdfs:label ?switch .\n    OPTIONAL { ?entry :interface_l2 ?port }\n    OPTIONAL { ?entry :vlan ?vlan }\n  }\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "ip"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 7,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.013278767990414053,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n  LIMIT 50\n}"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'LIMIT'  (at char 380), (line:10, col:3)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n  LIMIT 50\n}",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'LIMIT'  (at char 380), (line:10, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 8,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.0850541690015234,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n}\nLIMIT 50"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.021,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?port ?vlan ?mac WHERE {\n  ?d :hasMACTable ?table ;\n    rdfs:label ?device .\n  ?table :hasMACEntry ?entry .\n  OPTIONAL { ?entry :mac_address ?mac }\n  OPTIONAL { ?entry :interface_l2 ?port }\n  OPTIONAL { ?entry :vlan ?vlan }\n}\nLIMIT 50",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 10,
+        "rows_shown": 10,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 9,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.015562876011244953,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n}\nWHERE {\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found 'WHERE'  (at char 415), (line:12, col:1)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n}\nWHERE {\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port",
+        "refusal": "the query does not parse: Expected end of text, found 'WHERE'  (at char 415), (line:12, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 10,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.1651911360095255,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.011,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?vlan ?carried ?device ?port WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  { ?l2 :accessVlan ?v . BIND(\"access\" AS ?carried) }\n  UNION\n  { ?l2 :trunkAllowedVlan ?v . BIND(\"trunk\" AS ?carried) }\n  ?v :vlanNumber ?vlan .\n  FILTER(?vlan IN (\"100\", \"110\", \"120\", \"140\"))\n}\nORDER BY ?vlan ?device ?port",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 11,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.02258342201821506,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?vlan ?vlanNumber WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?vlanNumber .\n  ?v :vlanNumber ?vlanNumber\n}\nLIMIT 20"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?vlan ?vlanNumber WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?vlanNumber .\n  ?v :vlanNumber ?vlanNumber\n}\nLIMIT 20",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 5,
+        "rows_shown": 5,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "vlan"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 12,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.01118543796474114,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlanMode ?trunkMode ?vtests WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :accessVlan ?v . BIND(\"accessVlan\" AS ?accessVlanMode) }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :trunkAllowedVlan ?v . BIND(\"trunkAllowedVlan\" AS ?trunkMode) }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 335), (line:8, col:3)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlanMode ?trunkMode ?vtests WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :accessVlan ?v . BIND(\"accessVlan\" AS ?accessVlanMode) }\n  OPTIONAL { ?l2 :logicallyBoundTo/:logicallyBoundTo :trunkAllowedVlan ?v . BIND(\"trunkAllowedVlan\" AS ?trunkMode) }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 335), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 13,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.017955304007045925,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlan ?trunkAllowedVlan WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?accessVlan }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trunkAllowedVlan }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 330), (line:8, col:3)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?accessVlan ?trunkAllowedVlan WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?accessVlan }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trunkAllowedVlan }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 330), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 14,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.011540013016201556,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?acv ?trv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?acv }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trv }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 310), (line:8, col:3)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?acv ?trv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v ; ?v :vlanNumber ?acv }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v ; ?v :vlanNumber ?trv }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 310), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 15,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.013479205954354256,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?vlan1 ?vlan2 ?vlan3 ?vlan4 WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v1 ; ?v1 :vlanNumber ?vlan1 }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v2 ; ?v2 :vlanNumber ?vlan2 }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port\nLIMIT 20"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 328), (line:8, col:3)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?device ?mode ?vlan1 ?vlan2 ?vlan3 ?vlan4 WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :accessVlan ?v1 ; ?v1 :vlanNumber ?vlan1 }\n  OPTIONAL { ?l2 :trunkAllowedVlan ?v2 ; ?v2 :vlanNumber ?vlan2 }\n}\nWHERE {\n  FILTER(STRSTARTS(STR(?port), \"Ethernet\"))\n}\nORDER BY ?device ?port\nLIMIT 20",
+        "refusal": "the query does not parse: Expected SelectQuery, found 'OPTIONAL'  (at char 328), (line:8, col:3)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 16,
+      "tool": "search_sparql_examples",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.02193381596589461,
+      "arguments": {
+        "question": "switch port VLAN configuration accessVlan trunkAllowedVlan"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "doc_type": "SPARQL endpoints query examples",
+        "documents": [
+          {
+            "id": "example:vlan_ports",
+            "score": 0.032787,
+            "type": "example"
+          },
+          {
+            "id": "example:switch_port_modes",
+            "score": 0.032002,
+            "type": "example"
+          },
+          {
+            "id": "example:endpoint_attachment",
+            "score": 0.03101,
+            "type": "example"
+          },
+          {
+            "id": "example:ask_devices_cabled",
+            "score": 0.030579,
+            "type": "example"
+          },
+          {
+            "id": "example:mac_tables",
+            "score": 0.030415,
+            "type": "example"
+          },
+          {
+            "id": "example:routed_interfaces",
+            "score": 0.029911,
+            "type": "example"
+          },
+          {
+            "id": "example:locate_endpoint",
+            "score": 0.029644,
+            "type": "example"
+          },
+          {
+            "id": "example:interfaces_not_up",
+            "score": 0.015385,
+            "type": "example"
+          },
+          {
+            "id": "example:dhcp_reservations",
+            "score": 0.015152,
+            "type": "example"
+          },
+          {
+            "id": "example:security_zones",
+            "score": 0.014925,
+            "type": "example"
+          }
+        ],
+        "queries": [
+          "switch port VLAN configuration accessVlan trunkAllowedVlan"
+        ]
+      }
+    },
+    {
+      "position": 17,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.12093633197946474,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-1\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.01,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-1\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 3,
+        "rows_shown": 3,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 18,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.9000600419822149,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-2\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.025,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?mode ?status (GROUP_CONCAT(DISTINCT STR(?vlan); separator=\", \") AS ?vlans) WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label \"switch-access-2\" .\n  OPTIONAL { ?l2 :interfaceMode ?mode }\n  OPTIONAL { ?l2 :logicallyBoundTo/:interfaceAdminStatus ?status }\n  OPTIONAL { ?l2 :accessVlan|:trunkAllowedVlan ?v . ?v :vlanNumber ?vlan }\n}\nGROUP BY ?port ?mode ?status\nORDER BY ?port",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 19,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.07984284497797489,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?pool ?subnet ?gateway ?dns WHERE {\n  ?server :runsNetworkService ?service ;\n    rdfs:label ?device .\n  ?service :managesPool ?p .\n  ?p rdfs:label ?pool .\n  OPTIONAL { ?p :managesSubnet/:subnetPrefix ?subnet }\n  OPTIONAL { ?p :assignsDefaultGateway ?gateway }\n  OPTIONAL { ?p :dhcp_dns_server ?dns }\n}\nORDER BY ?device ?pool"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?device ?pool ?subnet ?gateway ?dns WHERE {\n  ?server :runsNetworkService ?service ;\n    rdfs:label ?device .\n  ?service :managesPool ?p .\n  ?p rdfs:label ?pool .\n  OPTIONAL { ?p :managesSubnet/:subnetPrefix ?subnet }\n  OPTIONAL { ?p :assignsDefaultGateway ?gateway }\n  OPTIONAL { ?p :dhcp_dns_server ?dns }\n}\nORDER BY ?device ?pool",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 4,
+        "rows_shown": 4,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 20,
+      "tool": "search_sparql_update_examples",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.04136594902956858,
+      "arguments": {
+        "change": "put a switch's access port back in its VLAN"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "doc_type": "SPARQL endpoints update examples",
+        "documents": [
+          {
+            "id": "update:access_vlan",
+            "score": 0.032787,
+            "type": "update_example"
+          },
+          {
+            "id": "update:trunk_vlan",
+            "score": 0.032258,
+            "type": "update_example"
+          },
+          {
+            "id": "update:vif_admin_up",
+            "score": 0.031498,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_zone",
+            "score": 0.031025,
+            "type": "update_example"
+          },
+          {
+            "id": "update:dhcp_reservation_recreate",
+            "score": 0.03009,
+            "type": "update_example"
+          },
+          {
+            "id": "update:port_admin_up",
+            "score": 0.029877,
+            "type": "update_example"
+          },
+          {
+            "id": "update:dhcp_pool_recreate",
+            "score": 0.028992,
+            "type": "update_example"
+          },
+          {
+            "id": "update:dhcp_gateway",
+            "score": 0.015625,
+            "type": "update_example"
+          },
+          {
+            "id": "update:interface_mtu",
+            "score": 0.015152,
+            "type": "update_example"
+          },
+          {
+            "id": "update:vyos_forwarding",
+            "score": 0.014925,
+            "type": "update_example"
+          }
+        ],
+        "queries": [
+          "put a switch's access port back in its VLAN"
+        ]
+      }
+    },
+    {
+      "position": 21,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.006825738004408777,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?interface ?port ?acv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :accessVlan ?v ;\n    ?v :vlanNumber ?acv .\n  ?l2 :l2ManagedBy/rdfs:label \"switch-access-1\" .\n}"
+      },
+      "error": "refused: the query does not parse: Expected SelectQuery, found '?'  (at char 262), (line:7, col:20)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?interface ?port ?acv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :accessVlan ?v ;\n    ?v :vlanNumber ?acv .\n  ?l2 :l2ManagedBy/rdfs:label \"switch-access-1\" .\n}",
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?interface ?port ?acv WHERE {\n  ?l2 a :L2Interface ;\n    rdfs:label ?port ;\n    :accessVlan ?v ;\n    ?v :vlanNumber ?acv .\n  ?l2 :l2ManagedBy/rdfs:label \"switch-access-1\" .\n}",
+        "refusal": "the query does not parse: Expected SelectQuery, found '?'  (at char 262), (line:7, col:20)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 22,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.061701003985945135,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?acv ?iface WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv ;\n    :vlanNumber ?acv .\n  BIND(\"110\" AS ?target)\n  ?l2 :accessVlan ?v ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  ?v rdfs:label ?ifaceLabel\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.007,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT ?port ?acv ?iface WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv ;\n    :vlanNumber ?acv .\n  BIND(\"110\" AS ?target)\n  ?l2 :accessVlan ?v ;\n    rdfs:label ?port ;\n    :l2ManagedBy/rdfs:label ?device .\n  ?v rdfs:label ?ifaceLabel\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 5,
+        "rows_shown": 5,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [
+          "iface"
+        ],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 23,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": false,
+      "duration_seconds": 0.004884997964836657,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  ?v :vlanNumber ?acv\n}\nWHERE {\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}"
+      },
+      "error": "refused: the query does not parse: Expected end of text, found 'WHERE'  (at char 173), (line:7, col:1)",
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": null,
+        "graph_version": 0,
+        "graphdb_seconds": null,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  ?v :vlanNumber ?acv\n}\nWHERE {\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}",
+        "refusal": "the query does not parse: Expected end of text, found 'WHERE'  (at char 173), (line:7, col:1)",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": null,
+        "rows_shown": null,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 24,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.15959615097381175,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.064,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n  FILTER(?acv IN (\"110\", \"120\", \"140\"))\n}",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 0,
+        "rows_shown": 0,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 25,
+      "tool": "execute_sparql_query",
+      "kind": "graph_read",
+      "ok": true,
+      "duration_seconds": 0.025156766001600772,
+      "arguments": {
+        "sparql_query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n}\nLIMIT 20"
+      },
+      "error": null,
+      "transaction_id": null,
+      "sparql": {
+        "edit": 0,
+        "fixed_query": null,
+        "form": "SELECT",
+        "graph_version": 0,
+        "graphdb_seconds": 0.006,
+        "inverted": [],
+        "query": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nSELECT ?v ?acv WHERE {\n  ?v a :VLANid ;\n    :vlanNumber ?acv .\n}\nLIMIT 20",
+        "repository": "network-kg-sparql",
+        "rewritten": [],
+        "rows": 5,
+        "rows_shown": 5,
+        "shared_labels": [],
+        "truncated": false,
+        "unbound": [],
+        "validation_errors": []
+      }
+    },
+    {
+      "position": 26,
+      "tool": "execute_sparql_update",
+      "kind": "graph_write",
+      "ok": true,
+      "duration_seconds": 5.806321825017221,
+      "arguments": {
+        "sparql_update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nDELETE { ?l2 :accessVlan :VLANid_100 }\nINSERT { ?l2 :accessVlan :VLANid_110 }\nWHERE {\n  VALUES ?l2 { :L2Interface_switch-access-1_Ethernet4 }\n  OPTIONAL { ?l2 :accessVlan ?old }\n}"
+      },
+      "error": null,
+      "transaction_id": null,
+      "graph_write": {
+        "added": 1,
+        "directory": "reports/manual/results/artifacts/kg_sparql_full/sut-c0c4135858351df51a31feb7f22307a6-20261211T182721.edit_001",
+        "edit": 1,
+        "fixed_update": null,
+        "graph_version": 0,
+        "inverted": [],
+        "kind": null,
+        "nodes": [
+          ":L2Interface_switch-access-1_Ethernet4"
+        ],
+        "operations": [
+          "Modify"
+        ],
+        "policy": [],
+        "refusal": null,
+        "removed": 1,
+        "rewritten": [],
+        "schema_warnings": [],
+        "seconds": {
+          "load": 0.726,
+          "policy": 0.011,
+          "total": 5.806,
+          "trial": 0.05
+        },
+        "shacl": {
+          "checked": true,
+          "error": null,
+          "fixed": 0,
+          "new": 0,
+          "new_by_origin": {},
+          "remaining": 0,
+          "seconds": 4.956,
+          "violations": []
+        },
+        "update": "PREFIX : <http://www.semanticweb.org/ternardin/ontologies/2026/4/network-management#>\nDELETE { ?l2 :accessVlan :VLANid_100 }\nINSERT { ?l2 :accessVlan :VLANid_110 }\nWHERE {\n  VALUES ?l2 { :L2Interface_switch-access-1_Ethernet4 }\n  OPTIONAL { ?l2 :accessVlan ?old }\n}"
+      }
+    },
+    {
+      "position": 28,
+      "tool": "apply_graph_to_network",
+      "kind": "apply",
+      "ok": true,
+      "duration_seconds": 16.002683227008674,
+      "arguments": {
+        "dry_run": true
+      },
+      "error": null,
+      "transaction_id": null,
+      "graph_apply": {
+        "commands": 4,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "switch-access-1"
+        ],
+        "dry_run": true,
+        "kinds": {},
+        "outcome": "previewed"
+      }
+    },
+    {
+      "position": 30,
+      "tool": "apply_graph_to_network",
+      "kind": "apply",
+      "ok": true,
+      "duration_seconds": 16.444619535002857,
+      "arguments": {
+        "dry_run": false
+      },
+      "error": null,
+      "transaction_id": "ani_tx_7824aaddbd0eab53",
+      "graph_apply": {
+        "commands": 4,
+        "compared_with": "the graph built before your first turn",
+        "devices": [
+          "switch-access-1"
+        ],
+        "dry_run": false,
+        "kinds": {},
+        "outcome": "applied"
+      }
+    }
+  ]
+}

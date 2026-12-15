@@ -375,15 +375,19 @@ _SPARQL_COMMENT = re.compile(r"#[^\n]*")
 #: A name in the default prefix (`:Route_fw_default_10_9_0_0_24`). A prefixed name of
 #: another prefix (`rdfs:label`) has a word character before its colon and is left out.
 _SPARQL_LOCAL = re.compile(r"(?<![\w>:]):([A-Za-z][\w.-]*)")
+#: An individual of KG_sparql_simple, named by its id in the prefix `d:`, the device first
+#: (`d:firewall:route:default:10.9.0.0%2F24`).
+_SPARQL_OBJECT = re.compile(r"(?<![\w:.%-])d:([\w%][\w.:%-]*)")
 
 
 def sparql_update_names(update: str) -> list[str]:
-    """The local names of the individuals a SPARQL update mentions: its default-prefix
-    names and the last segment of its full IRIs, the literals and comments left out."""
+    """The local names of the individuals a SPARQL update mentions: its default-prefix and
+    `d:` names and the last segment of its full IRIs, the literals and comments left out."""
     text = _SPARQL_LITERAL.sub(" ", update)
     names = [match.rsplit("#", 1)[-1].rsplit("/", 1)[-1] for match in _SPARQL_IRI.findall(text)]
     text = _SPARQL_COMMENT.sub(" ", _SPARQL_IRI.sub(" ", text))
     names.extend(_SPARQL_LOCAL.findall(text))
+    names.extend(_SPARQL_OBJECT.findall(text))
     # A local name cannot end with a dot: that one closes the triple.
     return [name.rstrip(".") for name in names if name.rstrip(".")]
 
@@ -419,9 +423,10 @@ def graph_edit_segments(report: Mapping[str, Any]) -> set[str]:
             continue
         update = arguments.get(SPARQL_UPDATE_ARGUMENT)
         if isinstance(update, str):
-            # KG_sparql_full's update names its individuals inside the text itself.
+            # KG_sparql_full's update names its individuals inside the text itself, and
+            # KG_sparql_simple's too, by an id whose first part is the device.
             for name in sparql_update_names(update):
-                segments.update(part for part in name.split("_") if part)
+                segments.update(part for part in (name.split(":")[:1] if ":" in name else name.split("_")) if part)
             continue
         for name in GRAPH_NODE_ARGUMENTS:
             value = arguments.get(name)

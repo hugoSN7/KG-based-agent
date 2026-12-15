@@ -228,9 +228,9 @@ The complete A2A response is stored under `sut_result`.
 | `summary` | Concise model-produced conclusion, when available. |
 | `error` | Timeout, loop guard, validation rejection, provider error, or another SUT-side failure. |
 
-KG_sparql_full, from 3.0.0 (2026-12-10), repairs through its graph only. The model edits the graph in SPARQL and
-applies it once. Its report adds five blocks at the top level of `sut_result`
-([sut/KG_sparql_full/README.md](../sut/KG_sparql_full/README.md), "The record"):
+KG_sparql_full, from 3.0.0 (2026-12-10), and KG_sparql_simple, from 3.0.0 (2026-12-11), repair through their graph
+only. The model edits the graph in SPARQL and applies it once. Their report adds five blocks at the top level of
+`sut_result` ([sut/KG_sparql_full/README.md](../sut/KG_sparql_full/README.md), "The record"):
 
 | Field | Meaning |
 |---|---|
@@ -517,8 +517,9 @@ removed (2026-11-30): their records stay in `reports/`. The SPARQL subjects' too
 as follows:
 - a search of the examples, the update examples or the classes is `search`;
 - `execute_sparql_query` is `check_config`;
-- KG_sparql_full's `execute_sparql_update` is `model_graph`. The device it went to is read from
-  the names in the update's text (`graph_edit_segments`);
+- `execute_sparql_update` is `model_graph`. The device it went to is read from the names in the
+  update's text (`graph_edit_segments`): `:L3Interface_firewall_eth1` in KG_sparql_full,
+  `d:firewall:eth1` in KG_sparql_simple;
 - `apply_graph_to_network` is `apply_config`, whatever its row's category.
 
 ### Five ways the record misleads a first reading

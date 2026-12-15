@@ -58,7 +58,7 @@ KG_READ_TOOLS: tuple[str, ...] = (
     "search_sparql_update_examples")
 #: The tool of KG_sparql_full and KG_sparql_simple that runs a query, whose rows carry the query in `sparql`.
 SPARQL_QUERY_TOOL = "execute_sparql_query"
-#: KG_sparql_full's graph write (3.0.0), whose rows carry the update and its checks in `graph_write`.
+#: The SPARQL subjects' graph write (since their 3.0.0), whose rows carry the update and its checks in `graph_write`.
 SPARQL_UPDATE_TOOL = "execute_sparql_update"
 KG_WRITE_TOOLS: tuple[str, ...] = (
     "create_node", "update_node", "create_relationship", "delete_node", "edit_predicate",
@@ -108,7 +108,7 @@ def kg_call_kind(operation: str, category: Any) -> str | None:
 
 
 def graph_details(operation: Mapping[str, Any]) -> dict[str, Any]:
-    """KG_sparql_full's own record of a graph write (`graph_write`: the update, its checks and its delta) or of an
+    """The SPARQL subjects' own record of a graph write (`graph_write`: the update, its checks and its delta) or of an
     apply (`graph_apply`: its outcome, the kinds of a refusal and the plan's size), kept when the row carries it."""
     return {key: dict(operation[key]) for key in ("graph_write", "graph_apply")
             if isinstance(operation.get(key), Mapping) and operation[key]}
@@ -1772,7 +1772,7 @@ def sparql_cell(call: Mapping[str, Any]) -> str:
 
 
 def update_cell(details: Mapping[str, Any]) -> str:
-    """A SPARQL update (KG_sparql_full's `execute_sparql_update`): the update in clear, what it changed or why it was
+    """A SPARQL update (the SPARQL subjects' `execute_sparql_update`): the update in clear, what it changed or why it was
     refused, and what the structural check found; the update that ran when the check rewrote it."""
     facts = []
     if details.get("refusal"):
@@ -1797,7 +1797,7 @@ def update_cell(details: Mapping[str, Any]) -> str:
 
 
 def apply_cell(record: Mapping[str, Any]) -> str:
-    """An apply (KG_sparql_full's `apply_graph_to_network`): preview or application, its outcome, the plan's size
+    """An apply (the SPARQL subjects' `apply_graph_to_network`): preview or application, its outcome, the plan's size
     and, refused, the kinds of problem the compiler named."""
     facts = [("preview" if record.get("dry_run") else "application") + f": {record.get('outcome')}"]
     if record.get("commands") is not None:

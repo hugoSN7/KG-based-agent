@@ -1,0 +1,33 @@
+--- firewall/healthy.txt
++++ firewall/before_sut.txt
+@@ -33,6 +33,14 @@
+         }
+     }
+     ipv4 {
++        forward {
++            filter {
++                rule 10 {
++                    action jump
++                    jump-target IBN-SUBNET-GUARD
++                }
++            }
++        }
+         name DMZ-INTRA {
+             default-action drop
+             rule 10 {
+@@ -117,6 +125,15 @@
+                     port 53
+                 }
+                 protocol udp
++            }
++        }
++        name IBN-SUBNET-GUARD {
++            default-action return
++            rule 101 {
++                action drop
++                source {
++                    address 10.0.1.0/24
++                }
+             }
+         }
+         name LOCAL-OUT {

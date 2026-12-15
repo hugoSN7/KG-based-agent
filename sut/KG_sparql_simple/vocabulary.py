@@ -7,6 +7,7 @@ predicates come from the ontology's `rdfs:domain` (`:id`, `:name`, `:device` inc
 the comment of its ShEx shape, is the ontology's `rdfs:comment` (`RDF_COMMENTS` for the two that speak of the JSON).
 An object is named by its `:name` within its device only, and a device by its `:id`: the answer says when a name the
 query writes is shared by several of the objects it matches (`names`, `device_name`). simpleV2 names no inverse.
+An update names every node: an object by its id, a part after its object (`node_prefix`, `node_naming`).
 """
 from __future__ import annotations
 
@@ -24,6 +25,10 @@ SUBJECT_DIR = Path(__file__).resolve().parent
 EXAMPLES_FILE = SUBJECT_DIR / "examples" / "network_examples.ttl"
 #: The prefix of every example's IRI in `EXAMPLES_FILE`.
 EXAMPLE_IRI = "urn:kg-sparql-simple:example:"
+#: The update examples: KG_sparql_full's, in the simple ontology.
+UPDATE_EXAMPLES_FILE = SUBJECT_DIR / "examples" / "network_update_examples.ttl"
+#: The prefix of every update example's IRI in `UPDATE_EXAMPLES_FILE`.
+UPDATE_IRI = "urn:kg-sparql-simple:update:"
 #: A percent-encoded byte, which a prefixed name keeps as it is.
 _PLX = r"%[0-9A-Fa-f]{2}"
 #: The local names `sparql.compact` writes as `prefix:local`: a SPARQL prefixed name's local part (`PN_LOCAL`), in
@@ -58,6 +63,8 @@ SIMPLE = sparql.Vocabulary(
     namespace=rdf.SIMPLE_NS, ontology=rdf.ONTOLOGY, healthy=rdf.HEALTHY, examples_file=EXAMPLES_FILE,
     example_iri=EXAMPLE_IRI, every_class=(), class_comments=class_comments(),
     extra_prefixes={"d": rdf.DATA_NS, "nm": rdf.NM_NS}, local_name=LOCAL_NAME,
-    names=(rdf.SIMPLE_NS + "name",), device_name=rdf.SIMPLE_NS + "id")
+    names=(rdf.SIMPLE_NS + "name",), device_name=rdf.SIMPLE_NS + "id", update_examples_file=UPDATE_EXAMPLES_FILE,
+    update_iri=UPDATE_IRI, node_prefix="d",
+    node_naming="d:<device>:... for an object, <its object's IRI>:rule:<order> for a rule,")
 #: The prefixes a query may use without declaring them.
 PREFIXES = SIMPLE.prefixes

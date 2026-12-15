@@ -205,7 +205,10 @@ def _unsupported_added(case: Case) -> str:
                 f"and {case.node} is one you created.")
     names = _predicates(case.match.group("predicates"))
     reasons = "; ".join(f"{name}: {reason_for(name)}" for name in names)
-    return f"The compiler would create {case.node} without {', '.join(names)} ({reasons})."
+    # "would create X without :attachTo" read as ":attachTo is missing" (the model added it again, campaign
+    # test_full_sparql_kg-20261211T133209Z): the fact is there, and it is the one the compiler would drop.
+    return (f"The compiler would create {case.node} and drop its {', '.join(names)}, which {case.node} holds "
+            f"({reasons}).")
 
 
 def _unsupported_removed(case: Case) -> str:

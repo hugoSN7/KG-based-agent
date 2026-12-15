@@ -105,8 +105,8 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_graphdb_repository="network-kg-sparql",
     ),
     # KG_sparql_full with the graph rewritten in the simple ontology (simpleV2, 8 types of object)
-    # before it is loaded, in a repository of its own (sut/KG_sparql_simple/README.md). The
-    # repository must exist: scripts/graphdb_setup.py.
+    # before it is loaded, read and changed in SPARQL, in a repository of its own
+    # (sut/KG_sparql_simple/README.md). The repository must exist: scripts/graphdb_setup.py.
     Architecture(
         key="KG_sparql_simple",
         label="KG SPARQL simple (sparql-llm)",

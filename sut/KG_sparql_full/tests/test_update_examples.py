@@ -15,6 +15,7 @@ import rdflib
 from sut.KG_sparql_full import index as index_module
 from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.graph_management import working_graph as wg
+from sut.KG_sparql_full.graph_management import write_compiler
 from sut.KG_sparql_full.graph_management import write_policy as wp
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 from sut.KG_sparql_full.verifications.structural.gate import StructuralGate
@@ -83,8 +84,6 @@ FAULTS = {
 RESIDUE = {
     "route_delete": {":Subnet_10_0_3_53_32"},
     "rule_copy_sibling": {":FirewallRule_firewall_TRUST-DMZ_25"},
-    # The pool's reservation went with it: dhcp_reservation_recreate recreates it.
-    "dhcp_pool_recreate": {":DHCPStaticMapping_firewall_KG_VLAN_110_10_0_1_0_24_host-access-2"},
 }
 
 
@@ -148,6 +147,10 @@ def test_the_example_repairs_its_fault_and_passes_every_check(name, healthy, pol
                and sparql.NS + name not in terms.classes | terms.properties}
     assert unknown == set()
     assert wp.check_delta(before, after, set(delta.added), set(delta.removed), policy) == []
+    # The compiler of the network would write it: the faulty graph is the one built before the first turn.
+    assert write_compiler.audit(before, after).refused == ()
+    compiler = write_compiler.WriteCompiler(before)
+    assert compiler.problems(before, after) == [] and compiler.error is None, compiler.error
     differs = set(after) ^ set(healthy)
     assert nodes(differs) == RESIDUE.get(name, set())
     if differs:

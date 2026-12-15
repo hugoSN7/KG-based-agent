@@ -84,6 +84,33 @@ def test_a_write_the_shapes_refuse_never_reaches_the_store(tmp_path, store, word
     assert shacl["new"] == 1 and shacl["violations"][0]["shape"] == "RouteNextHopValueShape"
 
 
+def test_a_write_the_compiler_of_the_network_would_refuse_is_refused_at_the_write(tmp_path, store, words_index, builds):
+    """The campaign's write: a MAC address node with :attachTo, which every check kept and every apply refused."""
+    mac = ":MACAddress_02_00_0a_00_01_99"
+    update = (f'INSERT DATA {{ {mac} a :MACAddress, owl:NamedIndividual ; :factKind "configuration" ; '
+              f':hasMacValue "02:00:0a:00:01:99" ; rdfs:label "02:00:0a:00:01:99" ; '
+              f":attachTo :L1Interface_firewall_eth1 }}")
+    report, model = run(tmp_path, store, words_index, write(0, update), SUBMIT)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["ok"] is False and answer["kind"] == "compiler"
+    assert f"The compiler would create {mac} and drop its :attachTo" in answer["error"]
+    assert "apply_graph_to_network refuse the whole graph" in answer["error"]
+    assert loads(store) == 1
+    [row] = rows(report, "execute_sparql_update")
+    assert row["graph_write"]["kind"] == "compiler" and "compiler_error" not in row["graph_write"]
+    assert report["graph_writes"]["refused_by_kind"] == {"compiler": 1}
+
+
+def test_a_pool_left_without_a_reservation_is_refused_by_the_compilers_shapes(tmp_path, store, words_index, builds):
+    mapping = ":DHCPStaticMapping_firewall_KG_VLAN_110_10_0_1_0_24_host-access-2"
+    report, model = run(tmp_path, store, words_index, write(0, f"DELETE WHERE {{ {mapping} ?p ?o }}"), SUBMIT,
+                        shacl=True)
+    answer = json.loads(answer_of(model, 1, 0))
+    assert answer["kind"] == "shacl" and "DHCPPoolShape" in answer["error"]
+    assert "write a pool and its reservations in one update" in answer["error"]
+    assert loads(store) == 1
+
+
 def test_a_write_the_store_cannot_load_is_not_kept_and_the_graph_before_is_loaded_again(
         tmp_path, make_store, words_index, builds):
     store = make_store("network-kg-sparql", fail_loads={2})

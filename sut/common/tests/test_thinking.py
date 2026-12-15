@@ -153,3 +153,45 @@ def test_a_family_with_no_documented_off_level_is_not_sent_a_guess() -> None:
             resolve_thinking(model, False)
     with pytest.raises(ThinkingUnsupported, match="not 'xhigh'"):
         resolve_thinking("o4-mini", True, effort="xhigh")
+
+
+# --- a gateway that routes one id to several providers ------------------------------
+
+from sut.common.thinking import gateway, native_mechanism  # noqa: E402
+
+
+def test_qwen_through_openrouter_is_asked_by_effort_level() -> None:
+    """chat_template_kwargs reached the model on some of OpenRouter's providers only: every
+    one of test_full__simple_sparql_kg's 700 KG_sparql_simple turns came back without
+    reasoning while its label said thinkon (2026-12-12)."""
+    model = "openrouter/qwen/qwen3.5-9b"
+    assert gateway(model) == "openrouter"
+    assert native_mechanism(model) == CHAT_TEMPLATE
+    assert family_mechanism(model) == REASONING_EFFORT
+    on = resolve_thinking(model, True)
+    # What KG_sparql_full was sent through its .env override, so its records stay comparable.
+    assert on.mechanism == REASONING_EFFORT and on.request_kwargs == {"reasoning_effort": "medium"}
+    assert resolve_thinking(model, True, effort="xhigh").request_kwargs == {"reasoning_effort": "xhigh"}
+    # "minimal" still reasons there; "none" is what turns it off.
+    assert resolve_thinking(model, False).request_kwargs == {"reasoning_effort": "none"}
+
+
+def test_a_chat_template_asked_by_name_through_a_gateway_is_refused() -> None:
+    with pytest.raises(ThinkingUnsupported, match="does not carry chat_template_kwargs"):
+        resolve_thinking("openrouter/qwen/qwen3.5-9b", True, style=CHAT_TEMPLATE)
+
+
+def test_a_gateway_changes_only_the_chat_template_families() -> None:
+    # A served Qwen keeps its flag: vLLM forwards it.
+    assert family_mechanism("openai/qwen3-8b-think") == CHAT_TEMPLATE
+    assert gateway("openai/qwen3-8b-think") is None
+    # Families with their own effort keep their levels behind the gateway.
+    assert resolve_thinking("openrouter/openai/gpt-5-mini", False).request_kwargs == {
+        "reasoning_effort": "minimal"}
+    # No gateway parameter makes a non-reasoning model reason or gives a switch to a
+    # family that ships reasoning as another checkpoint.
+    assert family_mechanism("openrouter/openai/gpt-4o-mini") == NO_REASONING
+    with pytest.raises(ThinkingUnsupported, match="no reasoning switch"):
+        resolve_thinking("openrouter/google/gemma-4-31b", True)
+    # A gateway name further down the id is not a route.
+    assert gateway("hosted_vllm/openrouter/qwen3") is None
