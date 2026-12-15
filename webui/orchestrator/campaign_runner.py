@@ -5,13 +5,17 @@ share a subject, a model and a topology are run against one server, started once
 and proved once, because restarting a server between two cells that could share
 it costs a minute and proves nothing.
 
-Two rules decide what a failure means here, and they are not the same rule:
+Three rules decide what a failure means here, and they are not the same rule:
 
 * An episode that fails is counted and the matrix carries on. A containerlab
   deployment that flaked on cell nine must not throw away cells ten to forty.
 * A record whose model provenance contradicts the cell aborts the whole
   campaign. Everything after it would be attributed to a model that did not
   run, and a campaign of results nobody can trust is worse than a short one.
+* An episode the provider cut short for want of credits aborts it too, and the
+  cell is failed rather than done, so a resume runs it again once credits are
+  added. Every cell after it would end the same way, sooner each time, each one
+  a lab deployed and a fault injected to measure an empty account.
 
 A campaign that stopped, or whose cells the judge could not finish, is resumed
 rather than launched again: the same record walks only the cells that did not
@@ -47,13 +51,23 @@ from .readiness import wait_for_runtime_identity
 from .episode_runner import diagnosis_judge
 from webui.judge_check import check_judge
 from webui.graph_store import check_repositories
-from .results import collect, provenance_mismatch, repository_relative, results_of
+from .results import (
+    collect,
+    credits_exhausted,
+    provenance_mismatch,
+    repository_relative,
+    results_of,
+)
 from .seed_guard import check, settle
 from .run_state import CellRecord, CampaignRecord, LogSource, RunManager, RunState
 
 
 class ProvenanceError(RuntimeError):
     """A record named a model other than the one the cell asked for."""
+
+
+class CreditsExhausted(RuntimeError):
+    """The provider refused the subject's model calls: the account ran out of credits."""
 
 
 class ResumeRefused(ValueError):
@@ -108,8 +122,9 @@ def resume_plan(record: CampaignRecord) -> list[Cell]:
     """The cells a resumed campaign runs again: every one that did not end `done`.
 
     A `failed` cell is one the judge could not finish -- a lab that would not
-    deploy, a record never written, a campaign stopped under it -- and a
-    `skipped` one was never attempted: neither measured the subject. A subject
+    deploy, a record never written, a campaign stopped under it, a provider
+    out of credits -- and a `skipped` one was never attempted: neither
+    measured the subject. A subject
     that ran and did not repair ends `done` with a failing verdict and is kept;
     running it again until it passes would be choosing the result.
 
@@ -244,7 +259,7 @@ async def run_campaign(
                     manager.set_state(record, RunState.STOPPING)
                     await subject.stop(timeout=config.port_release_timeout_seconds)
                     launcher("subject stopped")
-    except ProvenanceError as exc:
+    except (ProvenanceError, CreditsExhausted) as exc:
         aborted = f"campaign stopped: {exc}"
         launcher(aborted)
     except Exception as exc:  # noqa: BLE001 - every failure is reported to the page
@@ -385,6 +400,16 @@ async def _run_cell(
             outcome.error = mismatch
             _cell_state(manager, record, outcome, "failed")
             raise ProvenanceError(f"{cell.experiment_id}: {mismatch}")
+        refusal = credits_exhausted(outcome.verdict)
+        if refusal:
+            # The episode measured the account, not the subject. Failed and not done,
+            # so a resume runs it again; and the campaign stops here rather than
+            # deploying a lab for each cell left only to be refused again.
+            outcome.error = f"the provider refused the model for want of credits: {refusal}"
+            _cell_state(manager, record, outcome, "failed")
+            raise CreditsExhausted(
+                f"{cell.experiment_id}: the provider is out of credits ({refusal}); "
+                "add credits, then resume the campaign")
 
     if exit_code:
         outcome.error = f"the judge exited with code {exit_code}"

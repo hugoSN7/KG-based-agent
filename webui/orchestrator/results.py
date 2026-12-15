@@ -8,6 +8,7 @@ three different ones has measured something nobody asked for.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Callable, Collection
 
@@ -51,6 +52,10 @@ def verdict_from_result(payload: dict[str, Any]) -> dict[str, Any]:
         "repair_without_change": repair_without_change_of(payload),
         "lifecycle_status": str(payload.get("status", "unknown")).upper(),
         "sut_status": str(sut_result.get("status", "unknown")).upper(),
+        # What ended the subject's episode early, as it reported it: a model call the
+        # provider refused, an agent that stopped without concluding. None when it ended
+        # on its own conclusion.
+        "sut_error": sut_result.get("error"),
         "sut_verified": sut_result.get("verified"),
         # What the episode cost the subject: the judge's own clock on the `invoke_sut`
         # phase (the "phase invoke_sut: finished in" line), and the provider's token
@@ -98,6 +103,31 @@ def provenance_mismatch(verdict: dict[str, Any], model: str) -> str | None:
     if provider is not None and not _provider_names(provider, model):
         mismatches.append(f"provider_reported_model: expected {model!r}, recorded {provider!r}")
     return "; ".join(mismatches) or None
+
+
+#: What a provider answers when the account behind the key cannot pay for a request.
+#: OpenRouter (HTTP 402): "This request requires more credits, or fewer max_tokens" and
+#: "This request would exceed your available credits given your current in-flight
+#: requests"; Anthropic: "Your credit balance is too low"; OpenAI: `insufficient_quota`,
+#: "You exceeded your current quota".
+_OUT_OF_CREDITS = re.compile(r"\bcredits?\b|insufficient_quota|exceeded your current quota",
+                             re.IGNORECASE)
+
+
+def credits_exhausted(verdict: dict[str, Any]) -> str | None:
+    """The provider's refusal for want of credits that ended this episode, if one did.
+
+    Such an episode measured the account, not the subject, and every episode after it
+    on the same key ends the same way: the provider reserves the prompt and `max_tokens`
+    before each call, so each one is refused a little sooner as the balance runs down.
+    campagne_raisonement-20261214T132953Z lost nine of its ten KG_sparql_full cells so,
+    from 182 model calls down to one. A provider that was only unavailable for a moment
+    ("Service temporarily unavailable") is not this: the next cell may well run.
+    """
+    error = verdict.get("sut_error")
+    if isinstance(error, str) and _OUT_OF_CREDITS.search(error):
+        return error
+    return None
 
 
 def _provider_names(provider: str, model: str) -> bool:

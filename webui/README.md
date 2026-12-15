@@ -119,7 +119,7 @@ as failed, its running cell as interrupted and the cells after it as skipped.
 **Resume** on its page (`POST /api/campaigns/<id>/resume`). It runs again, in
 place, every cell that ended `skipped` (never attempted) or `failed` (the judge
 could not finish it: a lab that would not deploy, no record written, a campaign
-stopped under it), with the same campaign seed and the same row seeds, into the
+stopped under it, a provider out of credits), with the same campaign seed and the same row seeds, into the
 same directory. Every subject of the matrix therefore still faces the fault the
 others faced, and the campaign's page, report and exported records read as one
 campaign rather than as a first run and its restarts. Launching a new campaign
@@ -183,7 +183,7 @@ and fails nothing; to write it by hand, or under a chosen experiment name:
 ./scripts/export_results.py --out reports/campaigns --campaign reports/campaigns/runs/<name>-<date> [--experiment e6_rag]
 ```
 
-Three rules the runner holds to:
+Four rules the runner holds to:
 
 - **A subject is started once per subject, model and topology**, and every cell
   sharing those three runs against it. The topology is in the key
@@ -196,6 +196,13 @@ Three rules the runner holds to:
   never reached are recorded as `skipped`, never as failures: a cell that was
   not attempted has measured nothing, and putting it in the same column as a
   subject that ran and did not repair is what a campaign must not do.
+- **An episode the provider cut short for want of credits stops everything too.**
+  The subject's error says so (OpenRouter's 402 "requires more credits" or
+  "would exceed your available credits", `insufficient_quota`, "credit balance").
+  Every cell after it would deploy a lab only to be refused sooner, as nine
+  KG_sparql_full cells of `campagne_raisonement-20261214T132953Z` were. That
+  cell ends `failed`, not `done`, since it measured the account and not the
+  subject: once credits are added, **Resume** runs it again with the rest.
 
 **Changing topology.** The runner never calls containerlab itself: every cell is
 one `benchmarks/run.py`, and its `deploy_reset_testbed` phase runs
