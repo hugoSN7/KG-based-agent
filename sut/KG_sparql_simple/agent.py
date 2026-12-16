@@ -1,16 +1,17 @@
 """KG_sparql_simple: KG_sparql_full with the graph written in the simple ontology (simpleV2).
 
 The graph is built as KG_sparql_full builds it (its own pipeline, in baseV2: the evidence KG_full_context reads, and
-the lab's declared topology for the cables and the user endpoints), before the first turn and again after the graph is
-applied to the network. Each build is then rewritten in the simple ontology's objects (`simple.simplify`,
-KG_simple_context's rewriting moved to baseV2: 109 objects of 8 types instead of 363 nodes of 38 classes on
-campus_small) and written in RDF in simpleV2 (`rdf.to_graph`, ontology/ontologySimple.ttl), and that graph, not the
+the lab's declared topology for the cables and the user endpoints), before the first turn and again after each
+application of the graph to the network. Each build is then rewritten in the simple ontology's objects
+(`simple.simplify`, KG_simple_context's rewriting moved to baseV2: 109 objects of 8 types instead of 363 nodes of 38
+classes on campus_small) and written in RDF in simpleV2 (`rdf.to_graph`, ontology/ontologySimple.ttl), and that graph, not the
 pipeline's, is loaded into GraphDB: the model reads and changes it with SPARQL, in the terms of the prompt's
-`# Ontology` section, and repairs the network by applying it, once (3.0.0).
+`# Ontology` section, and repairs the network by applying it (3.0.0), again when the validation after an application
+shows the fault is still there (4.0.0).
 
 Everything else is KG_sparql_full's (`KGSparqlFullAgent`), so a defect fixed there is fixed here: the tools, the
 retrieval before the first turn, the check of each query against the graph's schema, the working copy of the graph and
-its one application, the record. What differs is:
+its applications, the record. What differs is:
 
 - the vocabulary (`vocabulary.SIMPLE`: the prefixes `:`, `d:` and `nm:`, the schema, the query and update examples, the
   class comments), the GraphDB repository and the index, the words of the graph's message and of the descriptions;
@@ -127,7 +128,7 @@ DESCRIPTIONS = {
         + GUIDELINES),
     "execute_sparql_update": (
         "Change the lab's knowledge graph with one SPARQL update: the graph alone changes, no device does "
-        "(apply_graph_to_network carries the graph's changes to the devices, once). The update is checked as a "
+        "(apply_graph_to_network carries the graph's changes to the devices). The update is checked as a "
         "query is (prefixes declared, a name of another prefix read with its own) and refused when it is no update, "
         "works on whole graphs (LOAD, CLEAR, DROP, CREATE, COPY, MOVE, ADD), names a graph (GRAPH, WITH, USING), has "
         "a blank node, a template variable its WHERE does not bind, a type or key the ontology does not have, or a "
@@ -137,8 +138,8 @@ DESCRIPTIONS = {
         "an object or a part it deleted, creates an object without its type, :id, :device and the IRI of its id, or a "
         "part no object points at, changes too many objects at once, breaks a rule of the graph's shapes (SHACL) that "
         "the graph kept before it, or makes a change no device configuration can hold. Returns the triples it added "
-        "and removed, the shape violations it removed, the graph's changes since your first turn (pending) and the "
-        "update that undoes it."),
+        "and removed, the shape violations it removed, your graph's changes not yet applied to the network "
+        "(pending) and the update that undoes it."),
 }
 
 
@@ -281,7 +282,10 @@ class KGSparqlSimpleAgent(KGSparqlFullAgent):
     #: rules of a write, simpleV2's shapes, and that the devices can be given the change), and applies it to the
     #: network once (`apply_graph_to_network`). update_config, update_object and rollback_config are no longer
     #: offered. A part of an object (a rule, a static mapping) has an IRI of its own, where it was a blank node.
-    version = "3.0.0"
+    #: 4.0.0 (2026-12-16, Hugo): KG_sparql_full 4.0.0's applications: after one that changed the network, the simple
+    #: graph rebuilt from the devices (with the pipeline's it is written from) becomes the model's copy and the next
+    #: application's reference, up to `max_applications` an episode, each after an `execute_validation` of the last.
+    version = "4.0.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlSimpleANIAdapter
 

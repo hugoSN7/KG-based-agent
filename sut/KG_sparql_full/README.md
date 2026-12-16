@@ -10,10 +10,12 @@ its three MCP tools, written here as tools of the agent. `KGSparqlFullAgent` ([a
 
 Since 3.0.0 (2026-12-10) it is **graph only**. The model repairs the network by editing the graph in SPARQL
 (`execute_sparql_update`). Each edit is checked for syntax and then for structure before it is kept. The model then
-applies the graph to the network once (`apply_graph_to_network`): the compiler
-([graph_management/kg2network](graph_management/kg2network/)) turns the difference between the graph built before
-its first turn and the edited graph into device commands, sent as one transaction. The ANI's writes
-(`update_config`, `update_object`, `rollback_config`) are not offered.
+applies the graph to the network (`apply_graph_to_network`): the compiler
+([graph_management/kg2network](graph_management/kg2network/)) turns the difference between the graph it started from
+and the edited graph into device commands, sent as one transaction. The ANI's writes (`update_config`,
+`update_object`, `rollback_config`) are not offered. Since 4.0.0 (2026-12-16) an episode may apply more than once,
+when the validation after an application shows the fault is still there: the graph rebuilt from the devices is then
+the one the model edits and the next application compares with (step 7 below).
 [KG_sparql_simple](../KG_sparql_simple/) does the same on the graph rewritten in the simple ontology (simpleV2), graph
 only since its own 3.0.0 (2026-12-11). It is a subclass: a change here to the writes or the apply changes it too.
 
@@ -21,7 +23,7 @@ only since its own 3.0.0 (2026-12-11). It is a subclass: a change here to the wr
 |---|---|
 | the graph's nodes as JSON in the first message: about 90,000 characters on campus_small | a short header (build, repository, counts, prefix, device names), and the graph in GraphDB |
 | no read tool | `search_sparql_examples`, `search_sparql_classes`, `execute_sparql_query` |
-| `update_config`, `update_object`, `rollback_config` on the devices | `search_sparql_update_examples` and `execute_sparql_update` on the graph, then `apply_graph_to_network`, once |
+| `update_config`, `update_object`, `rollback_config` on the devices | `search_sparql_update_examples` and `execute_sparql_update` on the graph, then `apply_graph_to_network`, up to 3 times an episode |
 | — | before the first turn, the examples and the class schemas closest to the task, and the list of the update examples, in a message of their own |
 | the base ontology, built by KG_full_context's pipeline | baseV2, built by [graph_management/](graph_management/) ([graph.py](graph.py)) |
 
@@ -30,7 +32,7 @@ The model is handed 8 tools, in this order (`GRAPH_TOOLS`): the three reads, the
 
 The rest is KG_full_context's:
 - the evidence it reads, and its stages (`graph.build_graph`, learned tables primed first);
-- the rebuild after the application (`GraphMessages`), loaded into GraphDB in place of the edited graph;
+- the rebuild after an application (`GraphMessages`), loaded into GraphDB in place of the edited graph;
 - the lines on the lab's nodes whose configuration the graph does not hold;
 - `execute_validation` and `submit_result`, with their argument schemas.
 
@@ -172,11 +174,11 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
    what the compiler refuses is mostly a change (a fact edited, deleted, a node re-keyed), which no shape of one
    graph states. Its rules of one graph are shapes (step 5); its rules of a change are its own audit (step 4).
 
-   A kept update is written to `<first graph>.edit_NNN/` (`graph.ttl`, `update.rq`, `delta.nt`, a manifest) and
-   GraphDB is loaded from it. If that load fails, the previous graph is loaded again and the update is refused. The
-   answer lists the triples added and removed, the structural check, `pending` (every difference from the graph
-   built before the first turn, which is what the apply will compile) and `undo` (the update that reverses it).
-5. **Preview, then apply once.** `apply_graph_to_network(dry_run=true)` compiles that difference and answers the plan:
+   A kept update is written to `<graph it started from>.edit_NNN/` (`graph.ttl`, `update.rq`, `delta.nt`, a
+   manifest) and GraphDB is loaded from it. If that load fails, the previous graph is loaded again and the update is
+   refused. The answer lists the triples added and removed, the structural check, `pending` (every difference from
+   the graph the copy started from, which is what the apply will compile) and `undo` (the update that reverses it).
+5. **Preview, then apply.** `apply_graph_to_network(dry_run=true)` compiles that difference and answers the plan:
    each device's commands and their rollback. Nothing is sent, and a preview can be asked any number of times.
    `apply_graph_to_network()` sends it ([graph_management/apply_graph.py](graph_management/apply_graph.py)):
    1. a fresh read of the devices the graph covers (`get_running_config`, JSON), the compiler's evidence;
@@ -185,18 +187,32 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
    3. one `update_config` with every device's commands. If it fails, the commands that landed are rolled back
       (`rollback_config`).
 
-   Only one application per episode is allowed. The compiler's refusal does not consume it: nothing was sent, and
-   the answer states each problem in the graph's terms without proposing a fix
-   ([graph_management/apply_feedback.py](graph_management/apply_feedback.py)). A transaction sent consumes it, even
+   An episode sends at most `max_applications` transactions (3; `KG_SPARQL_FULL_MAX_APPLICATIONS`). A refusal by the
+   compiler uses none: nothing was sent, and the answer states each problem in the graph's terms without proposing a
+   fix ([graph_management/apply_feedback.py](graph_management/apply_feedback.py)). A transaction sent uses one, even
    if it failed and was rolled back. Some edits cannot become commands at all (a Linux host's forwarding, VyOS QoS,
    a VLAN's creation, a port's mode, cabling, NAT): they are refused by name
-   ([graph_management/kg2network/README.md](graph_management/kg2network/README.md)).
-6. **Rebuild, validate, submit.** After the application the graph is rebuilt from the network and loaded again; the
-   queries read it from then on, and every write is refused. Each row of a query says which graph it read
-   (`sparql.graph_version`: 0 before the application, n after the n-th rebuild; `sparql.edit`: the edit it read).
-   The model then runs `execute_validation` again and `submit_result`. In an episode with a time budget, a
-   `submit_result` while the graph holds edits never applied is answered once with a reminder, and accepted the
-   second time.
+   ([graph_management/kg2network/README.md](graph_management/kg2network/README.md)). The prompt, the tool's
+   description and each answer say to apply only once the graph holds every change the model believes the repair
+   needs, not after each write.
+6. **Rebuild, validate, submit.** After a transaction that changed the network (a change a device confirmed, rolled
+   back or not, or an outcome nobody knows) the graph is rebuilt from the network and loaded again; the queries read
+   it from then on. Each row of a query says which graph it read (`sparql.graph_version`: 0 before the first
+   application, n after the n-th rebuild; `sparql.edit`: the edit it read). The model then runs `execute_validation`
+   again and, if the task's goals are met, `submit_result`. In an episode with a time budget, a `submit_result`
+   while the graph holds edits never applied, with an application left, is answered once with a reminder, and
+   accepted the second time.
+7. **Repair again, only if the fault is still there.** The rebuilt graph becomes the model's copy (a new
+   `WorkingGraph`, its edits under `<rebuilt graph>.edit_NNN/`, its shapes' baseline validated again) and the next
+   application's reference: an edit the network did not keep is not in it, and a second transaction carries the new
+   changes alone. So that an application follows a repair the model believes done, and not each write, a real
+   apply is refused, sending nothing and using none:
+   - after a transaction that changed the network, until an `execute_validation` has checked it (`not_validated`);
+   - after a transaction a device failed with no change kept (nothing is rebuilt, the copy and its reference stay),
+     until a write changes what would be sent again (`not_edited`);
+   - between the application and the rebuild (a call in the same turn), or when the graph could not be rebuilt or
+     loaded (`not_rebuilt`; writes are refused too, and the rebuild's message says so);
+   - once every application is used (`already_applied`; writes are refused too).
 
 The model is the one to call the tools: the loop is `LangChainAgentV2`'s, as for the other subjects (budget, record,
 `submit_result`, judge), with one difference since 3.2.0: every past turn goes back to the model with its reasoning,
@@ -234,17 +250,23 @@ problems a refusal named, `commands` and `devices`. Its category is set as follo
   (`source: "apply_compensation_rollback"`) are rows of their own, which the report shows inside the apply.
 
 The outcomes are `applied`, `device_failed`, `previewed`, `compiler_refused`, `nothing_new`, `not_edited`,
-`already_applied`, `no_graph`, `evidence_failed`, `ani_refused`, `after_submission` and `error`.
+`already_applied`, `not_validated`, `not_rebuilt`, `no_graph`, `evidence_failed`, `ani_refused`, `after_submission`
+and `error`.
 
 `execution.sparql` counts the calls, `execution.sparql_store` names GraphDB, the repository and the index, and
 `execution.interaction_limits.graph` is the state of `graph_call_limit`. The result's top level adds:
 - `graph_tool_access`: the tool sets, and `graph_only: true`;
-- `graph_writes`: calls, kept, refusals by kind, history;
+- `graph_writes`: calls, kept, refusals by kind, each kept edit with its `round` (0 on the graph built before the
+  first turn, n on the graph rebuilt after the n-th application that changed the network), and the graph each round
+  `started_from`;
 - `graph_validation`: the structural gate's state and baseline, each write's check (`rounds`), and the violations
   the refused writes would have added, by origin (`checks.shacl` for the shapes, `checks.owl` for the axioms);
-- `graph_apply`: outcomes, history, `one_shot` (whether the application was used, its transaction and the edit it
-  applied), and the reminder at submission if one was sent;
-- `scenario_graphs`: the directories of the first graph, each edit, the graph applied and the rebuilds.
+- `graph_apply`: outcomes, history, `applications` (the `limit`, how many were `used`, and each one `sent`: its
+  outcome, transaction, round, edit, the directory it sent, the graph it was `compared_with`, and whether it
+  `changed_network`), and the reminder at submission if one was sent. Until 4.0.0 `one_shot` held the one
+  application;
+- `scenario_graphs`: the directories of the first graph, each edit of every round, each graph applied (a list since
+  4.0.0) and the rebuilds.
 
 `scripts/generate_report.py` shows the queries and the updates in clear in the timeline, and three sections:
 **Retrieved before the first turn**, **SPARQL queries** and **GraphDB loads**. `scripts/evaluation_parameters.py`

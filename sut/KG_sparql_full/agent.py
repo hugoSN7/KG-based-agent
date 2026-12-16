@@ -16,11 +16,13 @@ The model has the three tools of sparql-llm's MCP server, written here: `search_
 `search_sparql_classes`, `execute_sparql_query`. Since 3.0.0 it changes the network through the graph alone
 (`GRAPH_TOOLS`): `search_sparql_update_examples` and `execute_sparql_update` change the model's copy of the graph,
 each write checked (syntax, write policy, SHACL) before it is kept and loaded; `apply_graph_to_network` compiles the
-difference between the graph built before the first turn and the edited one against the devices read afresh
-(graph_management/kg2network) and sends it as one transaction, once an episode (a dry run sends nothing, as often as
-the model likes); then `execute_validation` and `submit_result`. The ANI's writes (update_config, update_object,
-rollback_config) are not offered. After the application the graph is rebuilt from the devices (`GraphMessages`) and
-no write is taken. A query is checked
+difference between the graph the model started from and the edited one against the devices read afresh
+(graph_management/kg2network) and sends it as one transaction (a dry run sends nothing, as often as the model likes);
+then `execute_validation` and `submit_result`. The ANI's writes (update_config, update_object, rollback_config) are
+not offered. After an application that changed the network the graph is rebuilt from the devices (`GraphMessages`),
+and that graph becomes the model's copy and what the next application compares with: when the validation after it
+shows the fault is still there, the model changes the graph again and applies it again, up to `max_applications`
+times an episode, each time after an `execute_validation` of the last one. A query is checked
 before it runs (`sparql.check`, verifications/syntaxical: prefixes declared, updates and federated queries
 refused, sparql-llm's validation against the graph's schema as warnings), runs without inference within `query_seconds`, and comes back at most
 `sparql.MAX_ROWS` rows, cut to `max_context_chars`. A SELECT's answer says when a label it writes for a node it does
@@ -96,8 +98,13 @@ SPARQL_TOOLS = ("search_sparql_examples", "search_sparql_classes", "execute_spar
 TOOLS = (*SPARQL_TOOLS, *_full.TOOLS)
 #: The tools that change the graph: the update examples, and the update itself, checked then kept.
 WRITE_TOOLS = ("search_sparql_update_examples", "execute_sparql_update")
-#: The tool that carries the graph's changes to the devices, once an episode.
+#: The tool that carries the graph's changes to the devices, up to `MAX_APPLICATIONS` times an episode.
 APPLY_TOOL = "apply_graph_to_network"
+#: How many transactions an episode may send by `apply_graph_to_network`: the first, and two more when the validation
+#: after one shows the fault is still there. A refusal before sending uses none.
+MAX_APPLICATIONS = 3
+#: Where the apply tool's description says the episode's limit, written in when the tool is made (`graph_apply_tool`).
+LIMIT_SLOT = "<max_applications>"
 #: The tools of the graph alone: every change to the network goes through the graph.
 GRAPH_TOOLS = (*SPARQL_TOOLS, *WRITE_TOOLS, APPLY_TOOL, "execute_validation", "submit_result")
 #: How many of the triples a write added or removed its answer lists.
@@ -197,7 +204,8 @@ class SearchUpdateExamplesArguments(ANIArguments):
 class ApplyGraphArguments(ANIArguments):
     dry_run: bool = Field(default=False, description=(
         "true: compile the graph's changes and show what the network would receive, sending nothing (as often as "
-        "you like). false: send them to the network, which an episode does once."))
+        "you like). false: send them to the network, only once your graph holds every change you believe the repair "
+        "needs: each sent transaction uses one of the episode's few applications."))
 
 
 class ExecuteSparqlUpdateArguments(ANIArguments):
@@ -246,7 +254,7 @@ GRAPH_DESCRIPTIONS = {
         "and values of the nodes you found with execute_sparql_query."),
     "execute_sparql_update": (
         "Change the lab's knowledge graph with one SPARQL update: the graph alone changes, no device does "
-        "(apply_graph_to_network carries the graph's changes to the devices, once). The update is checked as a "
+        "(apply_graph_to_network carries the graph's changes to the devices). The update is checked as a "
         "query is (prefixes declared, a name of another prefix and a named inverse read as the graph stores them) "
         "and refused when it is no update, works on whole graphs (LOAD, CLEAR, DROP, CREATE, COPY, MOVE, ADD), names "
         "a graph (GRAPH, WITH, USING), has a blank node, a template variable its WHERE does not bind, a class or "
@@ -256,18 +264,21 @@ GRAPH_DESCRIPTIONS = {
         "fact the ontology marks not configurable, leaves a link to a node it deleted, creates a node without its "
         "class, :factKind \"configuration\", the label and the id form of its siblings, changes too many nodes at "
         "once, or breaks a rule of the graph's shapes (SHACL) that the graph kept before it. Returns the triples it "
-        "added and removed, the shape violations it removed, the graph's changes since your first turn (pending) "
-        "and the update that undoes it."),
+        "added and removed, the shape violations it removed, your graph's changes not yet applied to the network "
+        "(pending) and the update that undoes it."),
     "apply_graph_to_network": (
-        "Carry the graph's changes to the network. The graph you edited is compared with the graph built before "
-        "your first turn (configuration facts only), the devices are read afresh, and the difference is compiled "
-        "into ordered device commands, each with the commands that undo it; a difference the compiler cannot write "
-        "refuses the whole application, with the problem of each edit it refused, and nothing is sent. "
-        "dry_run=true shows what the network would receive and sends nothing, as often as you like. "
-        "dry_run=false sends it as one transaction, once an episode: a refusal before sending does not use it, a "
-        "transaction sent does, even when a device fails it (the changes that landed are then rolled back). After "
-        "it the graph is rebuilt from the devices and no write is taken: check the network with "
-        "execute_validation."),
+        "Carry the graph's changes to the network. The graph you edited is compared with the graph you started from "
+        "(built before your first turn, or rebuilt from the devices after your last application; configuration "
+        "facts only), the devices are read afresh, and the difference is compiled into ordered device commands, "
+        "each with the commands that undo it; a difference the compiler cannot write refuses the whole application, "
+        "with the problem of each edit it refused, and nothing is sent. dry_run=true shows what the network would "
+        "receive and sends nothing, as often as you like. dry_run=false sends it as one transaction: do it only "
+        "once your graph holds every change you believe the repair needs, not after each write. An episode sends "
+        f"at most {LIMIT_SLOT}: a refusal before sending uses none, a transaction sent uses one, even when a "
+        "device fails it (the changes that landed are then rolled back). After a transaction that changed the "
+        "network, the graph is rebuilt from the devices and becomes your graph: check the network with "
+        "execute_validation. Only if it shows the fault is still there, find why in the rebuilt graph, change it "
+        "and apply again; an application is refused until execute_validation has checked the one before."),
 }
 
 
@@ -409,30 +420,70 @@ def structural_note(verdict: Verdict) -> str:
     return "not checked: the structural check is off"
 
 
-#: What an apply's answer says to do next: after a dry run, after the transaction was sent, after it failed.
+#: What an apply's answer says to do next: after a dry run, after the transaction was sent, after it failed
+#: (`next_after_sent`). `{left}` is how many applications the episode has left.
 PREVIEW_NEXT = ("Nothing was sent. This is what apply_graph_to_network() would send, change by change in this order, "
-                "each with the commands that undo it. Preview again after any further write; apply once, after your "
-                "last write.")
-APPLIED_NEXT = ("The network received the graph's changes. The graph is rebuilt from the devices before your next turn "
-                "and no write is taken any more: check the network with execute_validation, then submit_result.")
-FAILED_NEXT = ("A device failed the transaction{rolled_back}. An episode applies its graph once: the graph is rebuilt "
-               "from the devices before your next turn and no write is taken any more. Check the network with "
-               "execute_validation, then submit_result.")
+                "each with the commands that undo it. Preview again after any further write; apply only once your "
+                "graph holds every change you believe the repair needs ({left} application(s) left).")
+#: After a transaction: the network received it, or a device failed it and something stayed (or may have), or nothing
+#: stayed on the network.
+APPLIED_HEAD = ("The network received the graph's changes. The graph is rebuilt from the devices before your next turn "
+                "and becomes your graph.")
+FAILED_CHANGED_HEAD = ("A device failed the transaction{rolled_back}. The graph is rebuilt from the devices before your "
+                       "next turn and becomes your graph: an edit the network did not keep is not in it.")
+FAILED_UNCHANGED_HEAD = ("A device failed the transaction{rolled_back}, and no change stayed on the network: your graph "
+                         "and the network are as they were before it.")
+#: What comes after that: the validation, then submit or apply again; another try at what a device refused; or no
+#: application left.
+VALIDATE_THEN = ("Check the network with execute_validation. If the task's goals are met, call submit_result. Only if "
+                 "the fault is still there, find why in the rebuilt graph, change it (your writes change the rebuilt "
+                 "graph, and the next application compares with it) and apply again ({left} application(s) left), "
+                 "not before that validation.")
+RETRY_THEN = ("Change your graph where the error shows a device refused it, then apply again ({left} application(s) "
+              "left).")
+NONE_LEFT = ("No application is left in this episode: no write is taken any more. Check the network with "
+             "execute_validation, then submit_result.")
 #: What a submission sent back for want of an application says.
-UNAPPLIED_PUSHBACK = ("Not submitted: your graph holds {count} change(s) since your first turn (pending) that were "
-                      "never applied to the network: no device has them. apply_graph_to_network carries them to the "
-                      "network (dry_run=true shows what it would send), and execute_validation checks the network "
-                      "after it. If you still want to submit without applying them, submit again: it will be "
-                      "accepted.")
+UNAPPLIED_PUSHBACK = ("Not submitted: your graph holds {count} change(s) never applied to the network (pending): no "
+                      "device has them. apply_graph_to_network carries them to the network (dry_run=true shows what "
+                      "it would send), and execute_validation checks the network after it. If you still want to "
+                      "submit without applying them, submit again: it will be accepted.")
 #: The tool sets of the graph surface, as the record names them (`graph_tool_access`).
 TOOL_SETS = {"sparql_read": SPARQL_TOOLS, "sparql_write": WRITE_TOOLS, "apply": (APPLY_TOOL,)}
 
 
 #: What an accepted write's answer says to do next.
-WRITE_NEXT = ("Only the graph changed: no device did. Read it back with execute_sparql_query if you need to. Once the "
-              "graph holds every change the repair needs, preview what the network would receive with "
-              "apply_graph_to_network(dry_run=true), then apply it once with apply_graph_to_network(): an episode "
-              "applies the graph once, and no write is taken after it.")
+WRITE_NEXT = ("Only the graph changed: no device did. Read it back with execute_sparql_query if you need to. Write "
+              "every change the repair needs first; once you believe the graph holds the whole repair, preview what "
+              "the network would receive with apply_graph_to_network(dry_run=true), then apply it with "
+              "apply_graph_to_network(). Do not apply after each write: each application is a transaction on the "
+              "devices, and the episode has {left} left.")
+
+
+#: Said under a graph rebuilt after an application, which the model's writes now change.
+RESTARTED = ("This graph is now yours: the devices as your last application left them. execute_sparql_update changes "
+             "it, and the next apply_graph_to_network compares your graph with it; an edit the network did not keep "
+             "is not in it.")
+#: Said under a graph that could not be rebuilt after an application.
+NOT_RESTARTED = ("No change can be compiled against the network after your application, so no write and no application "
+                 "is taken any more. Check the network with execute_validation, then submit_result.")
+
+
+def restarted_note(left: int) -> str:
+    """What is said under a graph rebuilt after an application, with the `left` applications of the episode."""
+    if left <= 0:
+        return f"{RESTARTED} No application is left in this episode: no write is taken any more."
+    return f"{RESTARTED} {left} application(s) left."
+
+
+def next_after_sent(ok: bool, changed: bool, rolled_back: str, left: int) -> str:
+    """What a sent transaction's answer says to do next: whether it was taken (`ok`), whether the network changed
+    (`changed`: a rebuild follows), how a failure was compensated, and how many applications are `left`."""
+    head = (APPLIED_HEAD if ok else FAILED_CHANGED_HEAD if changed else FAILED_UNCHANGED_HEAD).format(
+        rolled_back=rolled_back)
+    if left <= 0:
+        return f"{head} {NONE_LEFT}"
+    return f"{head} {(VALIDATE_THEN if changed else RETRY_THEN).format(left=left)}"
 
 
 def retrieved_text(examples: list[dict[str, Any]], classes: list[dict[str, Any]]) -> str:
@@ -468,9 +519,20 @@ def _change_view(change: dict[str, Any]) -> dict[str, Any]:
     return view
 
 
-def applied_view(result: dict[str, Any]) -> dict[str, Any]:
+def network_changed(result: dict[str, Any]) -> bool:
+    """Whether a sent transaction changed the network or may have: a change a device confirmed (compensated or not),
+    or an outcome nobody knows. The graph is rebuilt from the devices after such a one (`_after_dispatch`), and the
+    rebuilt graph is the next application's reference; after any other, nothing is rebuilt and the reference stays."""
+    if result.get("indeterminate"):
+        return True
+    return any((change.get("result") or {}).get("ok") is True for change in result.get("changes") or []
+               if isinstance(change, dict))
+
+
+def applied_view(result: dict[str, Any], left: int) -> dict[str, Any]:
     """A transaction the apply sent, as the model reads it: each change and how it went, the compensation when a
-    device failed it, and what comes next. The record keeps the ANI's whole result."""
+    device failed it, and what comes next, with the `left` applications of the episode. The record keeps the ANI's
+    whole result."""
     ok = result.get("ok") is True
     view: dict[str, Any] = {"ok": ok, "applied": ok, "transaction_id": result.get("transaction_id"),
                             "changes": [_change_view(change) for change in result.get("changes") or []
@@ -490,7 +552,8 @@ def applied_view(result: dict[str, Any]) -> dict[str, Any]:
                             **({"error": str(rollback["error"])[:400]} if rollback.get("error") else {})}
     rolled_back = (", and the changes that landed were rolled back" if plan.get("rolled_back") else
                    ", and its rollback failed" if "rollback" in view else "")
-    view["next"] = APPLIED_NEXT if ok else FAILED_NEXT.format(rolled_back=rolled_back)
+    view["applications_left"] = left
+    view["next"] = next_after_sent(ok, network_changed(result), rolled_back, left)
     return view
 
 
@@ -518,6 +581,8 @@ class KGSparqlFullConfig(KGFullContextConfig):
     #: How much one write may change (`write_policy.check_delta`, `too_broad`).
     max_write_triples: int = _policy.MAX_WRITE_TRIPLES
     max_write_subjects: int = _policy.MAX_WRITE_SUBJECTS
+    #: How many transactions an episode may send by `apply_graph_to_network` (at least 1).
+    max_applications: int = MAX_APPLICATIONS
 
     @classmethod
     def from_env(cls) -> "KGSparqlFullConfig":
@@ -533,6 +598,7 @@ class KGSparqlFullConfig(KGFullContextConfig):
             shacl=(os.getenv(f"{prefix}_SHACL") or "on").strip().lower() not in ("off", "0", "false", "no"),
             max_write_triples=int(os.getenv(f"{prefix}_MAX_WRITE_TRIPLES") or cls.max_write_triples),
             max_write_subjects=int(os.getenv(f"{prefix}_MAX_WRITE_SUBJECTS") or cls.max_write_subjects),
+            max_applications=max(1, int(os.getenv(f"{prefix}_MAX_APPLICATIONS") or cls.max_applications)),
         )
 
 
@@ -584,19 +650,26 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         self.graph_calls = 0
         self.graph_refused = 0
         #: The graph the model edits, and the one it started from (`graph_management/working_graph`): set when the
-        #: graph built before the first turn is loaded.
+        #: graph built before the first turn is loaded, and again from the graph rebuilt after each application that
+        #: changed the network, which the next application compares with.
         self.working: _working.WorkingGraph | None = None
+        #: The working graphs before the current one, in order: one per application that changed the network.
+        self.earlier_graphs: list[_working.WorkingGraph] = []
+        #: Why the graph could not be rebuilt after the last application, or None: no change is compiled after it.
+        self.rebuild_error: str | None = None
         #: The structural check of each write, against the shapes (verifications/structural).
         self.gate = StructuralGate(enabled=False)
         #: What the compiler of the network would refuse of each write (`graph_management/write_compiler`): set with
-        #: `working`, against the graph built before the first turn.
+        #: `working`, against the graph it started from.
         self.write_compiler: _compiler.WriteCompiler | None = None
         self.max_write_triples = _policy.MAX_WRITE_TRIPLES
         self.max_write_subjects = _policy.MAX_WRITE_SUBJECTS
         #: Held by a write from its check to its load, and by a query: none reads the store while it is reloaded.
         self.graph_lock = threading.RLock()
-        #: The application of the graph to the network, once it was sent (`apply_graph_to_network`).
-        self.applied: dict[str, Any] | None = None
+        #: Each transaction `apply_graph_to_network` sent, in order (`graph_apply.applications`), and how many an
+        #: episode may send.
+        self.applications: list[dict[str, Any]] = []
+        self.max_applications = MAX_APPLICATIONS
         #: Every apply call, as the record files it (`apply_feedback.apply_call_record`, `graph_apply.history`).
         self.apply_history: list[dict[str, Any]] = []
         #: The one submission sent back while the graph held changes never applied, or None.
@@ -605,12 +678,18 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     def configure(self, *, graphdb: GraphDB, index: _index.Index, query_seconds: float,
                   graph_call_limit: int | None, shacl: bool = True,
                   max_write_triples: int = _policy.MAX_WRITE_TRIPLES,
-                  max_write_subjects: int = _policy.MAX_WRITE_SUBJECTS) -> None:
+                  max_write_subjects: int = _policy.MAX_WRITE_SUBJECTS,
+                  max_applications: int = MAX_APPLICATIONS) -> None:
         self.configured = True
         self.graphdb, self.index = graphdb, index
         self.query_seconds, self.graph_call_limit = query_seconds, graph_call_limit
         self.gate = StructuralGate(enabled=shacl and self.graph_writes, validate=self.validate_shapes)
         self.max_write_triples, self.max_write_subjects = max_write_triples, max_write_subjects
+        self.max_applications = max(1, max_applications)
+
+    def applications_left(self) -> int:
+        """How many transactions the episode may still send."""
+        return max(0, self.max_applications - len(self.applications))
 
     # --- the graph -------------------------------------------------------------------------
 
@@ -640,9 +719,19 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         with self.graph_lock:
             load = self.graphdb.load(directory, expected=len(turtle))
             self.graph_version = version if load.get("ok") else None
-            if version == 0 and self.graph_writes and load.get("ok"):
+            if self.graph_writes and load.get("ok") and (version == 0 or self.awaiting_rebuild()):
+                # Before the first turn, and after an application that changed the network: the graph the devices
+                # now give is the model's copy, and what the next application compares with.
+                if self.working is not None:
+                    self.earlier_graphs.append(self.working)
+                self.rebuild_error = None
                 self.start_writes(turtle, directory)
         return {**load, "graph_version": self.graph_version}
+
+    def awaiting_rebuild(self) -> bool:
+        """Whether a transaction changed the network after the model's copy was made: that copy is sealed, and the
+        next is the graph rebuilt from the devices (`load_graph`)."""
+        return self.working is not None and self.working.sealed
 
     def start_writes(self, turtle: rdflib.Graph, directory: Path) -> None:
         """The graph the episode starts from: sealed, the model's copy made of it, and its shapes' baseline validated
@@ -687,9 +776,26 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         return message
 
     def rebuilt_message(self, nodes: list[dict[str, Any]], built: str) -> tuple[str, dict[str, Any]]:
-        """A graph rebuilt after a change, loaded in place of the one before."""
+        """A graph rebuilt after a change, loaded in place of the one before; where the model writes the graph, said
+        to be its graph from now on (`restarted_note`)."""
+        before = self.working
         load = self.load_graph(len(self.graph_rebuilds) + 1)
-        return self.graph_text(nodes, {"graph_nodes": len(nodes)}, load, self.outside, built, True), {"graphdb": load}
+        text = self.graph_text(nodes, {"graph_nodes": len(nodes)}, load, self.outside, built, True)
+        if self.graph_writes and self.working is not None and self.working is not before:
+            text += "\n\n" + restarted_note(self.applications_left())
+        return text, {"graphdb": load}
+
+    def graph_after_change(self, changes: list[dict[str, Any]]) -> tuple[str, bool]:
+        """KG_full_context's rebuild after a change. Where the model writes the graph and the graph the devices give
+        could not be built or loaded, no change is compiled after the application: the message says so, and every
+        later write and application is refused with why (`rebuild_error`)."""
+        message, rebuilt = super().graph_after_change(changes)
+        if self.graph_writes and self.awaiting_rebuild():
+            record = self.graph_rebuilds[-1] if self.graph_rebuilds else {}
+            self.rebuild_error = str(record.get("error") or (record.get("graphdb") or {}).get("error")
+                                     or "the graph could not be loaded")[:400]
+            message += "\n\n" + NOT_RESTARTED
+        return message, rebuilt
 
     # --- the retrieval before the first turn -------------------------------------------------
 
@@ -858,10 +964,12 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             details["seconds"]["total"] = round(time.monotonic() - started, 3)
             return {"ok": False, "dispatched": False, "kind": kind, "error": f"refused: {reason}", **extra}, details
 
-        if self.applied is not None:
-            return refused("applied", "the graph was applied to the network: the graph now read is the network's, "
-                                      "rebuilt from the devices, and is no longer changed. Check the network with "
-                                      "execute_validation.")
+        if work is not None and work.sealed:
+            return refused(*self.sealed_refusal())
+        if self.applications and not self.applications_left():
+            return refused("applied", f"every application of this episode was made ({len(self.applications)}): a "
+                                      "write would never reach the network. Check the network with "
+                                      "execute_validation, then submit_result.")
         if work is None or self.graph_version is None:
             reason = ((self.knowledge_graph or {}).get("graphdb") or {}).get("error") or (
                 self.knowledge_graph or {}).get("error") or "no graph was loaded"
@@ -934,9 +1042,21 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             answer["violations_removed"] = violation_lines(verdict.fixed, self.vocabulary)
         answer["pending"] = work.pending()
         answer["undo"] = _working.undo_text(delta, namespace)
-        answer["next"] = WRITE_NEXT
+        answer["next"] = WRITE_NEXT.format(left=self.applications_left())
         details["seconds"]["total"] = round(time.monotonic() - started, 3)
         return answer, details
+
+    def sealed_refusal(self) -> tuple[str, str]:
+        """Why the model's copy takes no write and is not applied: a transaction changed the network after it was
+        made, and the graph the devices give is not its copy yet (rebuilt before the next turn) or could not be made
+        (`rebuild_error`). The kind of the refusal, and its reason."""
+        if self.rebuild_error is not None:
+            return "not_rebuilt", (f"the graph could not be rebuilt from the devices after your last application "
+                                   f"({self.rebuild_error}): no change can be compiled against the network as it is "
+                                   "now. Check the network with execute_validation, then submit_result.")
+        return "applied", ("the graph was just applied to the network: it is rebuilt from the devices before your "
+                           "next turn, and that graph is then yours to change. Check the network with "
+                           "execute_validation first.")
 
     def check_write(self, after: rdflib.Graph, delta: _working.Delta) -> list[_policy.PolicyProblem]:
         """The rules of a write the syntax does not state (`write_policy`), which the graph it would leave breaks, then
@@ -982,41 +1102,66 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         return {name: record["kind"] for name, record in data.items()}, data
 
     def graphs_to_compile(self) -> tuple[_apply.SealedGraph, _apply.SealedGraph]:
-        """The graph built before the first turn and the model's last edit, from their sealed bytes, as the compiler
-        reads them (baseV2): KG_sparql_simple's are written from its simple graphs."""
+        """The graph the model's copy started from and its last edit, from their sealed bytes, as the compiler reads
+        them (baseV2): KG_sparql_simple's are written from its simple graphs."""
         work = self.working
         return (_apply.sealed_graph(work.initial_directory, work.initial_seal),
                 _apply.sealed_graph(work.directory, work.seals[work.version]))
+
+    def compared_with(self) -> str:
+        """The graph the model's copy started from, as the answers name it."""
+        return _apply.COMPARED_WITH_REBUILT if self.earlier_graphs else _apply.COMPARED_WITH
 
     def _apply(self, dry_run: bool) -> tuple[str, dict[str, Any]]:
         with self.graph_lock:
             return self._apply_graph(dry_run)
 
     def _apply_graph(self, dry_run: bool) -> tuple[str, dict[str, Any]]:
-        """One apply call: its outcome (`apply_feedback.APPLY_OUTCOMES`) and the answer. The graph built before the
-        first turn and the model's last edit, read from their sealed bytes, are compiled against the devices read
-        afresh (`apply_graph.prepare`); a dry run answers the plan, a real apply sends it (`apply_graph.dispatch`)
-        and is the episode's one application, sent or failed."""
+        """One apply call: its outcome (`apply_feedback.APPLY_OUTCOMES`) and the answer. The graph the model's copy
+        started from (built before the first turn, or rebuilt after the last application that changed the network)
+        and its last edit, read from their sealed bytes, are compiled against the devices read afresh
+        (`apply_graph.prepare`); a dry run answers the plan, a real apply sends it (`apply_graph.dispatch`) and uses
+        one of the episode's `max_applications`, sent or failed.
+
+        So that the model applies when it believes the repair done, and not after each write, a real apply is also
+        refused, sending nothing and using none: after a transaction that changed the network, until an
+        `execute_validation` has checked it (`not_validated`); after one a device failed with no change kept, until
+        a write changes what would be sent again (`not_edited`)."""
         def refused(outcome: str, error: str) -> tuple[str, dict[str, Any]]:
             return outcome, {"ok": False, "operation": APPLY_TOOL, "applied": False, "dispatched": False,
                              "error": error}
 
-        if self.applied is not None:
-            return refused("already_applied", (
-                f"Nothing was sent: the graph was applied to the network ({self.applied['outcome']}, transaction "
-                f"{self.applied.get('transaction_id')}), and an episode applies its graph once. The graph now read "
-                "is the network's, rebuilt from the devices: check the network with execute_validation."))
         work = self.working
         if work is None:
             reason = ((self.knowledge_graph or {}).get("graphdb") or {}).get("error") or (
                 self.knowledge_graph or {}).get("error") or "no graph was loaded"
             return refused("no_graph", f"Nothing was sent: there is no graph to apply: {reason}"[:600])
+        if work.sealed:
+            return refused("not_rebuilt", f"Nothing was sent: {self.sealed_refusal()[1]}")
+        last = self.applications[-1] if self.applications else None
+        if last is not None and not self.applications_left():
+            return refused("already_applied", (
+                f"Nothing was sent: every application of this episode was made ({len(self.applications)}, the last "
+                f"{last['outcome']}, transaction {last.get('transaction_id')}). Check the network with "
+                "execute_validation, then submit_result."))
         if not work.version:
-            return refused("not_edited", "Nothing was sent: no write was kept, so your graph is the graph built "
-                                         "before your first turn (execute_sparql_update changes it).")
+            return refused("not_edited", f"Nothing was sent: no write was kept, so your graph is "
+                                         f"{self.compared_with()} (execute_sparql_update changes it).")
+        if not dry_run and last is not None:
+            if (not last["changed_network"] and last["round"] == len(self.earlier_graphs)
+                    and last["edit"] == work.version):
+                return refused("not_edited", (
+                    "Nothing was sent: no write was kept since your last application, which a device failed with no "
+                    "change kept on the network, so the same transaction would be sent again. Change your graph "
+                    "where the error showed a device refused it, then apply again."))
+            if last["changed_network"] and self._backing_validation is None:
+                return refused("not_validated", (
+                    "Nothing was sent: no execute_validation has checked the network since your last application. "
+                    "Check it first, and apply again only if the fault is still there, once your graph holds every "
+                    "change you believe the repair still needs."))
         try:
             initial, edited = self.graphs_to_compile()
-            prepared = _apply.prepare(initial, edited, self._apply_evidence)
+            prepared = _apply.prepare(initial, edited, self._apply_evidence, compared_with=self.compared_with())
             if isinstance(prepared, _apply.Refusal):
                 return prepared.outcome, prepared.result
             if dry_run:
@@ -1027,13 +1172,19 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         except Exception as exc:  # noqa: BLE001 - nothing was sent, and the model reads why
             return refused("error", f"Nothing was sent: the compilation failed: {type(exc).__name__}: {exc}"[:600])
         if result.get("dispatched") is False:
-            # Refused by the ANI before any device saw it (its interaction limit): the application is not used.
+            # Refused by the ANI before any device saw it (its interaction limit): no application is used.
             return refused("ani_refused", f"Nothing was sent: {result.get('error')}"[:600])
         outcome = "applied" if result.get("ok") is True else "device_failed"
-        self.applied = {"outcome": outcome, "transaction_id": result.get("transaction_id"), "edit": work.version,
-                        "directory": str(work.directory), "fingerprint": prepared.fingerprint,
-                        "index": len(self.trace.operations)}
-        work.sealed = True
+        changed = network_changed(result)
+        self.applications.append({
+            "number": len(self.applications) + 1, "outcome": outcome, "transaction_id": result.get("transaction_id"),
+            "round": len(self.earlier_graphs), "edit": work.version, "directory": str(work.directory),
+            "compared_with": str(work.initial_directory), "fingerprint": prepared.fingerprint,
+            "index": len(self.trace.operations), "changed_network": changed})
+        if changed:
+            # The graph is rebuilt from the devices before the next turn, and becomes the model's copy
+            # (`load_graph`); until then this one takes no write.
+            work.sealed = True
         return outcome, result
 
     def _apply_call(self, dry_run: bool) -> str:
@@ -1058,9 +1209,9 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
         event["artifact_ref"] = None
         event["graph_apply"] = record
         if outcome == "previewed":
-            view = {**answer, "next": PREVIEW_NEXT}
+            view = {**answer, "next": PREVIEW_NEXT.format(left=self.applications_left())}
         elif outcome in ("applied", "device_failed"):
-            view = applied_view(answer)
+            view = applied_view(answer, self.applications_left())
         else:
             # The compiler's reasons again (`unrepresentable`) stay in the record: the problems state them.
             view = {key: value for key, value in answer.items()
@@ -1103,7 +1254,9 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     def graph_apply_tool(self) -> BaseTool:
         adapter = self
 
-        @tool(APPLY_TOOL, args_schema=ApplyGraphArguments, description=adapter.descriptions[APPLY_TOOL])
+        description = adapter.descriptions[APPLY_TOOL].replace(LIMIT_SLOT, str(adapter.max_applications))
+
+        @tool(APPLY_TOOL, args_schema=ApplyGraphArguments, description=description)
         def apply_graph_to_network(dry_run: bool = False) -> str:
             return adapter._apply_call(bool(dry_run))
 
@@ -1112,11 +1265,16 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
     # --- the submission -----------------------------------------------------------------------
 
     def _unapplied_edits_pushback(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
-        """Send back, once, a submission while the graph holds changes never applied to the network."""
+        """Send back, once, a submission while the graph holds changes never applied to the network that an
+        application could still carry: one is left, and they are not the ones a device just failed."""
+        work = self.working
         if (not self.graph_writes or self.deadline is None or self.unapplied_pushback is not None
-                or self.applied is not None or self.working is None):
+                or work is None or work.sealed or not self.applications_left()):
             return None
-        pending = self.working.pending()
+        last = self.applications[-1] if self.applications else None
+        if last is not None and last["round"] == len(self.earlier_graphs) and last["edit"] == work.version:
+            return None
+        pending = work.pending()
         if not pending:
             return None
         self.unapplied_pushback = {"remaining_seconds": round(self.deadline - time.monotonic(), 1),
@@ -1189,7 +1347,7 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
                 item.args_schema = self.execute_validation_arguments
         if not self.graph_writes:
             return [*self.sparql_tools(), *surface]
-        # Graph only: every change to the network goes through the graph and its one application, so the ANI's
+        # Graph only: every change to the network goes through the graph and its applications, so the ANI's
         # writes (update_config, update_object, rollback_config) are not offered.
         offered = {item.name: item for item in [*self.sparql_tools(), *self.graph_write_tools(),
                                                  self.graph_apply_tool(), *surface]}
@@ -1228,17 +1386,25 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
             if kind:
                 refusals[kind] = refusals.get(kind, 0) + 1
         work = self.working
+        graphs = self.working_graphs()
         return {
             "calls": len(rows),
             "kept": sum(row.get("ok") is True for row in rows),
             "refused": sum(refusals.values()),
             "refused_by_kind": dict(sorted(refusals.items())),
-            "edits": list(work.history) if work is not None else [],
+            # Each kept edit, with the round it belongs to: 0 on the graph built before the first turn, n on the graph
+            # rebuilt after the n-th application that changed the network. Edits count from 1 in each round.
+            "edits": [{"round": number, **item} for number, graph in enumerate(graphs) for item in graph.history],
             "pending": work.pending() if work is not None else [],
-            "initial_directory": str(work.initial_directory) if work is not None else None,
+            "initial_directory": str(graphs[0].initial_directory) if graphs else None,
+            "started_from": [str(graph.initial_directory) for graph in graphs],
             "limits": {"triples": self.max_write_triples, "nodes": self.max_write_subjects},
             "shacl": self.gate.state(),
         }
+
+    def working_graphs(self) -> list[_working.WorkingGraph]:
+        """Every copy of the graph the model wrote on, in order: one per round."""
+        return [*self.earlier_graphs, *([self.working] if self.working is not None else [])]
 
 
     def graph_validation_record(self, operations: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1269,29 +1435,28 @@ class KGSparqlFullANIAdapter(KGFullContextANIAdapter):
                 "checks": checks, "baseline": gate, "rounds": rounds}
 
     def graph_apply_record(self) -> dict[str, Any]:
-        """Every apply call (`graph_apply`): outcomes, history, and the episode's one application (`one_shot`)."""
+        """Every apply call (`graph_apply`): outcomes, history, and the transactions sent (`applications`: the
+        episode's limit, how many were used, and each one with the edit it sent and the graph it compared it with)."""
         outcomes = collections.Counter(item["outcome"] for item in self.apply_history)
-        applied = self.applied or {}
         return {"calls": len(self.apply_history),
                 "dry_runs": sum(item["dry_run"] is True for item in self.apply_history),
                 "outcomes": dict(sorted(outcomes.items())), "history": list(self.apply_history),
-                "one_shot": {"used": self.applied is not None, "outcome": applied.get("outcome"),
-                             "transaction_id": applied.get("transaction_id"), "index": applied.get("index"),
-                             "edit": applied.get("edit"), "fingerprint": applied.get("fingerprint")},
+                "applications": {"limit": self.max_applications, "used": len(self.applications),
+                                 "sent": [dict(item) for item in self.applications]},
                 "unapplied_pushback": self.unapplied_pushback}
 
     def graph_tool_access(self) -> dict[str, Any]:
-        """The graph tools the model was handed (`graph_tool_access`): graph only, through the one application."""
+        """The graph tools the model was handed (`graph_tool_access`): graph only, through its applications."""
         return {"tool_sets": list(TOOL_SETS), "tools": {name: list(tools) for name, tools in TOOL_SETS.items()},
                 "graph_tools": [*SPARQL_TOOLS, *WRITE_TOOLS], "apply_tool": True, "graph_only": True}
 
     def scenario_graphs(self) -> dict[str, Any]:
         """Where the episode's graphs are kept (`scenario_graphs`): the one built before the first turn, each kept
-        edit, the one applied, and each rebuilt after the application."""
-        work = self.working
-        return {"initial": str(work.initial_directory) if work else str(self.first_directory or "") or None,
-                "edits": [item["directory"] for item in work.history] if work else [],
-                "applied": (self.applied or {}).get("directory"),
+        edit of every round, each one applied, and each rebuilt after an application."""
+        graphs = self.working_graphs()
+        return {"initial": str(graphs[0].initial_directory) if graphs else str(self.first_directory or "") or None,
+                "edits": [item["directory"] for graph in graphs for item in graph.history],
+                "applied": [item["directory"] for item in self.applications],
                 "rebuilt": [item.get("directory") for item in self.graph_rebuilds]}
 
 
@@ -1328,7 +1493,14 @@ class KGSparqlFullAgent(KGFullContextAgent):
     #: 3.2.0 (2026-12-11, Hugo): what the model is sent. The prompt has it validate before its first query, for the
     #: pairs that fail (`lab_connectivity` names none); no update example is given in full before the first turn, the
     #: list alone (`updates_text`); every past turn goes back with its reasoning (`reasoning_turns_sent_back`).
-    version = "3.2.0"
+    #: 4.0.0 (2026-12-16, Hugo): several applications. After an application that changed the network, the graph
+    #: rebuilt from the devices becomes the model's copy and the next application's reference, so that the model can
+    #: change it again and apply again when the first did not repair the network: up to `max_applications` (3) an
+    #: episode, each one after an `execute_validation` of the one before, and never the same failed transaction
+    #: twice. The prompt and the answers have it apply only once it believes the repair done. The record's
+    #: `graph_apply.one_shot` is replaced by `graph_apply.applications`, `scenario_graphs.applied` is a list, and each
+    #: of `graph_writes.edits` names its round.
+    version = "4.0.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlFullANIAdapter
     #: Every turn's. A model that thinks writes no words beside its calls, and older reads are stubs
@@ -1360,7 +1532,8 @@ class KGSparqlFullAgent(KGFullContextAgent):
             adapter.configure(graphdb=self.graphdb, index=self.index, query_seconds=self.config.query_seconds,
                               graph_call_limit=self.config.graph_call_limit, shacl=self.config.shacl,
                               max_write_triples=self.config.max_write_triples,
-                              max_write_subjects=self.config.max_write_subjects)
+                              max_write_subjects=self.config.max_write_subjects,
+                              max_applications=self.config.max_applications)
         return super()._tools(adapter)
 
     def _middleware(self, adapter: KGSparqlFullANIAdapter) -> list[Any]:

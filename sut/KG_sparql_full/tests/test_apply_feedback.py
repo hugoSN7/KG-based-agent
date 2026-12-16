@@ -123,4 +123,5 @@ def test_an_apply_call_is_recorded_with_its_outcome_and_the_kinds_refused():
     sent = {"ok": True, "graph_plan": {"commands": 2, "devices": ["firewall"], "compared_with": "x"}}
     assert feedback.apply_call_record("applied", False, sent)["commands"] == 2
     assert set(feedback.APPLY_OUTCOMES) >= {"applied", "device_failed", "previewed", "compiler_refused",
-                                            "already_applied", "not_edited", "nothing_new", "no_graph"}
+                                            "already_applied", "not_edited", "nothing_new", "no_graph",
+                                            "not_validated", "not_rebuilt"}

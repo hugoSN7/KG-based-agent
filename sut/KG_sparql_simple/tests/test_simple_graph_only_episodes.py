@@ -1,6 +1,6 @@
 """KG_sparql_simple's episodes: the model changes the simple graph, previews what the network would receive, and
-applies the graph once, as KG_sparql_full's do (test_graph_writes and test_graph_only_episodes there, whose harness
-this is). What is tested here is what the simple ontology changes: the graph that is edited, checked, sealed, loaded
+applies the graph, again on the graph rebuilt after an application, as KG_sparql_full's do (test_graph_writes and
+test_graph_only_episodes there, whose harness this is). What is tested here is what the simple ontology changes: the graph that is edited, checked, sealed, loaded
 and said of in every answer is the simple one, and the commands are the network's."""
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ from rdflib import Literal
 from sut.KG_full_context import graph as full_graph
 from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.graph_management import working_graph as wg
-from sut.KG_sparql_full.tests.test_graph_only_episodes import FORWARD, UNDO, LabANI, apply, own, submit, validate
+from sut.KG_sparql_full.tests.test_graph_only_episodes import (ETH2_FORWARD, FORWARD, UNDO, LabANI, apply, own, submit,
+                                                              validate)
 from sut.KG_sparql_full.tests.test_kg_sparql_full import (PORT_DOWN as PIPELINE_PORT_DOWN, TASK, answer_of, call,
                                                           model_replying, port_down, rows, sent)
 from sut.KG_sparql_simple import agent as agent_module
@@ -103,8 +104,9 @@ def test_write_preview_apply_rebuild_validate_submit(tmp_path, store, simple_ind
     assert not any("_firewall" in str(content) for turn in range(1, 7) for _kind, content, _id in sent(model, turn)[1:])
 
     graphs = report["scenario_graphs"]
-    edited = Path(graphs["applied"])
-    assert edited.name == "simple.edit_001" and graphs["edits"] == [graphs["applied"]]
+    [applied] = graphs["applied"]
+    edited = Path(applied)
+    assert edited.name == "simple.edit_001" and graphs["edits"] == [applied]
     kept = sparql.read_turtle(edited)
     assert set(kept) ^ set(sparql.read_turtle(SIMPLE.healthy)) == {
         (rdf.iri("firewall:eth1"), rdf.SIMPLE.admin_status, Literal(value)) for value in ("up", "down")}
@@ -113,6 +115,28 @@ def test_write_preview_apply_rebuild_validate_submit(tmp_path, store, simple_ind
     expected = wg.copy_graph(sparql.read_turtle(sparql.HEALTHY))
     expected.update(sparql.declare_prefixes(PIPELINE_PORT_DOWN))
     assert set(compiled) == set(expected)
+
+
+def test_a_second_application_changes_the_simple_graph_rebuilt_after_the_first(tmp_path, store, simple_index, builds):
+    """After the first application the simple graph rebuilt from the devices, with the pipeline's it was written from,
+    is the model's copy and the reference: the second transaction carries the second change alone, compiled from the
+    rebuilt pipeline graph."""
+    eth2 = PORT_DOWN.replace("firewall:eth1", "firewall:eth2")
+    status = f"SELECT ?status WHERE {{ {PORT} :admin_status|:admin_status_L1 ?status }}"
+    report, model, ani = episode(tmp_path, store, simple_index, write(0, PORT_DOWN), apply(1), validate(2),
+                                 query(3, status), write(4, eth2), apply(5), validate(6), submit(7), shacl=True)
+    assert answer(model, 4, 3)["results"]["rows"] == [["down"]]
+    written = answer(model, 5, 4)
+    assert written["ok"] is True and written["edit"] == 1
+    assert written["pending"] == [{"node": "d:firewall:eth2", "change": "modified", "predicates": [":admin_status"]}]
+    assert answer(model, 6, 5)["ok"] is True
+    assert [change["commands"] for payload in ani.sent("update_config") for change in payload["changes"]] == [
+        [FORWARD], [ETH2_FORWARD]]
+    graphs = report["scenario_graphs"]
+    assert [Path(directory).name for directory in graphs["applied"]] == ["simple.edit_001", "simple.edit_001"]
+    one, two = report["graph_apply"]["applications"]["sent"]
+    assert Path(two["compared_with"]).parent == Path(graphs["rebuilt"][0])
+    assert report["status"] == "completed" and report["verified"] is True
 
 
 def test_the_first_message_lists_the_simple_update_examples(tmp_path, store, simple_index, builds):
@@ -194,7 +218,7 @@ def test_a_graph_changed_on_disk_after_its_seal_is_not_applied(tmp_path, store, 
                                  submit(3, "failed"))
     refused = answer(model, 2, 1)
     assert refused["dispatched"] is False and "changed after it was sealed" in refused["error"]
-    assert ani.sent("update_config") == [] and report["graph_apply"]["one_shot"]["used"] is False
+    assert ani.sent("update_config") == [] and report["graph_apply"]["applications"]["used"] == 0
 
 
 def test_a_submission_with_changes_never_applied_is_sent_back_once(tmp_path, store, simple_index, builds):

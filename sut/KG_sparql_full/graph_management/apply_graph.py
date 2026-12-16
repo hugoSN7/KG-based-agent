@@ -1,11 +1,13 @@
 """Carry the graph the model edited to the network: one compilation of the difference, one transaction.
 
-The two graphs of an episode:
+The two graphs of an application:
 
-    the initial graph    built before the first turn (`first_directory`): the network with the fault the judge
-                         injected, sealed when it was loaded (`WorkingGraph.initial_seal`) and never changed;
-    the edited graph     the model's working copy after its last kept write (`<first_directory>.edit_NNN/`), sealed
-                         when it was written (`WorkingGraph.seals`).
+    the initial graph    the graph the model's copy started from, sealed when it was loaded (`WorkingGraph.initial_seal`)
+                         and never changed: built before the first turn (`first_directory`), the network with the
+                         fault the judge injected; or, after an application that changed the network, the graph
+                         rebuilt from the devices (`<first_directory>.after_change_N/`);
+    the edited graph     the model's working copy after its last kept write (`<initial>.edit_NNN/`), sealed when it
+                         was written (`WorkingGraph.seals`).
 
 `prepare` reads both from their sealed bytes, diffs them (`kg2network.diff`: configuration facts only), reads the
 devices afresh (the caller's `read_evidence`, `apply_evidence.refresh_apply_evidence`), compiles the difference
@@ -23,8 +25,9 @@ mutation. The compiler's account of what it sent rides beside it under `graph_pl
 `rollback`.
 
 Ported from ibn-agentic-ai-eval (`graph_management/apply_graph.py`: `prepare_resolved_graph`,
-`dispatch_prepared_graph`, `_compensate_failed_apply`), without its snapshot directories and its moving reference:
-an episode applies its graph once, so the reference is always the initial graph.
+`dispatch_prepared_graph`, `_compensate_failed_apply`), without its snapshot directories. The reference moves as its
+did, but to the graph rebuilt from the devices after an application rather than to the graph the application sent:
+what the devices took is what the next one is compared with (the subject's `load_graph`).
 """
 from __future__ import annotations
 
@@ -47,8 +50,10 @@ from .kg2network.prepare import compile_graphs
 APPLY_OPERATION = "apply_graph_to_network"
 #: What the record names as the origin of the rollback a failed apply performs on itself.
 APPLY_COMPENSATION_SOURCE = "apply_compensation_rollback"
-#: What the edited graph is compared with, as the answers name it.
+#: What the edited graph is compared with, as the answers name it: before any application that changed the network,
+#: then after one.
 COMPARED_WITH = "the graph built before your first turn"
+COMPARED_WITH_REBUILT = "the graph rebuilt from the devices after your last application"
 #: How many of the compiler's refusals an answer carries in its own words.
 UNREPRESENTABLE_SHOWN = 10
 
@@ -169,20 +174,22 @@ def _explained(fallback: str, head: str, explain: Callable[[], list[dict[str, An
 
 
 def prepare(initial: SealedGraph, edited: SealedGraph,
-            read_evidence: Callable[[], tuple[Mapping[str, str], Mapping[str, Any]]]) -> PreparedApply | Refusal:
+            read_evidence: Callable[[], tuple[Mapping[str, str], Mapping[str, Any]]], *,
+            compared_with: str = COMPARED_WITH) -> PreparedApply | Refusal:
     """Compile initial -> edited without changing a device. `read_evidence` reads the devices and returns
-    `(kinds, device_data)`; it is called only when the graphs differ in a configuration fact."""
+    `(kinds, device_data)`; it is called only when the graphs differ in a configuration fact. `compared_with` is how
+    the answers name the initial graph."""
     before, after = initial.graph(), edited.graph()
     difference = diff(before, after)
     if not difference.changes and not difference.boundary:
-        return _refused("nothing_new", f"Nothing was sent: your graph differs from {COMPARED_WITH} in no "
+        return _refused("nothing_new", f"Nothing was sent: your graph differs from {compared_with} in no "
                                        "configuration fact, and only configuration facts become device commands.",
-                        change_count=0, compared_with=COMPARED_WITH)
+                        change_count=0, compared_with=compared_with)
     try:
         kinds, device_data = read_evidence()
     except ApplyEvidenceRefreshError as exc:
         return _refused("evidence_failed", f"Nothing was sent: the devices could not be read just before the "
-                                           f"compilation: {exc}", compared_with=COMPARED_WITH)
+                                           f"compilation: {exc}", compared_with=compared_with)
     compiled = compile_graphs(before, after, kinds=kinds, device_data=device_data,
                               purpose=CompilePurpose.DELTA_APPLY)
     delta, plan = compiled.delta, compiled.plan
@@ -194,7 +201,7 @@ def prepare(initial: SealedGraph, edited: SealedGraph,
         "devices": sorted({change["target"] for change in payload["changes"]}),
         "unrepresentable": [{"iri": feedback.short(item.iri), "why": feedback.plain(feedback.reason_text(item.why))}
                             for item in plan.unrepresentable[:UNREPRESENTABLE_SHOWN]],
-        "compared_with": COMPARED_WITH,
+        "compared_with": compared_with,
     }
     unrepresented = feedback.unsupported_predicates(delta.changes)
     extra = {"unrepresented_changed_predicates": unrepresented} if unrepresented else {}
@@ -223,7 +230,7 @@ def prepare(initial: SealedGraph, edited: SealedGraph,
         interfaces = feedback.interface_records(compiled.after)
         return Refusal("compiler_refused", {"ok": False, "operation": APPLY_OPERATION, "applied": False,
                                             "dispatched": False, **_explained(
-            f"Nothing was sent: your graph differs from {COMPARED_WITH} in nothing the compiler writes as a device "
+            f"Nothing was sent: your graph differs from {compared_with} in nothing the compiler writes as a device "
             f"command.{note}",
             f"Nothing was sent: your graph edits compile to no device command.{note} Edit by edit:",
             lambda: feedback.explain_no_command(
@@ -290,5 +297,6 @@ def compensate(result: dict[str, Any], ani: Any, *, task: dict[str, Any]) -> Non
     plan["rolled_back"] = rollback.get("ok") is True
 
 
-__all__ = ["APPLY_COMPENSATION_SOURCE", "APPLY_OPERATION", "COMPARED_WITH", "ApplyError", "PreparedApply",
-           "Refusal", "SealedGraph", "assert_unchanged", "compensate", "dispatch", "prepare", "sealed_graph"]
+__all__ = ["APPLY_COMPENSATION_SOURCE", "APPLY_OPERATION", "COMPARED_WITH", "COMPARED_WITH_REBUILT", "ApplyError",
+           "PreparedApply", "Refusal", "SealedGraph", "assert_unchanged", "compensate", "dispatch", "prepare",
+           "sealed_graph"]

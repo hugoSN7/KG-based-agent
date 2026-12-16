@@ -5,7 +5,9 @@
 `data/ontology/simpleV2/ontologySimple.ttl`), before it is loaded into GraphDB. The model reads it in SPARQL, in the
 terms of the prompt's `# Ontology` section: 8 types of object instead of the pipeline's 38 classes. Since 3.0.0
 (2026-12-11) it also repairs the network through that graph, and through it only: it edits the simple graph
-(`execute_sparql_update`), then applies it to the network once (`apply_graph_to_network`), as KG_sparql_full does.
+(`execute_sparql_update`), then applies it to the network (`apply_graph_to_network`), as KG_sparql_full does; since
+4.0.0 (2026-12-16) again, on the simple graph rebuilt from the devices, when the validation after an application shows
+the fault is still there.
 `KGSparqlSimpleAgent` ([agent.py](agent.py)) is a subclass of `KGSparqlFullAgent`, so a defect fixed there is fixed
 here.
 
@@ -24,19 +26,21 @@ here.
 | port 8021, variables `KG_SPARQL_FULL_*` | port 8022, variables `KG_SPARQL_SIMPLE_*` |
 
 The rest is KG_sparql_full's:
-- the build, by its baseV2 pipeline, before the first turn and after the application;
+- the build, by its baseV2 pipeline, before the first turn and after each application that changed the network;
 - the load into GraphDB;
 - the retrieval before the first turn;
 - the eight tools: three to read the graph, two to change it, the apply, `execute_validation` and `submit_result`.
   `update_config`, `update_object` and `rollback_config`, offered until 2.1.0, are gone;
-- the model's copy of the graph, its edits and their undo, the one application an episode and its rollback;
+- the model's copy of the graph, its edits and their undo, the applications (up to `max_applications`, 3, an
+  episode; `KG_SPARQL_SIMPLE_MAX_APPLICATIONS`), when each is refused, and their rollback;
 - the check of each query, and the warning for a selected variable no pattern binds;
 - the note when a name the query writes for an object it does not select is shared by several objects it matches;
 - since 2.1.0 (2026-12-11), every past turn sent back to the model with its reasoning, not the last three alone;
 - the record and the report.
 
-The prompt's `# Changing the graph` is KG_sparql_full's: the same six steps, word for word (a test checks it), from the
-`execute_validation` before the first query to the one after the application. The rules of an update that follow are
+The prompt's `# Changing the graph` is KG_sparql_full's: the same seven steps, word for word (a test checks it), from
+the `execute_validation` before the first query to the one after an application, and the repair again when it shows the
+fault is still there. The rules of an update that follow are
 the simple ontology's.
 
 One of KG_sparql_full's changes to the message before the first turn is not here: its filter on the query examples
@@ -155,8 +159,11 @@ The files of an episode, beside the pipeline's build:
 | `<build>/simple.edit_NNN/` | one kept edit of the simple graph: `graph.ttl`, which GraphDB loads, `update.rq`, `delta.nt` and a manifest |
 | `<build>/simple.edit_NNN/compiled/graph.ttl` | written at the apply only: the same edit as the compiler reads it |
 
+`<build>` is the build before the first turn, then the build after each application that changed the network
+(`<first build>.after_change_N`), whose simple graph is the model's next copy.
+
 `apply_graph_to_network` compiles `compiled/graph.ttl` against `<build>/*.ttl` with KG_sparql_full's compiler, once the
-seals of the simple graphs and of the build are checked. The whole difference from the episode's first graph is
+seals of the simple graphs and of the build are checked. The whole difference from the graph the copy started from is
 written each time, so an edit the model undid leaves nothing behind. The compiler names baseV2 nodes in its refusals:
 [graph_management/wording.py](graph_management/wording.py) says them as the model reads them
 (`d:firewall:eth1.100 :addresses`, not `:L3Interface_firewall_eth1_100 :interfaceAddress`). The commands are never

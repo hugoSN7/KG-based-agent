@@ -465,15 +465,19 @@ def test_the_prompt_reads_the_graph_in_sparql_and_names_no_read_tool():
 
 def test_the_prompt_validates_before_the_first_query_and_again_after_the_apply():
     """`lab_connectivity` names no endpoint: the pairs that fail come from execute_validation alone, so the prompt asks
-    for it first (3.2.0), and again once the graph is applied."""
+    for it first (3.2.0), and again once the graph is applied; it applies only once the repair is believed done, and
+    again only when that validation shows the fault is still there (4.0.0)."""
     prompt = (ROOT / "sut" / "KG_sparql_full" / "prompts" / "default.txt").read_text()
     changing = prompt.split("\n# Changing the graph\n")[1].split("\n# Ontology\n")[0]
     steps = re.findall(r"^\d\. (.+)$", changing, re.M)
-    assert [line[:1] for line in re.findall(r"^\d\. .+$", changing, re.M)] == list("123456")
+    assert [line[:1] for line in re.findall(r"^\d\. .+$", changing, re.M)] == list("1234567")
     assert "before your first query, call `execute_validation`" in steps[0]
     assert "public_success_criteria" in steps[0] and "`lab_connectivity`" in steps[0]
     assert steps[1].startswith("Find the fault with queries, starting from what failed")
-    assert "again with `execute_validation`" in steps[-1]
+    assert "only once your graph holds every change you believe the repair needs, not after each write" in steps[4]
+    assert "again with `execute_validation`" in steps[5]
+    assert steps[6].startswith("Only if the validation shows the fault is still there") and "apply again" in steps[6]
+    assert "once" not in changing.split("\n1. ", 1)[0]
 
 
 def test_every_past_turn_goes_back_with_its_reasoning(tmp_path, store, words_index):

@@ -388,7 +388,7 @@ def test_the_prompt_reads_the_graph_in_sparql_in_the_simple_ontology():
     assert not any(name in prompt for name in ("get_running_config", "get_state", "get_object", "get_topology"))
 
 
-def test_the_prompt_changes_the_graph_then_applies_it_once():
+def test_the_prompt_changes_the_graph_then_applies_it():
     """KG_sparql_full's steps, word for word; the rules of an update are the simple ontology's."""
     prompt = (ROOT / "sut" / "KG_sparql_simple" / "prompts" / "default.txt").read_text()
     full = (ROOT / "sut" / "KG_sparql_full" / "prompts" / "default.txt").read_text()
@@ -397,7 +397,7 @@ def test_the_prompt_changes_the_graph_then_applies_it_once():
     def steps(text):
         return [line for line in text.splitlines() if re.match(r"\d\. ", line)]
 
-    assert len(steps(section)) == 6 and steps(section) == steps(theirs)
+    assert len(steps(section)) == 7 and steps(section) == steps(theirs)
     rules = section.split("\nAn update:\n", 1)[1]
     assert all(key in rules for key in ("`:id`", "`:device`", ":rules", "`:ip_forwarding`", "`:admin_status`"))
     # Nothing of the pipeline's ontology, nor of the device tools it had before 3.0.0.

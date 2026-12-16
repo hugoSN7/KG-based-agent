@@ -50,9 +50,11 @@ APPLY_OUTCOMES = (
     "device_failed",      # sent, and the platform reported a failure (compensated when it could be)
     "previewed",          # a dry run that compiled
     "compiler_refused",   # the compiler refused the edits: `kinds` says why
-    "nothing_new",        # the edited graph differs from the first one in no configuration fact
-    "not_edited",         # no write was kept: the graph is the one built before the first turn
-    "already_applied",    # the episode's one application was made
+    "nothing_new",        # the edited graph differs from the graph it started from in no configuration fact
+    "not_edited",         # no write was kept on the graph it started from, or none since a device failed the same
+    "already_applied",    # every application the episode allows was made
+    "not_validated",      # no execute_validation since the last application that changed the network
+    "not_rebuilt",        # the graph is not yet, or could not be, rebuilt from the devices after an application
     "no_graph",           # no graph was loaded to apply
     "evidence_failed",    # the devices could not be read just before the compilation
     "ani_refused",        # the ANI refused the transaction before any device saw it (its interaction limit)
@@ -79,8 +81,9 @@ PREDICATE_REASON = {
     ":dhcp_range_high": "the compiler writes no DHCP range",
 }
 
-#: What the graph the apply compares with is, as a problem names it.
-REFERENCE = "the graph built before your first turn"
+#: What the graph the apply compares with is, as a problem names it: built before the first turn, or rebuilt from the
+#: devices after the last application that changed the network (the apply tool's description says which).
+REFERENCE = "the graph you started from"
 
 
 def short(text: Any) -> str:

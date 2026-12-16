@@ -13,8 +13,9 @@ an update is evaluated:
    caller's `load`, `GraphDB.load`: emptied, sent, its size checked). When the load fails, the previous directory is
    loaded again and nothing is kept.
 
-What the model's graph says that the first one does not is `pending`, node by node. Once the graph is applied to the
-network, the copy is sealed too (`sealed`): no update is run after the one application of an episode.
+What the model's graph says that the first one does not is `pending`, node by node. Once an application changed the
+network, the copy is sealed too (`sealed`): it takes no update, and the graph rebuilt from the devices becomes the
+model's next copy, a new `WorkingGraph` whose first graph it is (the subject's `load_graph`).
 """
 from __future__ import annotations
 

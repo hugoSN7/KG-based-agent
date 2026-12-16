@@ -237,8 +237,8 @@ only. The model edits the graph in SPARQL and applies it once. Their report adds
 | `graph_tool_access` | The tool sets handed to the model, and `graph_only: true`: `update_config`, `update_object` and `rollback_config` were not offered. |
 | `graph_writes` | Every `execute_sparql_update`: calls, kept, refusals by kind (`refused_by_kind`), and the history. |
 | `graph_validation` | The structural check of the writes: its baseline, one entry per write judged (`rounds`), and the violations the refused writes would have added (`checks.shacl`, `checks.owl`). |
-| `graph_apply` | Every `apply_graph_to_network` call, previews included: outcome, kinds of a refusal, plan size; `one_shot` says whether the episode's one application was used, with its transaction. |
-| `scenario_graphs` | Where the episode's graphs were written: the first one, each kept edit, the one applied, and the rebuilds. |
+| `graph_apply` | Every `apply_graph_to_network` call, previews included: outcome, kinds of a refusal, plan size; `applications` gives the episode's limit, how many were used, and each transaction sent with the graph it was compared with (`one_shot`, the one application, until KG_sparql_full 4.0.0 and KG_sparql_simple 4.0.0, 2026-12-16). |
+| `scenario_graphs` | Where the episode's graphs were written: the first one, each kept edit, each one applied (a list since 4.0.0), and the rebuilds. |
 
 The application that was sent is the row in `ani_operations` that carries the ANI's `update_config` answer
 (`category: mutation`). Its changes are in `device_changes`, and the rollback after a failure is a row of its own
