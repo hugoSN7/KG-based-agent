@@ -120,3 +120,25 @@ def test_it_reads_its_own_settings(monkeypatch):
     monkeypatch.setenv("LANGCHAIN_AGENT_V2_MAX_CONTEXT_CHARS", "4096")
     assert FullBaselineConfig.from_env().max_context_chars == 2048
     assert (FullBaselineConfig().keep_recent_reads, FullBaselineConfig().keep_recent_read_chars) == (10, None)
+
+
+def test_every_past_turn_goes_back_with_its_reasoning_as_in_the_sparql_subjects(tmp_path):
+    # Since 1.2.0 (2026-12-16): until then the last 3 alone, where the SPARQL subjects it is compared with send all.
+    from langchain_core.messages import HumanMessage
+
+    from sut.common.messages import REASONING_KEY
+    from sut.KG_sparql_full.agent import KGSparqlFullAgent
+    from sut.KG_sparql_simple.agent import KGSparqlSimpleAgent
+
+    assert (FullBaselineAgent.reasoning_turns_sent_back is KGSparqlFullAgent.reasoning_turns_sent_back
+            is KGSparqlSimpleAgent.reasoning_turns_sent_back is None)
+    config = FullBaselineConfig(model="openai/served-model", api_base="http://127.0.0.1:9/v1", api_key="k",
+                                artifact_directory=str(tmp_path))
+    agent = FullBaselineAgent(config, ani=FakeANI())
+    history = [HumanMessage("repair")] + [
+        AIMessage(content="", additional_kwargs={"reasoning_content": f"think {index}"}) for index in range(6)]
+    dicts, _params = agent._model()._create_message_dicts(history, None)
+    assert [message.get(REASONING_KEY) for message in dicts if message["role"] == "assistant"] == [
+        f"think {index}" for index in range(6)]
+    report = agent._report(None, None, 1.0, 0.0, None)
+    assert report["execution"]["model_parameters"]["reasoning_turns_sent_back"] == "all"

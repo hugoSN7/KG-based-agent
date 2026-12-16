@@ -2,7 +2,8 @@
 
 The model reads the network through its whole views only (`get_topology_simple`, `get_state`,
 `get_running_config`): there is no read of one named object. The prompt is v2's, word for word,
-`# Configuration compliance` included (since 1.1.0, 2026-11-21), as in the other step-back subjects. Everything else is
+`# Configuration compliance` included (since 1.1.0, 2026-11-21), as in the other step-back subjects. Since 1.2.0
+(2026-12-16), every past turn goes back to the model with its reasoning, as in the SPARQL subjects. Everything else is
 `langchain_agent_v2`'s: the other tools and their text, the rule on older reads, the record. A
 `get_object` call the model writes anyway is refused before any tool runs and filed as not
 dispatched, as a call to any tool the surface lacks (`FileRefusedCalls`).
@@ -42,9 +43,15 @@ class FullBaselineANIAdapter(PlainANIAdapter):
 class FullBaselineAgent(LangChainAgentV2):
     identity = "full_baseline"
     #: 1.1.0 (2026-11-21, Hugo): the prompt has `# Configuration compliance`, as every repair prompt.
-    version = "1.1.0"
+    #: 1.2.0 (2026-12-16, Hugo): every past turn goes back to the model with its reasoning
+    #: (`reasoning_turns_sent_back`), as in KG_sparql_full (3.2.0) and KG_sparql_simple (2.1.0), which it is compared
+    #: with. Until then, the last 3 alone.
+    version = "1.2.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = FullBaselineANIAdapter
+    #: Every turn's, as the SPARQL subjects: with the last 3 turns' alone, what a thinking model had concluded
+    #: earlier was in neither what this subject was sent nor what they were, and the comparison would measure that.
+    reasoning_turns_sent_back: ClassVar[int | None] = None
 
     def __init__(
         self,
