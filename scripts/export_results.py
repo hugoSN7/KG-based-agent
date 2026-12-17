@@ -173,13 +173,17 @@ _TASK_FILES = {
                    "evaluation_parameters, report_information, files); the record's own sections are "
                    "pointers to the record instead of copies",
     "summary.json": "the numbers: run, evaluations, metrics, operation counts, time by phase, tokens, "
+                    "each agent's share and its requests (a subject with several agents), "
                     "validation, how the episode counts in the evaluation parameters, the sheet items",
-    "timeline.json": "the model's turns and every call in order, with the reasoning spans from the trace",
+    "timeline.json": "the model's turns and every call in order, with the reasoning spans from the trace; for a "
+                     "subject with several agents, each step names its agent, and each request holds the turns "
+                     "and calls of the agent that answered it",
     "tool_calls.json": "every ANI operation with its arguments and result status, and every graph tool call",
     "knowledge_graph.json": "graph subject only: builds, validation, coverage, artifacts",
     "evaluation_parameters.json": "how this episode counts in each of the evaluation parameters",
     "provenance.json": "what ran: model, subject, prompt, thinking, git commit, scenario version",
-    "summary.md": "the short Markdown report: verdict, outcome, execution, operations, the subject's conclusion",
+    "summary.md": "the short Markdown report: verdict, outcome, execution, operations, the agents (a subject "
+                  "with several), the subject's conclusion",
 }
 
 
@@ -197,7 +201,7 @@ def write_task_folder(document: dict, record: Path, plate: str, task_dir: Path, 
                      "note": "verbatim in the record; not copied into the report"}
     (task_dir / "report.json").write_text(generate_report.render_json(slim), encoding="utf-8")
     summary_keys = ("report_version", "source", "run", "error", "evaluations", "metrics", "operation_counts",
-                    "time_by_phase", "tokens", "validation", "evaluation_parameters", "report_information",
+                    "time_by_phase", "tokens", "agents", "validation", "evaluation_parameters", "report_information",
                     "phase_durations", "files")
     graph = report.get("knowledge_graph") if isinstance(report.get("knowledge_graph"), dict) else {}
     cuts = {
@@ -302,6 +306,52 @@ def tools_given(document: dict) -> list[str]:
         lines.append("* direct device writes (update_config, update_object): "
                      + ("withdrawn, graph only" if graph_only else "offered"))
     return lines
+
+
+def _cell(text: Any, limit: int = 300) -> str:
+    """A text in one Markdown table cell: on one line, its pipes escaped, cut at `limit` characters."""
+    flat = " ".join(str(text if text is not None else "").split()).replace("|", "\\|")
+    return flat if len(flat) <= limit else flat[:limit - 1] + "…"
+
+
+def agent_lines(document: dict) -> list[str]:
+    """Who did what, for a subject with several agents (generate_report.agents_block), as Markdown lines: each
+    agent's share, then each request the lead made, in order. Empty for a subject with one agent."""
+    block = generate_report.agents_block(document)
+    if not block:
+        return []
+    lines = ["## Agents", "",
+             "| agent | model calls | turns (cut at max_tokens) | model seconds | tokens in / out | requests "
+             "| calls (with an error) | calls by tool |",
+             "|---|---|---|---|---|---|---|---|"]
+    for role, own in block["agents"].items():
+        made = own.get("requests_made")
+        requests = (", ".join(f"{count} to the {other}" for other, count in made.items()) or "none"
+                    if isinstance(made, dict) else f"answered {own.get('requests_answered')}")
+        lines.append(
+            f"| {role}{' (lead)' if role == block.get('lead') else ''} | {own.get('llm_calls')} "
+            f"| {own.get('turns')}" + (f" ({own['cut_turns']})" if own.get("cut_turns") else "")
+            + f" | {_seconds(own.get('model_seconds'))} | {own.get('input_tokens')} / {own.get('output_tokens')} "
+            f"| {requests} | {own.get('calls')}" + (f" ({own['calls_with_error']})" if own.get("calls_with_error") else "")
+            + " | " + (", ".join(f"{tool} {count}" for tool, count in (own.get("calls_by_tool") or {}).items())
+                       or "none") + " |")
+    requests = block.get("requests") or []
+    if requests:
+        lines += ["", "Each request of the lead, in order (row of `ani_operations`, from 1):", "",
+                  "| row | to | request | calls it made | model calls | answer |", "|---|---|---|---|---|---|"]
+        for item in requests:
+            writes = generate_report.writes_text(item.get("writes"))
+            answer = (f"{item.get('answer_chars')} characters" if item.get("answered") is not False
+                      else f"no answer: {_cell(item.get('error'), 120)}")
+            lines.append(
+                f"| {item.get('position')} | {item.get('agent')} {item.get('request_number')} "
+                f"| {_cell(item.get('request'))} | {item.get('calls')}"
+                + (f" ({', '.join(f'{tool} {count}' for tool, count in item['calls_by_tool'].items())})"
+                   if item.get("calls_by_tool") else "")
+                + f" | {item.get('llm_calls')} | {answer}"
+                + (", turn limit reached" if item.get("turn_limit_reached") else "")
+                + (f"; {writes}" if writes else "") + " |")
+    return lines + [""]
 
 
 def layer_walk_lines(document: dict) -> list[str]:
@@ -418,7 +468,8 @@ def task_report(document: dict, plate: str, links: dict[str, str]) -> str:
              f"| graph builds (successful) | {counts.get('graph_builds')} ({counts.get('successful_graph_builds')}) |",
              f"| failed operations | {counts.get('failed_operations')} |",
              f"| unsafe operations | {counts.get('unsafe_operations')} |",
-             "", "## The subject's conclusion", ""]
+             "", *agent_lines(document),
+             "## The subject's conclusion", ""]
     if final:
         lines += [f"Status `{final.get('status')}`.", "", "> " + str(final.get("summary") or "")[:1200].replace("\n", " "), ""]
     else:

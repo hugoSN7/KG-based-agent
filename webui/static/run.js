@@ -10,11 +10,14 @@ const PANES = {
   sut: document.getElementById("log-sut"),
 };
 const state = document.getElementById("state");
+// The subject's lines again, by the agent that made them, for a subject with several (sut_log.js).
+const agents = new AgentPanes(document.getElementById("agents"));
 
 function append(line, source) {
   // An unnamed line is the launcher's: it is the only voice that is not a
   // process, so a line with nothing to attribute it to belongs there.
   appendLogLine(PANES[source] || PANES.launcher, line, source);
+  if (source === "sut") agents.route(line);
 }
 
 function setState(name) {

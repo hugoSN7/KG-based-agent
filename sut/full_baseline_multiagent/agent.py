@@ -58,6 +58,7 @@ from pydantic import Field
 
 from benchmarks.platforms.containerlab import MANAGEMENT_PLANE_RULE, ANIRequestError, ContainerLabANI
 from benchmarks.platforms.containerlab.ani import SESSION_COMMANDS, SUPPORTED_WRITE_KINDS
+from benchmarks.platforms.containerlab.safety import validate_linux_config_command
 from sut.common.ani_report import SUBMISSION_OPERATION, device_changes_from_ani_result, operation_summary
 from sut.common.langchain.baseline_tools import ANIArguments, ExecutionBudgetExceeded
 from sut.common.langchain.delegation import (ORCHESTRATOR, READER, REQUEST_LEAD, WRITER, DelegateSpec,
@@ -155,6 +156,11 @@ STAGE_EXAMPLES: list[tuple[str, dict[str, Any]]] = [
     ("Arista EOS, VLAN 998 replaced", {"target": "node1",
                                        "commands": ["interface Ethernet99", "switchport access vlan 999"],
                                        "rollback_commands": ["interface Ethernet99", "switchport access vlan 998"]}),
+    # Not v2's: the path VyOS 1.4 and later (the lab's 1.5) give a ruleset, `firewall ipv4 name`.
+    ("VyOS, a firewall rule added", {
+        "target": "node1", "commands": ["set firewall ipv4 name POLICY-A rule 30 action accept",
+                                        "set firewall ipv4 name POLICY-A rule 30 source address 192.0.2.0/24"],
+        "rollback_commands": ["delete firewall ipv4 name POLICY-A rule 30"]}),
     ("Linux, the route via 198.51.100.1 replaced", {
         "target": "node1", "commands": ["ip route replace default via 192.0.2.1 dev eth9"],
         "rollback_commands": ["ip route replace default via 198.51.100.1 dev eth9"]}),
@@ -285,6 +291,43 @@ def resolve_target(target: str, ani: Any) -> tuple[str, str | None]:
     if node.kind not in SUPPORTED_WRITE_KINDS:
         return name, f"unsupported write platform {node.kind!r} for target {node.name!r}"
     return node.name, None
+
+
+def target_kind(target: str, ani: Any) -> str | None:
+    """The platform of the lab node `target` names (`resolve_target`'s name), or None: no such node, or an ANI that
+    exposes no lab."""
+    lab = lab_nodes(ani)
+    node = lab[1].get(target) if lab is not None else None
+    return node.kind if node is not None else None
+
+
+#: What a Linux host takes, said once under the refusals of a Linux change (`linux_problems`).
+LINUX_CHANGE = ("on a Linux host, a change is one `ip link set` (an interface's admin state or MTU), `ip address`, "
+                "`ip route` or `tc` command, and its undo one such command: no other program, such as "
+                "sysctl, iptables or nft, and a repair of several commands is several changes")
+
+
+def linux_problems(commands: list[str], rollback_commands: list[str]) -> list[str]:
+    """Why the ANI would refuse a Linux host's change before any device runs it, as `update_config` checks one: each
+    command and each undo in its Linux grammar (`validate_linux_config_command`: `ip link set`, `ip address`,
+    `ip route` or `tc`, in the forms its compiler can compensate), and one command each (`_validate_batch_atomicity`,
+    a Linux host having no configuration session). A command `command_problem` already refuses is not checked again.
+
+    Before 1.2.0 such a change was staged and previewed, and only the apply refused it: a `sysctl` (wan-edge's
+    forwarding, campaign_test_baseline_multi_suite-20261217T091953Z) reached the orchestrator as a refused batch
+    instead of the writer as a refused change, which KG_sparql_full_multiagent's writer gets at its write."""
+    problems = []
+    for label, batch in (("command", commands), ("rollback command", rollback_commands)):
+        if len(batch) > 1:
+            problems.append(f"{len(batch)} {label}s for one Linux change")
+        for command in batch:
+            if command_problem(command):
+                continue
+            try:
+                validate_linux_config_command(command)
+            except ValueError as exc:
+                problems.append(f"{label} {command!r}: {exc}")
+    return problems + [LINUX_CHANGE] if problems else []
 
 
 def network_changed(result: dict[str, Any]) -> bool:
@@ -524,6 +567,8 @@ class FullBaselineMultiAgentANIAdapter(DelegatingAdapterMixin, _baseline.FullBas
         problems += [f"{label} {command!r}: {problem}" for label, batch in (("command", commands),
                                                                            ("rollback command", rollback_commands))
                      for command in batch if (problem := command_problem(command))]
+        if target_kind(target, self.ani) == "linux":
+            problems += linux_problems(commands, rollback_commands)
         if problems:
             return {"ok": False, "staged": False, "error": "Not staged: " + "; ".join(problems)}
         item = {"number": self._next_number, "target": target, "commands": list(commands),
@@ -777,7 +822,17 @@ class FullBaselineMultiAgent(DelegatingAgentMixin, _baseline.FullBaselineAgent):
     #: apply (campaign_multi_agent-20261216T140445Z: `VyOS firewall`, `vyos-firewall`). Each agent's first message
     #: names the lab's nodes (`NODES_LEAD`; the orchestrator's after the task, `LabNodesMessage`), as each of
     #: KG_sparql_full_multiagent's agents reads the devices of its graph.
-    version = "1.1.0"
+    #: 1.2.0 (2026-12-17, Hugo): the prompts say what KG_sparql_full_multiagent's say of its graph. The orchestrator
+    #: and the reader learn what the reads show on each platform: a Linux host's addresses, links, routes, tc and
+    #: sockets, never its sysctl or its packet filter (in campaign_test_baseline_multi_suite-20261217T091953Z, four
+    #: requests, one of 40 reads, sought wan-edge's ip_forward). The writer learns that a VyOS or SR Linux command
+    #: names every level of its line's path, and the reader quotes them all (two of three episodes spent an
+    #: application on `set firewall name` for VyOS 1.5's `firewall ipv4 name`), and what a Linux host accepts:
+    #: `ip link set`, `ip address`, `ip route`, `tc`. A VyOS firewall rule joins the staging examples. The task's
+    #: `success_criteria` reads as KG_sparql_full's. A change for a Linux host is staged only in the ANI's Linux
+    #: grammar, one command and one undo (`linux_problems`), as the apply would check it: refused at the staging, the
+    #: writer reads why, as KG_sparql_full_multiagent's writer reads a write the compiler cannot make.
+    version = "1.2.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = FullBaselineMultiAgentANIAdapter
     base_subject_dir = Path(_baseline.__file__).resolve().parent

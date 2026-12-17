@@ -73,6 +73,19 @@ a SPARQL query's rows as a table, any other JSON one line per field
 (`sut/common/ani_report.py`, `answer_lines`). The whole prompts and responses
 stay in the trace file the run's folder keeps (`traces/`).
 
+A subject with several agents (full_baseline_multiagent, KG_sparql_full_multiagent,
+KG_sparql_simple_multiagent) also shows its lines in one frame per agent, under the
+two columns (`templates/_agent_panes.html`, `AgentPanes` in `static/sut_log.js`). The
+lines come from the subject's log. A reader's or a writer's model line carries the
+agent's name (`SUT model response [reader]`), and the orchestrator's carry none. An
+action line names its agent (`action 4. reader [read] ...`). The lines under a line (a
+tool's answer, the model's words) go with it. Each frame's title counts that agent's
+model turns and actions. The frames stay hidden until a task names an agent, so a
+subject with one agent never shows them. The orchestrator's first turns, which name
+nobody, are held back until its first action names it. In a campaign, each new task is
+marked in the frames. Lines no agent made (the server's, the task, the summary at the
+end of the episode) stay in the subject's pane only.
+
 One run at a time, counting both pages: a launch while an episode or an
 campaign is in flight is refused, not queued, because both would deploy and
 mutate the same containerlab lab. The interlock is one registry rather than one

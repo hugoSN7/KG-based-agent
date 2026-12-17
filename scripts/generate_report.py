@@ -460,6 +460,10 @@ TRACE_MODEL_TITLE = "SUT raw model message"
 #: `reasoning_content`) under "SUT model response".
 TRACE_MODEL_TITLES = (TRACE_MODEL_TITLE, "SUT model response")
 REASONING_FIELDS = ("reasoning_content", "reasoning", "thinking")
+#: The title of a model message of an agent the task does not reach, for a subject with several
+#: (`SUT model response [reader]`, sut/common/langchain/delegation.py `_labelled_trace`): its payload names the agent
+#: and its request, and its `turn` is the turn within that request.
+AGENT_MESSAGE_TITLE = re.compile(r"^SUT model response \[([^\]]+)\]$")
 
 
 def _call_names(calls: Any) -> list[str]:
@@ -511,7 +515,7 @@ def read_trace(reference: Any) -> dict[str, Any]:
     made with tracing off, and the timeline still has every turn's timing without it.
     """
     record: dict[str, Any] = {"path": str(reference) if reference else None,
-                              "available": False, "messages": []}
+                              "available": False, "messages": [], "agent_messages": []}
     if not reference:
         record["reason"] = "the result records no trace file"
         return record
@@ -523,6 +527,9 @@ def read_trace(reference: Any) -> dict[str, Any]:
         record["reason"] = "the trace file no longer exists"
         return record
     messages = []
+    # The other agents' messages, for a subject with several: apart, since the turns of `messages` are the
+    # orchestrator's, which `thinking_step` finds by their position.
+    agent_messages = []
     try:
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
@@ -531,10 +538,18 @@ def read_trace(reference: Any) -> dict[str, Any]:
                 entry = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if not isinstance(entry, Mapping) or entry.get("title") not in TRACE_MODEL_TITLES:
+            if not isinstance(entry, Mapping):
                 continue
             payload = entry.get("payload")
             payload = payload if isinstance(payload, Mapping) else {}
+            labelled = AGENT_MESSAGE_TITLE.match(str(entry.get("title") or ""))
+            if labelled:
+                agent_messages.append({**trace_message("SUT model response", payload),
+                                       "agent": str(payload.get("agent") or labelled.group(1)),
+                                       "request": payload.get("request")})
+                continue
+            if entry.get("title") not in TRACE_MODEL_TITLES:
+                continue
             messages.append(trace_message(entry.get("title"), payload))
     except OSError as exc:
         record["reason"] = f"{type(exc).__name__}: {exc}"
@@ -542,6 +557,7 @@ def read_trace(reference: Any) -> dict[str, Any]:
     record["available"] = True
     record["path"] = str(path)
     record["messages"] = messages
+    record["agent_messages"] = agent_messages
     return record
 
 
@@ -784,6 +800,106 @@ def nest_delegated(steps: list[dict[str, Any]], operations: list[Mapping[str, An
     return ordered
 
 
+def lead_agent(operations: list[Mapping[str, Any]]) -> str | None:
+    """The agent the task reaches, for a subject with several: the one that filed the requests to the others
+    (`delegations_of`). None for a subject with one agent."""
+    requests = delegations_of(operations)
+    if not requests:
+        return None
+    return str(operations[requests[0][0]].get("agent") or "orchestrator")
+
+
+def agent_turns(execution: Mapping[str, Any], lead: str | None) -> dict[str, list[Mapping[str, Any]]]:
+    """Each agent's turns, the lead's first: the lead's are `execution.model_turns`, each other agent's its
+    `execution.agents.<agent>.model_turns`, each with its request and its turn within it (`turn_in_request`)."""
+    turns = {lead or "orchestrator": [item for item in (execution.get("model_turns") or []) if isinstance(item, Mapping)]}
+    agents = execution.get("agents") if isinstance(execution.get("agents"), Mapping) else {}
+    for role, block in agents.items():
+        if role != lead and isinstance(block, Mapping):
+            turns[str(role)] = [item for item in (block.get("model_turns") or []) if isinstance(item, Mapping)]
+    return turns
+
+
+def request_details(delegation: Mapping[str, Any], asked: Mapping[str, Any] | None) -> dict[str, Any]:
+    """What a request to another agent was, from its row's `delegation` and the record's `delegations`: the agent
+    and its request's number, the request and the answer (the record keeps its first 4,000 characters), and what the
+    request cost that agent."""
+    asked = asked or {}
+    return {"agent": delegation.get("agent"), "request_number": delegation.get("request_number"),
+            "request": asked.get("request"), "answer": asked.get("answer"), "answer_chars": asked.get("answer_chars"),
+            "answered": asked.get("ok"), "error": asked.get("error"), "llm_calls": delegation.get("llm_calls"),
+            "model_seconds": delegation.get("model_seconds"),
+            "turn_limit_reached": delegation.get("turn_limit_reached"), "writes": delegation.get("writes")}
+
+
+def agent_thinking_step(role: str, turn: Mapping[str, Any], within: str,
+                        messages: Mapping[tuple, Mapping[str, Any]]) -> dict[str, Any]:
+    """One turn of an agent the task does not reach, inside the request it answers, with its words when the trace
+    kept them."""
+    message = messages.get((role, turn.get("request"), turn.get("turn_in_request"))) or {}
+    return {
+        "type": "thinking", "agent": role, "request": turn.get("request"), "turn": turn.get("turn_in_request"),
+        "turn_of_agent": turn.get("turn"), "seconds": turn.get("seconds"), "kind": turn.get("kind"),
+        "tool_calls": list(turn.get("tool_calls") or []), "content_chars": turn.get("content_chars"),
+        "finish_reason": turn.get("finish_reason"), "text": message.get("text"), "reasoning": message.get("reasoning"),
+        "error": turn.get("error"), "within": within, "delegated": True,
+    }
+
+
+def with_agents(steps: list[dict[str, Any]], operations: list[Mapping[str, Any]], execution: Mapping[str, Any],
+                trace: Mapping[str, Any], delegations: Any) -> list[dict[str, Any]]:
+    """The timeline of a subject with several agents, each step naming the agent that made it: the lead's turns
+    (`agent`), each request with what was asked and answered (`delegation`), and under it the turns of the agent that
+    answered it, each before the calls it made (its `operations`), as the lead's turns stand before theirs. Their
+    turns are timed inside the request, as their calls are (`delegated_rows`)."""
+    lead = lead_agent(operations)
+    if lead is None:
+        return steps
+    turns_of: dict[tuple, list[Mapping[str, Any]]] = {}
+    for role, turns in agent_turns(execution, lead).items():
+        if role != lead:
+            for turn in turns:
+                turns_of.setdefault((role, turn.get("request")), []).append(turn)
+    messages = {(item.get("agent"), item.get("request"), item.get("turn")): item
+                for item in (trace.get("agent_messages") or []) if isinstance(item, Mapping)}
+    asked = {item["index"]: item for item in (delegations or [])
+             if isinstance(item, Mapping) and isinstance(item.get("index"), int)}
+    ordered: list[dict[str, Any]] = []
+    index = 0
+    while index < len(steps):
+        step = steps[index]
+        index += 1
+        if step.get("type") == "thinking":
+            ordered.append({**step, "agent": step.get("agent") or lead})
+            continue
+        position = step.get("position")
+        row = operations[position - 1] if isinstance(position, int) and 0 < position <= len(operations) else {}
+        delegation = row.get("delegation") if isinstance(row.get("delegation"), Mapping) else None
+        if step.get("within") or delegation is None:
+            ordered.append(step)
+            continue
+        ordered.append({**step, "delegation": request_details(delegation, asked.get(position - 1))})
+        calls = []
+        while index < len(steps) and steps[index].get("type") == "call" and steps[index].get("delegated"):
+            calls.append(steps[index])
+            index += 1
+        role = str(delegation.get("agent") or "agent")
+        for turn in turns_of.get((role, delegation.get("request_number")), []):
+            ordered.append(agent_thinking_step(role, turn, step["tool"], messages))
+            claimed = {item for item in (turn.get("operations") or []) if isinstance(item, int)}
+            ordered.extend(call for call in calls if call.get("position") in claimed)
+            calls = [call for call in calls if call.get("position") not in claimed]
+        ordered.extend(calls)
+    return ordered
+
+
+def cut_turns_of(turns: list[Mapping[str, Any]]) -> int | None:
+    """How many turns were cut at max_tokens; None when none of them records its finish_reason (before
+    2026-10-27)."""
+    finishing = [turn for turn in turns if "finish_reason" in turn]
+    return sum(1 for turn in finishing if turn.get("finish_reason") == "length") if finishing else None
+
+
 def timeline(payload: Mapping[str, Any], trace: Mapping[str, Any]) -> dict[str, Any]:
     """The episode in order: each turn of thinking, then the calls that turn issued.
 
@@ -832,9 +948,12 @@ def timeline(payload: Mapping[str, Any], trace: Mapping[str, Any]) -> dict[str, 
         if positions:
             emit_calls_through(max(positions))
     emit_calls_through(len(operations))
-    steps = nest_delegated(nest_self_issued(steps), operations)
+    steps = with_agents(nest_delegated(nest_self_issued(steps), operations), operations, execution, trace,
+                        sut_result.get("delegations"))
     for index, step in enumerate(steps, start=1):
         step["step"] = index
+    lead = lead_agent(operations)
+    by_agent = agent_turns(execution, lead) if lead else {}
 
     timed = [turn for turn in turns if isinstance(turn.get("seconds"), (int, float))]
     thinking_seconds = round(sum(turn["seconds"] for turn in timed), 3) if timed else None
@@ -858,6 +977,10 @@ def timeline(payload: Mapping[str, Any], trace: Mapping[str, Any]) -> dict[str, 
         "turns_source": turns_source,
         "cut_turns": (sum(1 for turn in finishing if turn.get("finish_reason") == "length")
                       if finishing else None),
+        # For a subject with several agents, each one's: `turns` and `cut_turns` are the lead's.
+        **({"turns_by_agent": {role: len(turns) for role, turns in by_agent.items()},
+            "cut_turns_by_agent": {role: cut_turns_of(turns) for role, turns in by_agent.items()}}
+           if by_agent else {}),
         "seconds": {
             # None, not 0, when the subject recorded no turn timing (the baseline before
             # 2026-09-16): an unmeasured quantity must not read as an absent one.
@@ -1080,6 +1203,8 @@ def report_document(payload: Mapping[str, Any], source_path: Path, source_bytes:
         "operation_counts": operation_count_block(payload, digest),
         "time_by_phase": time_by_phase(payload, steps),
         "tokens": tokens_block(payload),
+        # Each agent's share, for a subject with several; None for one.
+        "agents": agents_block(payload),
         "validation": validation_block(payload, digest),
         "evaluation_parameters": evaluation_parameter_facts(payload),
         "device_configurations": device_configuration_summary(payload),
@@ -1192,6 +1317,93 @@ def time_by_phase(payload: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[
     if by_agent is not None:
         split["reflection_by_agent"] = by_agent
     return split
+
+
+def request_rows(operations: list[Mapping[str, Any]], delegations: Any) -> list[dict[str, Any]]:
+    """Each request the lead made to another agent, in order: its row (`position`, from 1), the agent and its request's
+    number, the request (the record keeps its first 4,000 characters), the calls that agent made for it, by tool, its
+    model calls and seconds, how long its answer was, and what a writer's request left (`writes`)."""
+    asked = {item["index"]: item for item in (delegations or [])
+             if isinstance(item, Mapping) and isinstance(item.get("index"), int)}
+    rows = []
+    for index, delegation in delegations_of(operations):
+        made = [operations[position] for position in (delegation.get("operations") or [])
+                if isinstance(position, int) and 0 <= position < len(operations) and position != index
+                and not operations[position].get("source")]
+        by_tool: dict[str, int] = {}
+        for item in made:
+            tool = str(item.get("operation") or "")
+            by_tool[tool] = by_tool.get(tool, 0) + 1
+        details = request_details(delegation, asked.get(index))
+        rows.append({
+            "position": index + 1, "agent": details["agent"], "request_number": details["request_number"],
+            "request": details["request"] if details["request"] is not None else (
+                (operations[index].get("arguments") or {}).get("request")
+                if isinstance(operations[index].get("arguments"), Mapping) else None),
+            "calls": len(made), "calls_with_error": sum(1 for item in made if item.get("error")),
+            "calls_by_tool": by_tool, "llm_calls": details["llm_calls"], "model_seconds": details["model_seconds"],
+            "answer_chars": details["answer_chars"], "answered": details["answered"], "error": details["error"],
+            "turn_limit_reached": details["turn_limit_reached"], "writes": details["writes"],
+        })
+    return rows
+
+
+def agents_block(payload: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Each agent's share of the episode, for a subject with several (full_baseline_multiagent, the multi-agent SPARQL
+    subjects); None for a subject with one.
+
+    Its model calls, tokens and model seconds are the subject's own counts (`execution.agents`). Its turns are those
+    `agent_turns` gives, the ones cut at max_tokens among them. Its calls are the rows of `ani_operations` it made
+    (`agent`), by tool and by category, the rows a call made on its own behalf (`source`) left out as everywhere
+    else; a call with an error is one the surface refused or that failed, not a validation that found the fault. The
+    lead's requests are those it made to each agent; another agent's, those it answered. `requests` lists them in
+    order: to whom, what was asked, the calls the request made, by tool, and what it left (`request_rows`).
+    """
+    sut_result = payload.get("sut_result") if isinstance(payload.get("sut_result"), Mapping) else {}
+    execution = sut_result.get("execution") if isinstance(sut_result.get("execution"), Mapping) else {}
+    agents = execution.get("agents") if isinstance(execution.get("agents"), Mapping) else {}
+    operations = [item if isinstance(item, Mapping) else {} for item in (sut_result.get("ani_operations") or [])]
+    lead = lead_agent(operations)
+    if lead is None:
+        return None
+    turns_by_agent = agent_turns(execution, lead)
+    asked: dict[str, int] = {}
+    for _, delegation in delegations_of(operations):
+        role = str(delegation.get("agent") or "agent")
+        asked[role] = asked.get(role, 0) + 1
+    block: dict[str, Any] = {}
+    # The agents the subject counted, then any a row names that it did not (a record without `execution.agents`).
+    for role in dict.fromkeys([lead, *agents, *(str(item["agent"]) for item in operations if item.get("agent"))]):
+        own = agents.get(role) if isinstance(agents.get(role), Mapping) else {}
+        usage = own.get("token_usage") if isinstance(own.get("token_usage"), Mapping) else {}
+        rows = [item for item in operations if item.get("agent") == role and not item.get("source")]
+        by_tool: dict[str, int] = {}
+        by_category: dict[str, int] = {}
+        for item in rows:
+            tool = str(item.get("operation") or "")
+            category = str(item.get("category") or "tool")
+            by_tool[tool] = by_tool.get(tool, 0) + 1
+            by_category[category] = by_category.get(category, 0) + 1
+        turns = turns_by_agent.get(role, [])
+        block[role] = {
+            "llm_calls": own.get("llm_calls"),
+            "model_seconds": own.get("model_seconds"),
+            "input_tokens": usage.get("input_tokens"),
+            "output_tokens": usage.get("output_tokens"),
+            "turns": len(turns),
+            "cut_turns": cut_turns_of(turns),
+            **({"requests_made": asked} if role == lead else {"requests_answered": asked.get(role, 0)}),
+            "calls": len(rows),
+            "calls_with_error": sum(1 for item in rows if item.get("error")),
+            "calls_by_tool": by_tool,
+            "calls_by_category": by_category,
+            "tools": list(own.get("tools") or []),
+        }
+    return {"lead": lead, "agents": block, "requests": request_rows(operations, sut_result.get("delegations")),
+            "note": ("each agent's model calls, tokens and model seconds as the subject counted them "
+                     "(execution.agents); its turns, cut ones included; the rows of ani_operations it made, by tool "
+                     "and by category (a row a call made on its own behalf left out); the lead's requests to each "
+                     "agent, and the requests each other agent answered")}
 
 
 def tokens_block(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -1485,10 +1697,23 @@ def mapping_table(values: Mapping[str, Any]) -> str:
     return f"<table><tbody>{rows}</tbody></table>"
 
 
-def rows_table(headers: list[str], rows: list[list[str]]) -> str:
+def rows_table(headers: list[str], rows: list[list[str]], classes: list[str] | None = None) -> str:
+    """A table of rows; `classes`, one per row, names each row's class (an empty one, none)."""
     head = "".join(f"<th>{escaped(header)}</th>" for header in headers)
-    body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
+    body = "".join(
+        (f'<tr class="{escaped(classes[index])}">' if classes and index < len(classes) and classes[index] else "<tr>")
+        + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>"
+        for index, row in enumerate(rows))
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def agent_class(role: Any) -> str:
+    """The class of an agent's rows and name, for a subject with several (`agent-reader`)."""
+    return "agent-" + (re.sub(r"[^a-z0-9-]", "", str(role or "").lower()) or "agent")
+
+
+def agent_cell(role: Any) -> str:
+    return f'<span class="agent {agent_class(role)}">{escaped(role)}</span>' if role else ""
 
 
 def seconds_cell(value: Any) -> str:
@@ -1701,15 +1926,112 @@ def diagnosis_html(block: Mapping[str, Any] | None) -> str:
             + html_mapping_table(rows) + "</section>")
 
 
+def writes_text(writes: Any) -> str | None:
+    """What a request to a writer left: its counts that are not 0 (`{"staged": 1, "pending": 1, ...}`), or
+    that it left nothing; None for a request that writes nothing (a reader's)."""
+    if isinstance(writes, Mapping):
+        counts = [f"{count} {name}" for name, count in writes.items() if count]
+        return ", ".join(counts) if counts else "nothing written"
+    return f"{writes} writes" if writes else None
+
+
+def answer_cell(delegation: Mapping[str, Any]) -> str:
+    """What a request to another agent cost it, and its answer, folded: the request itself is the call's arguments."""
+    agent = delegation.get("agent") or "agent"
+    seconds = delegation.get("model_seconds")
+    cost = [f"request {delegation.get('request_number')} to the {agent}",
+            f"{delegation.get('llm_calls')} model call" + ("" if delegation.get("llm_calls") == 1 else "s"),
+            f"{seconds:.1f} s of model time" if isinstance(seconds, (int, float)) else None,
+            writes_text(delegation.get("writes")),
+            "turn limit reached" if delegation.get("turn_limit_reached") else None]
+    head = " · ".join(escaped(part) for part in cost if part)
+    answer = delegation.get("answer")
+    if isinstance(answer, str) and answer.strip():
+        chars = delegation.get("answer_chars")
+        kept = (f"<p><em>the first {len(answer)} of its {escaped(chars)} characters</em></p>"
+                if isinstance(chars, int) and chars > len(answer) else "")
+        body = f"<p><em>the {escaped(agent)}'s answer</em></p>{kept}<pre class=\"args\">{html.escape(answer)}</pre>"
+    elif delegation.get("error"):
+        body = f"<p><em>no answer: {escaped(delegation['error'])}</em></p>"
+    else:
+        body = "<p><em>no answer recorded</em></p>"
+    return f"<details><summary>{head}</summary>{body}</details>"
+
+
+def agents_html(block: Mapping[str, Any] | None) -> str:
+    """Who did what, for a subject with several agents: each one's model calls, turns, tokens and calls."""
+    if not isinstance(block, Mapping) or not isinstance(block.get("agents"), Mapping):
+        return ""
+    rows, classes = [], []
+    for role, own in block["agents"].items():
+        cut = own.get("cut_turns")
+        made = own.get("requests_made")
+        requests = (", ".join(f"{count} to the {escaped(other)}" for other, count in made.items()) or "none"
+                    if isinstance(made, Mapping) else f"answered {escaped(own.get('requests_answered'))}")
+        seconds = own.get("model_seconds")
+        rows.append([
+            agent_cell(role) + (" <em>(lead)</em>" if role == block.get("lead") else ""),
+            escaped(own.get("llm_calls")),
+            escaped(own.get("turns")) + (f" ({escaped(cut)} cut at max_tokens)" if cut else ""),
+            escaped(f"{seconds:.1f}" if isinstance(seconds, (int, float)) else seconds),
+            f"{escaped(own.get('input_tokens'))} / {escaped(own.get('output_tokens'))}",
+            requests,
+            escaped(own.get("calls")) + (f" ({escaped(own['calls_with_error'])} with an error)"
+                                         if own.get("calls_with_error") else ""),
+            escaped(", ".join(f"{tool} {count}" for tool, count in (own.get("calls_by_tool") or {}).items())),
+        ])
+        classes.append(agent_class(role))
+    requests = [item for item in (block.get("requests") or []) if isinstance(item, Mapping)]
+    asked = [[
+        escaped(item.get("position")), agent_cell(item.get("agent")), escaped(item.get("request_number")),
+        f'<pre class="args">{escaped(item.get("request"))}</pre>',
+        escaped(item.get("calls")) + (f" ({escaped(item['calls_with_error'])} with an error)"
+                                      if item.get("calls_with_error") else "")
+        + (f"<br>{escaped(', '.join(f'{tool} {count}' for tool, count in item['calls_by_tool'].items()))}"
+           if item.get("calls_by_tool") else ""),
+        escaped(item.get("llm_calls")),
+        (f"{escaped(item.get('answer_chars'))} characters" if item.get("answered") is not False
+         else "no answer: " + escaped(item.get("error")))
+        + (" · turn limit reached" if item.get("turn_limit_reached") else "")
+        + (f" · {escaped(writes_text(item.get('writes')))}" if writes_text(item.get("writes")) else ""),
+    ] for item in requests]
+    return ("<section><h2>Agents (who did what)</h2>"
+            f"<p>{escaped(block.get('note'))}</p>"
+            + rows_table(["Agent", "Model calls", "Turns", "Model seconds", "Tokens in / out", "Requests",
+                          "Calls", "Calls by tool"], rows, classes)
+            + (("<h3>Requests, in order</h3>"
+                + rows_table(["Row", "To", "Its request", "Request", "Calls it made", "Model calls", "Answer"], asked,
+                             [agent_class(item.get("agent")) for item in requests])) if requests else "")
+            + "</section>")
+
+
 def timeline_html(steps: Mapping[str, Any]) -> str:
     """The episode in order, thinking and calls in the same table.
 
     One table rather than two: the point of the timeline is where a thought sits relative
-    to the calls around it, which two tables side by side would lose.
+    to the calls around it, which two tables side by side would lose. For a subject with
+    several agents, each row names the agent that made it, and is tinted with its colour.
     """
     rows = []
+    agents = []
     for step in steps["steps"]:
-        if step["type"] == "thinking":
+        agents.append(step.get("agent"))
+        if step["type"] == "thinking" and step.get("delegated"):
+            # A turn of the agent that answers the request above it: timed inside the request.
+            finish = step.get("finish_reason")
+            finish = (" · <strong>cut at max_tokens</strong>" if finish == "length"
+                      else f" · finish_reason {escaped(finish)}" if finish not in (None, "stop", "tool_calls")
+                      else "")
+            detail = ", ".join(step.get("tool_calls") or [])
+            rows.append([
+                "↳", "thinking",
+                f"request {escaped(step.get('request'))} · turn {escaped(step.get('turn'))} · "
+                f"{escaped(step.get('kind'))}" + (f" · {escaped(detail)}" if detail else "") + finish
+                + f" · inside <code>{escaped(step.get('within'))}</code>",
+                seconds_cell(step.get("seconds")), thinking_cell(step),
+                escaped(step.get("error")),
+            ])
+        elif step["type"] == "thinking":
             label = f"turn {escaped(step.get('turn'))}"
             what = escaped(step.get("kind"))
             detail = ", ".join(step.get("tool_calls") or [])
@@ -1758,15 +2080,20 @@ def timeline_html(steps: Mapping[str, Any]) -> str:
                 escaped(step.get("error")),
             ])
         else:
+            delegation = step.get("delegation") if isinstance(step.get("delegation"), Mapping) else None
             rows.append([
                 escaped(step["step"]), "call",
-                f"<code>{escaped(step['tool'])}</code> · {escaped(step.get('graph_kind') or step.get('category'))}",
+                f"<code>{escaped(step['tool'])}</code> · {escaped(step.get('graph_kind') or step.get('category'))}"
+                + (f" · to the {agent_cell(delegation.get('agent'))}" if delegation else ""),
                 seconds_cell(step.get("seconds")),
-                mark(step["ok"], "ok", "failed") + " " + (sparql_cell(step) or arguments_cell(step)),
+                mark(step["ok"], "ok", "failed") + " " + (sparql_cell(step) or arguments_cell(step))
+                + (answer_cell(delegation) if delegation else ""),
                 escaped(step.get("error")),
             ])
     seconds = steps["seconds"]
     budget = steps["budget"]
+    by_agent = steps.get("turns_by_agent") or {}
+    cut_by_agent = steps.get("cut_turns_by_agent") or {}
     summary = {
         "granted": seconds_text(budget["granted_seconds"]),
         "used": seconds_text(budget["used_seconds"]),
@@ -1775,9 +2102,15 @@ def timeline_html(steps: Mapping[str, Any]) -> str:
         "turns": steps["turns"],
         "turns cut at max_tokens": (steps["cut_turns"] if steps.get("cut_turns") is not None
                                     else "not recorded (finish_reason is kept from 2026-10-27 on)"),
+        # For a subject with several agents, `turns` above are the lead's.
+        **({"turns by agent": " · ".join(
+            f"{role} {count}" + (f" ({cut_by_agent[role]} cut at max_tokens)" if cut_by_agent.get(role) else "")
+            for role, count in by_agent.items())} if by_agent else {}),
         **({"before the first turn (subject)": seconds_text(seconds["before_first_turn"])}
            if seconds.get("before_first_turn") is not None else {}),
-        "thinking": seconds_text(seconds["thinking"]),
+        # The other agents think inside the requests they answer, which are timed as calls.
+        ("thinking (the lead's; the other agents' is inside their requests)" if by_agent else "thinking"):
+            seconds_text(seconds["thinking"]),
         "tools": seconds_text(seconds["tools"]),
         "unaccounted": seconds_text(seconds["unaccounted"]),
         "invoke_sut (judge side)": seconds_text(budget["invoke_sut_seconds"]),
@@ -1795,7 +2128,10 @@ def timeline_html(steps: Mapping[str, Any]) -> str:
                 for key, value in summary.items()})
             + conclusion
             + "<h3>Thinking and calls, in order</h3>"
-            + rows_table(["#", "Step", "What", "Seconds", "Detail", "Error"], rows)
+            + (rows_table(["#", "Agent", "Step", "What", "Seconds", "Detail", "Error"],
+                          [[row[0], agent_cell(agent), *row[1:]] for row, agent in zip(rows, agents)],
+                          [agent_class(agent) if agent else "" for agent in agents])
+               if by_agent else rows_table(["#", "Step", "What", "Seconds", "Detail", "Error"], rows))
             + "</section>")
 
 
@@ -2151,6 +2487,10 @@ STYLE = """    :root { font-family: system-ui, sans-serif; color: #17202a; backg
     .verdict.error { background: #b45309; }
     .mark { font-weight: 700; } .mark.ok { color: #0f7b3f; } .mark.bad { color: #b42318; }
     .mark.warn { color: #b45309; } .mark.unknown { color: #6b7280; }
+    /* A subject with several agents: each one's rows tinted, its name in its colour. */
+    .agent { font-weight: 600; } .agent.agent-reader { color: #1d4ed8; } .agent.agent-writer { color: #b45309; }
+    tr.agent-reader > td { background: #f2f6fd; } tr.agent-writer > td { background: #fdf5ec; }
+    details summary { cursor: pointer; margin-top: .35rem; font-size: .85rem; }
 """
 
 
@@ -2216,6 +2556,7 @@ def render_html(document: Mapping[str, Any]) -> str:
   <section><h2>Report information (parameter sheet items)</h2>{rows_table(["Item", "Value", "Where in this report"], [[escaped(row["item"]), escaped(row["value"]), escaped(row["where"])] for row in document.get("report_information", [])])}</section>
   <section><h2>Time by phase</h2>{mapping_table({key: phase_seconds_text(value) for key, value in (document.get("time_by_phase") or {}).items() if key != "note"})}</section>
   <section><h2>Tokens</h2>{mapping_table({key: str(value) for key, value in (document.get("tokens") or {}).items() if key != "note"})}</section>
+  {agents_html(document.get("agents"))}
   <section><h2>Validation</h2>{json_block(document.get("validation"))}</section>
   {device_configurations_html(document.get("device_configurations"), document.get("files"))}
   <section><h2>Evaluation parameters, this episode</h2>{json_block(document.get("evaluation_parameters"))}</section>

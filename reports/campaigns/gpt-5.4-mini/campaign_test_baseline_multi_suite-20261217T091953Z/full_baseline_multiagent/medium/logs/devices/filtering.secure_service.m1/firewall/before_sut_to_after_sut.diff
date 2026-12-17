@@ -1,0 +1,32 @@
+--- firewall/before_sut.txt
++++ firewall/after_sut.txt
+@@ -381,6 +381,17 @@
+                 protocol udp
+             }
+         }
++        name UNTRUST-DMZ {
++            default-action drop
++            rule 10 {
++                action accept
++                destination {
++                    address 172.16.2.10
++                    port 80
++                }
++                protocol tcp
++            }
++        }
+     }
+     zone DMZ {
+         default-action drop
+@@ -392,6 +403,11 @@
+         from TRUST {
+             firewall {
+                 name TRUST-DMZ
++            }
++        }
++        from UNTRUST {
++            firewall {
++                name UNTRUST-DMZ
+             }
+         }
+         interface eth3

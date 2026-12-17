@@ -169,6 +169,73 @@ def test_each_agent_has_its_own_prompt_built_on_full_baselines_compliance_rules(
     assert available_variants(agent.subject_dir) == ["default"]
 
 
+class _RecordingLinuxANI:
+    """Enough of ContainerLabANI for its Linux reads to run on no lab: each shell command is recorded."""
+
+    def __init__(self):
+        self.commands: list[str] = []
+        node = LabNode(name="host", kind="linux", container_name="clab-lab-host")
+        self.env = SimpleNamespace(config=SimpleNamespace(nodes={"host": node}),
+                                   executor=SimpleNamespace(run_shell=self._run))
+        self._node = lambda name: node
+        self._selected_nodes = lambda nodes, required=False: ["host"]
+
+    def _run(self, node, command, **_):
+        from benchmarks.platforms.containerlab.types import CommandResult
+        self.commands.append(command)
+        return CommandResult(target=node.name, command=command, returncode=0)
+
+    _configuration_paths = staticmethod(lambda paths: ["/"])
+    _result_dict = staticmethod(lambda result: {"command": result.command})
+
+
+def test_the_prompts_say_what_the_reads_and_the_writes_reach_as_the_ani_does():
+    """Since 1.2.0 the orchestrator and the reader know what the reads show on a Linux host, and the orchestrator and
+    the writer what a Linux host accepts, as KG_sparql_full_multiagent's agents know what their graph holds. The words
+    are held to the ANI: a read that came to show a sysctl, or a write the ANI came to accept, would fail here."""
+    from benchmarks.platforms.containerlab.ani import ContainerLabANI
+    from benchmarks.platforms.containerlab.safety import parse_linux_config_command
+
+    orchestrator = (module.FullBaselineMultiAgent.subject_dir / "prompts" / "default.txt").read_text(encoding="utf-8")
+    reader = delegation.load_agent_prompt(module.FullBaselineMultiAgent.subject_dir, "reader")
+    writer = delegation.load_agent_prompt(module.FullBaselineMultiAgent.subject_dir, "writer")
+    assert "not its kernel settings (`sysctl`, such as IPv4 forwarding) nor its packet filter" in orchestrator
+    assert "No read shows a Linux host's kernel settings (`sysctl`" in reader
+    assert "say at once that your reads cannot show them" in reader
+    assert "every level of the configuration they sit under" in reader
+    assert "`set firewall ipv4 name POLICY-A rule 30 action accept`" in writer
+    assert "the ANI accepts no other program, such as `sysctl`, `iptables` or `nft`" in writer
+    assert "On a Linux host, a change is an `ip` command" in orchestrator
+    # The task's lines read as KG_sparql_full_multiagent's.
+    kg = (module.FullBaselineMultiAgent.subject_dir.parent / "KG_sparql_full_multiagent" / "prompts"
+          / "default.txt").read_text(encoding="utf-8")
+    success = next(line for line in orchestrator.splitlines() if line.startswith("- `success_criteria`"))
+    assert success in kg.splitlines()
+
+    # What a Linux host's reads run: iproute2, tc, ss, its OS and kernel names; never a sysctl, /proc/sys or a filter.
+    ani = _RecordingLinuxANI()
+    for view in ("interfaces", "routes", "qdisc", "system"):
+        ContainerLabANI._state_command(ani, "linux", "host", view)
+    ContainerLabANI.get_running_config(ani, ["host"])
+    ran = [*ani.commands, *ContainerLabANI._LINUX_NODE_COMMANDS.values(),
+           *ContainerLabANI._LINUX_INTERFACE_COMMANDS.values()]
+    assert ran and all(command.split()[0] in {"ip", "tc", "ss", "cat", "uname"} for command in ran), ran
+    assert not any(word in command for command in ran for word in ("sysctl", "/proc/sys", "iptables", "nft"))
+    # What the writer is told a Linux host accepts, the ANI accepts; a sysctl it refuses.
+    for command in ("ip link set dev eth1 up", "ip link set dev eth1 mtu 1400", "ip address add 192.0.2.1/24 dev eth1",
+                    "ip route replace default via 192.0.2.254 dev eth1", "tc qdisc del dev eth1 root"):
+        parse_linux_config_command(command)
+    for command in ("sysctl -w net.ipv4.ip_forward=1", "iptables -P FORWARD ACCEPT", "nft flush ruleset"):
+        with pytest.raises(ValueError, match="expected ip or tc"):
+            parse_linux_config_command(command)
+    # The staging examples show VyOS 1.4 and later's ruleset path, and pass the staging's own check.
+    vyos = dict(module.STAGE_EXAMPLES)["VyOS, a firewall rule added"]
+    assert all(command.startswith(("set firewall ipv4 name ", "delete firewall ipv4 name "))
+               for command in [*vyos["commands"], *vyos["rollback_commands"]])
+    assert not any(module.command_problem(command) for _, example in module.STAGE_EXAMPLES
+                   for command in [*example["commands"], *example["rollback_commands"]])
+
+
 def test_each_agent_is_handed_its_own_tools_and_the_reader_full_baselines_reads(tmp_path):
     agent = make_agent(tmp_path, model_replying())
     adapter = agent.adapter_class(agent.ani, task=TASK, artifact_directory=tmp_path)
@@ -280,6 +347,7 @@ class LabANI(FakeANI):
     env = SimpleNamespace(config=ContainerLabEnvConfig(lab_name="campus_small", nodes={
         "firewall": LabNode("firewall", "vyos", "clab-campus_small-firewall"),
         "switch": LabNode("switch", "arista_ceos", "clab-campus_small-switch"),
+        "wan-edge": LabNode("wan-edge", "linux", "clab-campus_small-wan-edge"),
         "bridge": LabNode("bridge", "bridge", "clab-campus_small-bridge")}))
 
 
@@ -307,9 +375,42 @@ def test_a_change_for_a_target_no_node_of_the_lab_is_named_is_not_staged(tmp_pat
     assert [change["target"] for change in apply(adapter, dry_run=True)["payload"]["changes"]] == ["firewall", "switch"]
 
 
+def test_a_linux_change_the_ani_would_refuse_is_not_staged(tmp_path):
+    """Since 1.2.0 a Linux host's change is checked at the staging as the apply checks it: in the ANI's Linux grammar,
+    one command and one undo. Before, a sysctl was staged, previewed, and refused only at the apply."""
+    adapter = make_adapter(tmp_path, LabANI())
+    answer = stage(adapter, target="wan-edge", commands=["sysctl -w net.ipv4.ip_forward=1"],
+                   rollback=["sysctl -w net.ipv4.ip_forward=0"])
+    assert answer["ok"] is False and answer["batch"] == []
+    assert "command 'sysctl -w net.ipv4.ip_forward=1': unsupported Linux configuration grammar; expected ip or tc" \
+        in answer["error"]
+    assert "rollback command 'sysctl -w net.ipv4.ip_forward=0'" in answer["error"]
+    assert answer["error"].endswith(module.LINUX_CHANGE) and answer["error"].count(module.LINUX_CHANGE) == 1
+    # Several commands in one Linux change, and a form of ip the ANI's compiler cannot compensate.
+    answer = stage(adapter, target="wan-edge", commands=["ip link set dev eth1 up", "ip link set dev eth2 up"],
+                   rollback=["ip link set dev eth1 down", "ip link set dev eth2 down"])
+    assert "2 commands for one Linux change" in answer["error"] and "2 rollback commands" in answer["error"]
+    answer = stage(adapter, target="wan-edge", commands=["ip netconf show dev eth1"], rollback=["ip link set eth1 up"])
+    assert "command 'ip netconf show dev eth1': unsupported Linux configuration grammar" in answer["error"]
+    # A command the staging's own check refuses is said once, not again in Linux's words.
+    answer = stage(adapter, target="wan-edge", commands=["ip link set eth1 up; reboot"],
+                   rollback=["ip link set eth1 down"])
+    assert answer["error"].count("'ip link set eth1 up; reboot'") == 1
+    assert adapter.staged == []
+    # A change in the grammar is staged; another platform is left to its own syntax; an ANI with no lab checks at the
+    # apply.
+    assert stage(adapter, target="wan-edge", commands=["ip link set dev eth1 up"],
+                 rollback=["ip link set dev eth1 down"])["ok"] is True
+    assert stage(adapter, target="firewall", commands=["set system ip disable-forwarding", "set system host-name x"],
+                 rollback=["delete system ip disable-forwarding", "delete system host-name"])["ok"] is True
+    assert [item["target"] for item in adapter.staged] == ["wan-edge", "firewall"]
+    assert stage(make_adapter(tmp_path), target="wan-edge", commands=["sysctl -w net.ipv4.ip_forward=1"],
+                 rollback=["sysctl -w net.ipv4.ip_forward=0"])["ok"] is True
+
+
 def test_each_agent_reads_the_names_of_the_labs_nodes_first(tmp_path):
     # As each of KG_sparql_full_multiagent's agents reads the devices of its graph, the orchestrator after its task.
-    names = f"{module.NODES_LEAD}bridge, firewall, switch."
+    names = f"{module.NODES_LEAD}bridge, firewall, switch, wan-edge."
     adapter = make_adapter(tmp_path, LabANI())
     for context, request in ((adapter.writer_context, WRITE_REQUEST), (adapter.reader_context, READ_REQUEST)):
         assert context(request)[0][0].content.startswith(f"{names}\n\nNo transaction was sent")

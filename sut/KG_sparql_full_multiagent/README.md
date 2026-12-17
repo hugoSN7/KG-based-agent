@@ -137,7 +137,16 @@ one graph call:
   `reflection_by_agent`;
 - the agent's calls each go to their own phase (a query to reading, an update to graph editing);
 - what the request took beyond them (the retrieval for it, building its agent) is in `unaccounted_seconds`;
-- in the timeline, the agent's calls are shown under their request and timed only once.
+- in the timeline, the agent's calls are shown under their request and timed only once. Each step names its agent
+  (`agent`). Under each request come the turns of the agent that answered it, each before the calls it made, with its
+  words from the trace. The request holds what was asked and the answer (`delegation`). `turns_by_agent` and
+  `cut_turns_by_agent` give each agent's turns. In the HTML, each row is tinted with its agent's colour;
+- `agents` gives each agent's share: model calls, turns (the ones cut at max_tokens among them), tokens, model
+  seconds, the rows it made by tool and by category, and the requests made or answered. `agents.requests` lists each
+  request in order, with the calls it made. The per-task `summary.md` has the same in its `## Agents` section.
+
+The web interface shows the server log again in one frame per agent, under the subject's pane (`webui/static/sut_log.js`,
+`AgentPanes`).
 
 ## GraphDB
 

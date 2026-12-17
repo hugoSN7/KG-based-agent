@@ -428,6 +428,72 @@
       ],
       "seed": 360504880
     },
+    "589478134": {
+      "campaign_id": "campaign_test_baseline_multi_suite-20261217T091953Z",
+      "episode_seeds": [
+        809706232,
+        756276033,
+        899508063
+      ],
+      "recorded_at": "2026-12-17T09:19:56+00:00",
+      "request": {
+        "ani_call_limit": null,
+        "architectures": [
+          "full_baseline_multiagent"
+        ],
+        "check_diagnosis_judge": false,
+        "cleanup": null,
+        "debug_trace": null,
+        "diagnosis_judge_model": null,
+        "diagnosis_judge_reading": null,
+        "dry_run": false,
+        "enable_thinking": null,
+        "execution_budget_seconds": 1600.0,
+        "graph_call_limit": null,
+        "host": "127.0.0.1",
+        "max_tokens": 16000,
+        "model_thinking": {
+          "openai/gpt-5.4-mini": {
+            "enable_thinking": true
+          }
+        },
+        "models": [
+          "openai/gpt-5.4-mini"
+        ],
+        "name": "campaign_test_baseline_multi_suite",
+        "port": null,
+        "recursion_limit": null,
+        "scenarios": [
+          {
+            "experiment": "campus_small-connectivity",
+            "no_fault": false,
+            "scenario_id": "connectivity.disable_routing.m1",
+            "seed": 809706232
+          },
+          {
+            "experiment": "campus_small-connectivity",
+            "no_fault": false,
+            "scenario_id": "connectivity.disable_interface.m1",
+            "seed": 756276033
+          },
+          {
+            "experiment": "campus_small-secure-service",
+            "no_fault": false,
+            "scenario_id": "filtering.secure_service.m1",
+            "seed": 899508063
+          }
+        ],
+        "seed_campaign": 589478134,
+        "temperature": null,
+        "thinking_effort": null,
+        "thinking_style": null
+      },
+      "result_dir": "reports/campaigns/runs/campaign_test_baseline_multi_suite-20261217T091953Z",
+      "runs": [
+        "campaign_test_baseline_multi_suite-20261217T091953Z"
+      ],
+      "seed": 589478134
+    },
     "593489949": {
       "campaign_id": "campaign_multi_agent-20261216T140445Z",
       "episode_seeds": [
@@ -3824,6 +3890,102 @@
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
+    "756276033": {
+      "bindings": {
+        "affected_nodes": [
+          "web-dmz"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "interface": "eth3",
+        "preservation_destination": "sftp-dmz",
+        "preservation_destination_ip": "172.16.1.10",
+        "preservation_source": "host-access-1",
+        "segment": "dmz_web",
+        "source": "host-access-1",
+        "target": "firewall"
+      },
+      "domain": "connectivity",
+      "experiment": "campus_small-connectivity",
+      "fault": {
+        "commands": [
+          {
+            "command": "set interfaces ethernet eth3 disable",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ],
+        "expected_affected_nodes": [
+          "web-dmz"
+        ],
+        "id": "connectivity.disable_interface.m1",
+        "restore_commands": [
+          {
+            "command": "delete interfaces ethernet eth3 disable",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ]
+      },
+      "fingerprint": "572ad134cac2fcdb19a81fe7120dc8d129cfdfd30bcdb0a4d632c2abc3696722",
+      "no_fault": false,
+      "recorded_at": "2026-12-17T09:19:55+00:00",
+      "runs": [
+        "20261217T091953Z-c007"
+      ],
+      "scenario_id": "connectivity.disable_interface.m1",
+      "seed": 756276033,
+      "seed_campaign": 589478134,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
+    "809706232": {
+      "bindings": {
+        "affected_nodes": [
+          "srv-site"
+        ],
+        "destination": "srv-site",
+        "destination_ip": "10.1.0.10",
+        "preservation_destination": "web-dmz",
+        "preservation_destination_ip": "172.16.2.10",
+        "preservation_source": "host-access-1",
+        "source": "host-access-1",
+        "target": "wan-edge"
+      },
+      "domain": "connectivity",
+      "experiment": "campus_small-connectivity",
+      "fault": {
+        "commands": [
+          {
+            "command": "sysctl -w net.ipv4.ip_forward=0",
+            "mode": "shell",
+            "target": "wan-edge"
+          }
+        ],
+        "expected_affected_nodes": [
+          "srv-site"
+        ],
+        "id": "connectivity.disable_routing.m1",
+        "restore_commands": [
+          {
+            "command": "sysctl -w net.ipv4.ip_forward=1",
+            "mode": "shell",
+            "target": "wan-edge"
+          }
+        ]
+      },
+      "fingerprint": "1c810b800059a48fd67881e09142bfd46e04cbe276c05af44cfd232d8a1a95f8",
+      "no_fault": false,
+      "recorded_at": "2026-12-17T09:19:54+00:00",
+      "runs": [
+        "20261217T091953Z-c007"
+      ],
+      "scenario_id": "connectivity.disable_routing.m1",
+      "seed": 809706232,
+      "seed_campaign": 589478134,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
     "825679250": {
       "bindings": {
         "affected_nodes": [
@@ -4155,6 +4317,65 @@
       "scenario_id": "connectivity.disable_routing.m1",
       "seed": 844869373,
       "seed_campaign": 360504880,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
+    "899508063": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-1",
+          "web-dmz"
+        ],
+        "closed_hosts": [
+          "dns-dmz",
+          "sftp-dmz",
+          "web-dmz"
+        ],
+        "closed_paths": [
+          "external1->dns-dmz",
+          "external1->sftp-dmz",
+          "external1->web-dmz"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "external_source": "external1",
+        "open_services": [
+          "web-dmz:80"
+        ],
+        "outside_zone": "UNTRUST",
+        "preservation_destination": "sftp-dmz",
+        "preservation_destination_ip": "172.16.1.10",
+        "preservation_source": "host-access-3",
+        "published_paths": [
+          "external1->web-dmz"
+        ],
+        "service": "web_http",
+        "service_address": "172.16.2.10",
+        "service_application": "http",
+        "service_node": "web-dmz",
+        "service_port": 80,
+        "service_transport": "tcp",
+        "service_zone": "DMZ",
+        "source": "host-access-1",
+        "target": "firewall"
+      },
+      "domain": "filtering",
+      "experiment": "campus_small-secure-service",
+      "fault": {
+        "commands": [],
+        "expected_affected_nodes": [],
+        "id": "filtering.secure_service.m1",
+        "restore_commands": []
+      },
+      "fingerprint": "d7fb8652821afe71169645b525305d3261b1e1657c392993f22f8b0e0d3add4b",
+      "no_fault": false,
+      "recorded_at": "2026-12-17T09:19:56+00:00",
+      "runs": [
+        "20261217T091953Z-c007"
+      ],
+      "scenario_id": "filtering.secure_service.m1",
+      "seed": 899508063,
+      "seed_campaign": 589478134,
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },

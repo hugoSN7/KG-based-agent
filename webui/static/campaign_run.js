@@ -8,11 +8,14 @@ const PANES = {
   sut: document.getElementById("log-sut"),
 };
 const state = document.getElementById("state");
+// The subject's lines again, by the agent that made them, for a subject with several (sut_log.js).
+const agents = new AgentPanes(document.getElementById("agents"));
 const body = document.querySelector("#cells tbody");
 const rows = new Map();
 
 function append(line, source) {
   appendLogLine(PANES[source] || PANES.launcher, line, source);
+  if (source === "sut") agents.route(line);
 }
 
 function setState(name) {

@@ -40,7 +40,9 @@ three agents changes, with no graph.
   No device changes. A change is checked before it is staged, as the ANI checks a command: one native command per entry,
   no transport wrapper (`sr_cli`, `docker`), no session control (`commit`, `exit`, `configure`...). Its target is
   checked as the ANI resolves one: a node of the lab (`clab-<lab>-` prefix allowed), of a platform the ANI writes. A
-  refused change is not staged, and the writer reads why.
+  change for a Linux host is checked in the ANI's Linux grammar, as the apply checks it: `ip link set` (admin state or
+  MTU), `ip address`, `ip route` or `tc`, one command and one undo (`linux_problems`, since 1.2.0; before, a `sysctl`
+  was staged and only the apply refused it). A refused change is not staged, and the writer reads why.
 - **The node a change is for** is the orchestrator's to give: it names each device to the writer by its node name in the
   lab, never by its platform or role. Each agent reads the names of the lab's nodes first (`NODES_LEAD`, from the lab
   the ANI holds, no ANI call): the orchestrator in a message after its task (`LabNodesMessage`), the reader and the
@@ -50,6 +52,20 @@ three agents changes, with no graph.
   is cabled to; here, the names alone. A name that is no node of the lab is refused at the staging, and the refusal
   sends the writer back to the orchestrator. Since 1.1.0: before, `VyOS firewall` or `vyos-firewall` was staged, and the
   ANI refused the whole batch at the apply.
+- **What the reads and the writes reach** is said as KG_sparql_full_multiagent's prompts say what its graph holds and
+  what its writer changes (since 1.2.0):
+  - The orchestrator and the reader learn what the reads show on each platform. A VyOS, SR Linux or Arista EOS device
+    prints its whole configuration. A Linux host shows its addresses, links, routes, `tc` and listening sockets, but
+    never its `sysctl` settings (IPv4 forwarding among them) nor its packet filter. The reader says so at once when a
+    request needs them. Before, in campaign_test_baseline_multi_suite-20261217T091953Z, four requests (one of them
+    making 40 reads) sought wan-edge's `ip_forward`.
+  - The reader quotes each line with every level of the configuration it sits under, and the writer names that whole
+    path in each VyOS or SR Linux command. A VyOS firewall rule joins the staging examples, with VyOS 1.4 and later's
+    `firewall ipv4 name`. Before, two episodes of the same campaign each spent an application on `set firewall name`,
+    which the device refused.
+  - The orchestrator and the writer learn what a Linux host accepts: `ip link set` (admin state or MTU),
+    `ip address`, `ip route` and `tc`. The writer says a change asked for in another way, such as `sysctl`, cannot be
+    staged, and the staging refuses one, with the ANI's reason.
 
 The writer's batch plays the role of the SPARQL subjects' working graph. After each writer request, a note of the
 system lists the changes staged, refused and withdrawn, and the whole batch with its commands. The orchestrator reads
@@ -63,7 +79,8 @@ that note under the writer's answer.
 - `dry_run=false` sends the batch as one `update_config` transaction. An episode sends at most `max_applications`
   (3).
 - A refusal before sending uses no application. This covers an empty batch, and the ANI refusing a command before any
-  device ran it (`ANIRequestError`: management plane, platform syntax, a Linux change with several commands).
+  device ran it (`ANIRequestError`: management plane, platform syntax). A Linux change outside the ANI's grammar, or
+  with several commands, is refused earlier, at the staging.
 - A transaction a device fails uses one application. The changes that landed are rolled back at once, through the
   ANI's compensation; the rollback is a row with `source: apply_compensation_rollback`, which the judge and the report
   count inside the apply, as for KG_sparql_full. The batch stays staged, for the writer to correct.
@@ -90,7 +107,10 @@ The record is the one of KG_sparql_full_multiagent, built by the same shared cod
 
 The report ([scripts/generate_report.py](../../scripts/generate_report.py)) treats these tools as no knowledge-graph
 calls. In `time_by_phase`, staging counts as `graph_editing_seconds` and the apply, previews included, as
-`action_seconds`, as a graph write and a graph apply do for the SPARQL subjects.
+`action_seconds`, as a graph write and a graph apply do for the SPARQL subjects. The timeline names the agent of
+each step, the `agents` block gives each agent's share and its requests, and the web interface shows each agent's
+lines in a frame of its own, as for the SPARQL subjects
+([KG_sparql_full_multiagent](../KG_sparql_full_multiagent/README.md#the-record)).
 
 ## Running it
 
@@ -122,10 +142,11 @@ They need no lab and no model: a fake ANI and one scripted model per agent (`rol
 [tests/test_full_baseline_multiagent.py](tests/test_full_baseline_multiagent.py) covers:
 
 - the prompts, the compliance rules taken from full_baseline, and the tools each agent is given (the reader's are
-  full_baseline's, word for word);
+  full_baseline's, word for word); what the prompts say the reads and the writes reach, held to the ANI's Linux reads
+  and its Linux grammar;
 - a whole episode: validate, read, stage, preview, send, validate, submit. The tokens of the three agents are summed,
   and every row names its agent;
-- the batch: a change the ANI would refuse, a target no node of the lab is named, a withdrawal, the limit on
-  applications, the validation between two applications, a transaction a device fails and its rollback, a batch the
-  ANI refuses before any device, the submission sent back;
+- the batch: a change the ANI would refuse, a target no node of the lab is named, a Linux change outside the ANI's
+  grammar, a withdrawal, the limit on applications, the validation between two applications, a transaction a device
+  fails and its rollback, a batch the ANI refuses before any device, the submission sent back;
 - the turn limit of a request, and the configuration.

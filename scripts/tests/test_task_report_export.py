@@ -160,6 +160,130 @@ def test_a_subject_with_one_agent_has_no_reflection_by_agent():
     assert "reflection_by_agent" not in generate_report.time_by_phase(_payload(), steps)
 
 
+def _agents_payload() -> dict:
+    """`_delegated_payload` as the subject records it since 2026-12-16: each request numbered, what was asked and
+    answered (`delegations`), and each agent's own turns (`execution.agents`), positions from 1 as the lead's."""
+    payload = _delegated_payload()
+    sut_result = payload["sut_result"]
+    operations = sut_result["ani_operations"]
+    operations[3]["delegation"]["request_number"] = 1
+    operations[5]["delegation"] |= {"request_number": 1, "writes": {"kept": 1, "pending": 1, "refused": 0}}
+    operations[4]["error"] = None
+    sut_result["delegations"] = [
+        {"index": 3, "agent": "reader", "request_number": 1, "request": "Read the firewall's rules.",
+         "answer": "rule 10 drops 172.16.2.10", "answer_chars": 25, "ok": True, "error": None},
+        {"index": 5, "agent": "writer", "request_number": 1, "request": "Replace rule 10 on firewall.",
+         "answer": "kept 1 write", "answer_chars": 12, "ok": True, "error": None},
+    ]
+    sut_result["execution"]["agents"] = {
+        "orchestrator": {"llm_calls": 4, "model_seconds": 10.0, "token_usage": {"input_tokens": 900,
+                                                                                "output_tokens": 90},
+                         "tools": ["read_knowledge_graph", "write_knowledge_graph"]},
+        "reader": {"llm_calls": 3, "model_seconds": 17.0, "token_usage": {"input_tokens": 600, "output_tokens": 60},
+                   "tools": ["execute_sparql_query"], "requests": 1, "model_turns": [
+                       {"request": 1, "turn_in_request": 1, "turn": 1, "seconds": 6.0, "operations": [2],
+                        "kind": "tool_calls", "tool_calls": ["execute_sparql_query"], "finish_reason": "tool_calls"},
+                       {"request": 1, "turn_in_request": 2, "turn": 2, "seconds": 6.0, "operations": [3],
+                        "kind": "tool_calls", "tool_calls": ["execute_sparql_query"], "finish_reason": "length"},
+                       {"request": 1, "turn_in_request": 3, "turn": 3, "seconds": 5.0, "operations": [],
+                        "kind": "final", "finish_reason": "stop"}]},
+        "writer": {"llm_calls": 2, "model_seconds": 4.5, "token_usage": {"input_tokens": 300, "output_tokens": 30},
+                   "tools": ["execute_sparql_update"], "requests": 1, "model_turns": [
+                       {"request": 1, "turn_in_request": 1, "turn": 1, "seconds": 3.0, "operations": [5],
+                        "kind": "tool_calls", "tool_calls": ["execute_sparql_update"], "finish_reason": "tool_calls"},
+                       {"request": 1, "turn_in_request": 2, "turn": 2, "seconds": 1.5, "operations": [],
+                        "kind": "final", "finish_reason": "stop"}]},
+    }
+    return payload
+
+
+def _agents_trace(tmp_path: Path) -> Path:
+    """The lead's messages, and the reader's and the writer's, titled with their agent (delegation.py)."""
+    def said(title: str, text: str, **payload) -> dict:
+        return {"title": title, "payload": {**payload, "generations": [{"text": text, "tool_calls": []}]}}
+    entries = [said("SUT model response", f"lead {turn}", turn=turn) for turn in (1, 2)]
+    entries += [said("SUT model response [reader]", f"reader {turn}", turn=turn, agent="reader", request=1)
+                for turn in (1, 2, 3)]
+    entries += [said("SUT model response", "lead 3", turn=3),
+                said("SUT model response [writer]", "writer 2", turn=2, agent="writer", request=1),
+                said("SUT model response", "lead 4", turn=4)]
+    path = tmp_path / "trace.jsonl"
+    path.write_text("\n".join(json.dumps(entry) for entry in entries) + "\n", encoding="utf-8")
+    return path
+
+
+def test_each_agents_turns_stand_under_the_request_it_answers_before_the_calls_they_made(tmp_path):
+    """Until 2026-12-17 the timeline held the lead's turns alone: a call made for a request was shown under it, and
+    which of the reader's turns made it, or what the reader answered, was not."""
+    payload = _agents_payload()
+    trace = generate_report.read_trace(_agents_trace(tmp_path))
+    assert [message["text"] for message in trace["messages"]] == ["lead 1", "lead 2", "lead 3", "lead 4"]
+    assert [(item["agent"], item["turn"]) for item in trace["agent_messages"]] == [
+        ("reader", 1), ("reader", 2), ("reader", 3), ("writer", 2)]
+    steps = generate_report.timeline(payload, trace)
+    assert [(step["type"], step.get("agent"), step.get("tool") or step.get("turn")) for step in steps["steps"]] == [
+        ("thinking", "orchestrator", 1), ("call", "orchestrator", "execute_validation"),
+        ("thinking", "orchestrator", 2), ("call", "orchestrator", "read_knowledge_graph"),
+        ("thinking", "reader", 1), ("call", "reader", "execute_sparql_query"),
+        ("thinking", "reader", 2), ("call", "reader", "execute_sparql_query"),
+        ("thinking", "reader", 3),
+        ("thinking", "orchestrator", 3), ("call", "orchestrator", "write_knowledge_graph"),
+        ("thinking", "writer", 1), ("call", "writer", "execute_sparql_update"),
+        ("thinking", "writer", 2),
+        ("thinking", "orchestrator", 4), ("call", "orchestrator", "apply_graph_to_network"),
+    ]
+    by_turn = {(step.get("agent"), step.get("turn")): step for step in steps["steps"] if step["type"] == "thinking"}
+    assert by_turn[("reader", 3)]["text"] == "reader 3" and by_turn[("reader", 3)]["within"] == "read_knowledge_graph"
+    assert by_turn[("writer", 1)]["text"] is None and by_turn[("writer", 2)]["text"] == "writer 2"
+    assert by_turn[("orchestrator", 3)]["text"] == "lead 3"
+    request = next(step for step in steps["steps"] if step.get("tool") == "write_knowledge_graph")
+    assert request["delegation"]["agent"] == "writer" and request["delegation"]["answer"] == "kept 1 write"
+    assert steps["turns"] == 4
+    assert steps["turns_by_agent"] == {"orchestrator": 4, "reader": 3, "writer": 2}
+    assert steps["cut_turns_by_agent"] == {"orchestrator": None, "reader": 1, "writer": 0}
+    # The agents' turns are inside their requests' seconds: thinking stays the lead's.
+    assert steps["seconds"]["thinking"] == 10.0 and steps["seconds"]["tools"] == 33.0
+    html = generate_report.timeline_html(steps)
+    assert "<th>Agent</th>" in html and '<tr class="agent-reader">' in html and '<tr class="agent-writer">' in html
+    assert "request 1 · turn 2 · tool_calls · execute_sparql_query · <strong>cut at max_tokens</strong>" in html
+    assert "request 1 to the writer · 2 model calls · 4.5 s of model time · 1 kept, 1 pending" in html
+    assert "rule 10 drops 172.16.2.10" in html
+    assert "orchestrator 4 · reader 3 (1 cut at max_tokens) · writer 2" in html
+    # One agent: no Agent column.
+    assert "<th>Agent</th>" not in generate_report.timeline_html(
+        generate_report.timeline(_payload(), {"available": False}))
+
+
+def test_the_agents_block_says_which_agent_made_each_call_and_each_request():
+    block = generate_report.agents_block(_agents_payload())
+    assert block["lead"] == "orchestrator" and list(block["agents"]) == ["orchestrator", "reader", "writer"]
+    lead, reader, writer = (block["agents"][role] for role in ("orchestrator", "reader", "writer"))
+    assert lead["requests_made"] == {"reader": 1, "writer": 1} and lead["calls"] == 4
+    assert lead["calls_by_tool"] == {"execute_validation": 1, "read_knowledge_graph": 1, "write_knowledge_graph": 1,
+                                     "apply_graph_to_network": 1}
+    # A validation that found the fault is not an error.
+    assert lead["calls_with_error"] == 0
+    assert (reader["requests_answered"], reader["calls"], reader["turns"], reader["cut_turns"]) == (1, 2, 3, 1)
+    assert (reader["llm_calls"], reader["input_tokens"], reader["output_tokens"]) == (3, 600, 60)
+    assert writer["calls_by_tool"] == {"execute_sparql_update": 1} and writer["calls_by_category"] == {"tool": 1}
+    assert [(item["position"], item["agent"], item["request"], item["calls"]) for item in block["requests"]] == [
+        (4, "reader", "Read the firewall's rules.", 2), (6, "writer", "Replace rule 10 on firewall.", 1)]
+    assert generate_report.agents_block(_payload()) is None
+    # A record without the agents' own counts still says who made each call, from its rows.
+    older = _delegated_payload()
+    assert generate_report.agents_block(older)["agents"]["reader"]["calls"] == 2
+    html = generate_report.agents_html(block)
+    assert "Agents (who did what)" in html and "Requests, in order" in html and "1 to the reader, 1 to the writer" in html
+    assert generate_report.agents_html(None) == ""
+    lines = export_results.agent_lines(_agents_payload())
+    assert lines[0] == "## Agents"
+    assert "| reader | 3 | 3 (1) | 17 s | 600 / 60 | answered 1 | 2 | execute_sparql_query 2 |" in lines
+    assert ("| 6 | writer 1 | Replace rule 10 on firewall. | 1 (execute_sparql_update 1) | 2 "
+            "| 12 characters; 1 kept, 1 pending |") in lines
+    assert export_results.agent_lines(_payload()) == []
+    assert export_results._cell("a | b\nc", 5) == "a \\|…"
+
+
 def test_a_call_made_inside_the_apply_is_timed_once_and_counted_never():
     """apply_graph_to_network reads the devices before compiling; the read is listed,
     with its own seconds, and those seconds are already the apply's."""
