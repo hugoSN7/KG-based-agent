@@ -331,12 +331,14 @@ server's real argparse by `webui/catalog/tests/`), topologies and testbeds from
 YAMLs filtered through `scenarios/topology_applicability.json`, and prompt
 variants from each subject's `prompts/` directory.
 
-The subjects offered are the five of `sut/`: `full_baseline` (port 8017),
-`KG_full_context` (8018), `KG_simple_context` (8020), `KG_sparql_full` (8021) and
-`KG_sparql_simple` (8022). Each takes the LangChain v2 base's settings (`sut/common/langchain/`)
+The subjects offered are the eight of `sut/`: `full_baseline` (port 8017),
+`KG_full_context` (8018), `KG_simple_context` (8020), `KG_sparql_full` (8021),
+`KG_sparql_simple` (8022), `KG_sparql_full_multiagent` (8023), `KG_sparql_simple_multiagent` (8024) and
+`full_baseline_multiagent` (8025). Each takes the LangChain v2 base's settings (`sut/common/langchain/`)
 and is started as `python -m sut.<subject>.a2a_server`. `KG_full_context` and `KG_simple_context`
-keep their graph in their own process. `KG_sparql_full` and `KG_sparql_simple` load it into
-GraphDB, each in its own repository (`network-kg-sparql`, `network-kg-sparql-simple`): each is
+keep their graph in their own process. The four SPARQL subjects load it into GraphDB, each in its own
+repository (`network-kg-sparql`, `network-kg-sparql-simple`, `network-kg-sparql-multiagent`,
+`network-kg-sparql-simple-multiagent`): each is
 started with the GraphDB of its catalog entry (`--graphdb-url`, `--graphdb-repository`), and that
 repository is asked about before an episode is validated or run and before a campaign starts
 (`webui/graph_store.py`, from ibn-agentic-ai-eval), so that a missing repository is refused by

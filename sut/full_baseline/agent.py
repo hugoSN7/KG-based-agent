@@ -1,9 +1,11 @@
 """full_baseline: `langchain_agent_v2` without `get_object`.
 
 The model reads the network through its whole views only (`get_topology_simple`, `get_state`,
-`get_running_config`): there is no read of one named object. The prompt is v2's, word for word,
-`# Configuration compliance` included (since 1.1.0, 2026-11-21), as in the other step-back subjects. Since 1.2.0
-(2026-12-16), every past turn goes back to the model with its reasoning, as in the SPARQL subjects. Everything else is
+`get_running_config`): there is no read of one named object. The prompt is v2's, with
+`# Configuration compliance` (since 1.1.0, 2026-11-21), as in the other step-back subjects, and since 1.3.0
+(2026-12-16) `# Repairing the network`: the repair procedure of KG_sparql_full and full_baseline_multiagent, which it
+is compared with, written for direct writes. Since 1.2.0 (2026-12-16), every past turn goes back to the model with its
+reasoning, as in the SPARQL subjects. Everything else is
 `langchain_agent_v2`'s: the other tools and their text, the rule on older reads, the record. A
 `get_object` call the model writes anyway is refused before any tool runs and filed as not
 dispatched, as a call to any tool the surface lacks (`FileRefusedCalls`).
@@ -46,7 +48,12 @@ class FullBaselineAgent(LangChainAgentV2):
     #: 1.2.0 (2026-12-16, Hugo): every past turn goes back to the model with its reasoning
     #: (`reasoning_turns_sent_back`), as in KG_sparql_full (3.2.0) and KG_sparql_simple (2.1.0), which it is compared
     #: with. Until then, the last 3 alone.
-    version = "1.2.0"
+    #: 1.3.0 (2026-12-16, Hugo): the prompt has `# Repairing the network`, the steps of KG_sparql_full's
+    #: `# Changing the graph` and of full_baseline_multiagent's, written for `update_config` and `update_object`
+    #: (no preview, no limit on writes: this subject has neither), with their sentences on `execute_validation`
+    #: in `# Task` and `# Finish`. Until then, it alone of the four had no procedure, and a comparison with
+    #: full_baseline_multiagent measured that too.
+    version = "1.3.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = FullBaselineANIAdapter
     #: Every turn's, as the SPARQL subjects: with the last 3 turns' alone, what a thinking model had concluded

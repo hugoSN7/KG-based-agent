@@ -119,6 +119,49 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_graphdb_url="http://localhost:7200",
         default_graphdb_repository="network-kg-sparql-simple",
     ),
+    # KG_sparql_full with the orchestration, the graph's reading and its writing handed to three
+    # agents: an orchestrator that validates, applies and submits, a reader that queries the graph
+    # and a writer that changes it, every agent's tokens counted, in a repository of its own
+    # (sut/KG_sparql_full_multiagent/README.md). The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_full_multiagent",
+        label="KG SPARQL full multi-agent (sparql-llm)",
+        module="sut.KG_sparql_full_multiagent.a2a_server",
+        identity="KG_sparql_full_multiagent",
+        env_prefix="KG_SPARQL_FULL_MULTIAGENT",
+        default_port=8023,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-multiagent",
+    ),
+    # KG_sparql_simple with KG_sparql_full_multiagent's three agents, in a repository of its own
+    # (sut/KG_sparql_simple_multiagent/README.md). The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_simple_multiagent",
+        label="KG SPARQL simple multi-agent (sparql-llm)",
+        module="sut.KG_sparql_simple_multiagent.a2a_server",
+        identity="KG_sparql_simple_multiagent",
+        env_prefix="KG_SPARQL_SIMPLE_MULTIAGENT",
+        default_port=8024,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-simple-multiagent",
+    ),
+    # full_baseline with KG_sparql_full_multiagent's three agents and no graph: the reader reads the
+    # devices, the writer stages their changes, the orchestrator sends them as one transaction
+    # (sut/full_baseline_multiagent/README.md).
+    Architecture(
+        key="full_baseline_multiagent",
+        label="Full baseline multi-agent",
+        module="sut.full_baseline_multiagent.a2a_server",
+        identity="full_baseline_multiagent",
+        env_prefix="FULL_BASELINE_MULTIAGENT",
+        default_port=8025,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars"},
+    ),
 )
 
 BY_KEY = {architecture.key: architecture for architecture in ARCHITECTURES}

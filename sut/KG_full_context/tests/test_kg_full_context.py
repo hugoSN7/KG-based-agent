@@ -28,6 +28,23 @@ ROOT = Path(__file__).resolve().parents[3]
 PROMPT = ROOT / "sut" / "KG_full_context" / "prompts" / "default.txt"
 #: The step-back prompt: full_baseline's, word for word the one of the removed dumb_baseline.
 STEP_BACK_PROMPT = ROOT / "sut" / "full_baseline" / "prompts" / "default.txt"
+#: What full_baseline 1.3.0 (2026-12-16, Hugo) added to the step-back prompt, and this subject does
+#: not have: `# Repairing the network`, and its sentences on `execute_validation` in `# Task` and `# Finish`.
+REPAIR_SENTENCES = (
+    " A criterion that names no endpoint, such as `lab_connectivity`, does not say which ones fail: "
+    "`execute_validation` does.",
+    " Check the network again with `execute_validation` after your last write, before you submit.",
+)
+
+
+def step_back_prompt() -> str:
+    """The step-back prompt as this subject took it: full_baseline's before its 1.3.0."""
+    text = STEP_BACK_PROMPT.read_text(encoding="utf-8")
+    text = text[:text.index("# Repairing the network\n")] + text[text.index("# Configuration compliance\n"):]
+    for sentence in REPAIR_SENTENCES:
+        assert text.count(sentence) == 1
+        text = text.replace(sentence, "")
+    return text
 #: The paragraph the graph subjects' prompt adds to the step-back one, after the management port's.
 GRAPH_HOLDS = (
     "The graph holds the network devices (switches, routers, firewalls, the WAN edge) and the servers that "
@@ -175,7 +192,7 @@ def test_nothing_the_model_reads_names_a_read_tool(tmp_path):
 
 
 def test_the_prompt_is_the_step_back_prompt_with_the_graphs_ontology(tmp_path):
-    prompt, step_back = (path.read_text(encoding="utf-8") for path in (PROMPT, STEP_BACK_PROMPT))
+    prompt, step_back = PROMPT.read_text(encoding="utf-8"), step_back_prompt()
     # The ontology the graph subjects' prompts carried (until 2026-11-30, kg_constraint_agentic_ai_v2's).
     ontology = prompt[prompt.index("# Ontology\n"):prompt.index("# Configuration compliance\n")]
     # The compliance rules of every repair prompt (2026-11-21), the step-back prompt's word for word.

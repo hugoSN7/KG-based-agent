@@ -154,7 +154,8 @@ def test_no_prompt_file_briefs_the_agent_on_the_environment() -> None:
         "interface names": r"ethernet-\d|\beth\d\b|mgmt0",
         "labs or scenarios": r"sme01|clos01|dmz_vlan|disable_interface",
     }
-    files = sorted(Path("sut").glob("**/prompts/*.txt"))
+    # The agents' prompts of the multi-agent subjects (prompts/agents/) are prompt files too.
+    files = sorted(Path("sut").glob("**/prompts/**/*.txt"))
     assert files, "no prompt files found; this test would pass vacuously"
     for path in files:
         text = path.read_text(encoding="utf-8")

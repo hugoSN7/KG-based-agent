@@ -1,7 +1,7 @@
 """Whether a subject's GraphDB repository exists, asked before anything runs.
 
-KG_sparql_full and KG_sparql_simple load every graph they build into a GraphDB repository, each
-its own, then answer the model's queries from it. On a host where that repository was never
+KG_sparql_full, KG_sparql_simple and their multi-agent versions load every graph they build into a
+GraphDB repository, each its own, then answer the model's queries from it. On a host where that repository was never
 created, every load fails and every query with it, so the episode measures the host rather than
 the subject. The check is
 one read per subject: GraphDB's size of that repository, which answers 404 for a repository it

@@ -20,6 +20,9 @@ FullBaselineANIAdapter = agent_module.FullBaselineANIAdapter
 
 ROOT = Path(__file__).resolve().parents[3]
 PROMPT = ROOT / "sut" / "full_baseline" / "prompts" / "default.txt"
+#: The subjects whose repair procedure this prompt follows since 1.3.0 (2026-12-16).
+COMPARED_PROMPTS = [ROOT / "sut" / name / "prompts" / "default.txt"
+                    for name in ("KG_sparql_full", "full_baseline_multiagent")]
 
 
 class FakeANI:
@@ -92,11 +95,40 @@ def test_nothing_the_model_reads_names_get_object(tmp_path):
 
 
 def test_the_prompt_has_the_compliance_rules_and_is_the_one_the_agent_runs_under(tmp_path):
-    # v2's prompt word for word until langchain_agent_v2 was removed (2026-11-30); its
-    # compliance rules included, since 2026-11-21 (Hugo), as in every repair prompt.
+    # v2's prompt until langchain_agent_v2 was removed (2026-11-30); its compliance rules
+    # included, since 2026-11-21 (Hugo), as in every repair prompt.
     assert "# Configuration compliance\n" in PROMPT.read_text(encoding="utf-8")
     agent = FullBaselineAgent(FullBaselineConfig(artifact_directory=str(tmp_path)), ani=FakeANI(), model=object())
     assert agent.system_prompt == PROMPT.read_text(encoding="utf-8").strip()
+
+
+def test_the_prompt_repairs_as_the_subjects_it_is_compared_with():
+    # 1.3.0 (2026-12-16, Hugo): until then this prompt alone had no repair procedure, and a comparison
+    # with full_baseline_multiagent measured it too. The steps that name no graph and no batch are
+    # theirs, word for word; the others are written for the writes this subject has.
+    prompt = PROMPT.read_text(encoding="utf-8")
+    steps = prompt[prompt.index("# Repairing the network\n"):prompt.index("# Configuration compliance\n")]
+    shared = [
+        "A criterion that names no endpoint, such as `lab_connectivity`, does not say which ones fail: "
+        "`execute_validation` does.",
+        "call `execute_validation` with one check of type `public_success_criteria`.",
+        "gives each criterion's result: for `lab_connectivity`, every source and destination tested, "
+        "and whether it answers.",
+        "starting from what failed: what the failing pairs have in common and the working ones do not, then "
+        "each step of their path",
+        "Check the network again with `execute_validation`. If the task's goals are met, call `submit_result`.",
+        "Only if the validation shows the fault is still there, repair again:",
+        "why the fault remains, as in step 2,",
+    ]
+    for other in COMPARED_PROMPTS:
+        text = other.read_text(encoding="utf-8")
+        assert [sentence for sentence in shared if sentence not in text] == [], other
+    assert [sentence for sentence in shared if sentence not in prompt] == []
+    assert "before you submit." in prompt[prompt.index("# Finish\n"):]
+    # Every tool it names is offered; none it does not have (no preview, no application).
+    assert set(re.findall(r"`([a-z_]+)`", steps)) - {"lab_connectivity", "public_success_criteria",
+                                                      "rollback_commands", "rollback_available"} <= set(agent_module.TOOLS)
+    assert "dry_run" not in prompt and "apply" not in steps
 
 
 def test_the_task_lists_the_surface_and_not_get_object(tmp_path):

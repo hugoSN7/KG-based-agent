@@ -60,6 +60,106 @@ def test_time_by_phase_splits_the_episode_by_what_each_call_did():
     assert split["unaccounted_seconds"] == pytest.approx(100.0 - 81.5)
 
 
+def _delegated_payload() -> dict:
+    """A multi-agent SPARQL subject (KG_sparql_full_multiagent): the orchestrator validates, has the reader query
+    twice and the writer write once, then applies. Each request is filed after its agent's rows, timed whole."""
+    operations = [
+        {"operation": "execute_validation", "category": "validation", "duration_seconds": 4.0, "ok": False,
+         "agent": "orchestrator"},
+        {"operation": "execute_sparql_query", "category": "tool", "duration_seconds": 1.0, "ok": True,
+         "agent": "reader"},
+        {"operation": "execute_sparql_query", "category": "tool", "duration_seconds": 0.5, "ok": True,
+         "agent": "reader"},
+        {"operation": "read_knowledge_graph", "category": "tool", "duration_seconds": 20.0, "ok": True,
+         "agent": "orchestrator",
+         "delegation": {"agent": "reader", "operations": [1, 2], "model_seconds": 17.0, "llm_calls": 3}},
+        {"operation": "execute_sparql_update", "category": "tool", "duration_seconds": 0.8, "ok": True,
+         "agent": "writer"},
+        {"operation": "write_knowledge_graph", "category": "tool", "duration_seconds": 6.0, "ok": True,
+         "agent": "orchestrator",
+         "delegation": {"agent": "writer", "operations": [4], "model_seconds": 4.5, "llm_calls": 2}},
+        {"operation": "apply_graph_to_network", "category": "mutation", "duration_seconds": 3.0, "ok": True,
+         "agent": "orchestrator"},
+    ]
+    turns = [{"turn": 1, "seconds": 2.0, "operations": [1]}, {"turn": 2, "seconds": 3.0, "operations": [2, 3, 4]},
+             {"turn": 3, "seconds": 2.5, "operations": [5, 6]}, {"turn": 4, "seconds": 2.5, "operations": [7]}]
+    return {"sut_result": {"status": "completed", "ani_operations": operations,
+                           "execution": {"elapsed_seconds": 60.0, "model_turns": turns}}}
+
+
+def test_a_request_to_another_agent_is_split_into_its_agents_turns_and_calls():
+    """Until 2026-12-16 a request's row was read as a graph read, its agent's turns with it, and the calls its agent
+    made were counted again: reflection was the orchestrator's alone."""
+    payload = _delegated_payload()
+    steps = generate_report.timeline(payload, {"available": False})
+    # The agents' calls are timed inside their request: 4 + 20 + 6 + 3.
+    assert steps["seconds"]["thinking"] == 10.0 and steps["seconds"]["tools"] == 33.0
+    assert steps["seconds"]["unaccounted"] == pytest.approx(17.0)
+    split = generate_report.time_by_phase(payload, steps)
+    assert split["reflection_seconds"] == 31.5        # the orchestrator's 10, the reader's 17, the writer's 4.5
+    assert split["reflection_by_agent"] == {"orchestrator": 10.0, "reader": 17.0, "writer": 4.5}
+    assert split["reading_seconds"] == 1.5 and split["graph_editing_seconds"] == 0.8
+    assert split["action_seconds"] == 3.0 and split["validation_seconds"] == 4.0
+    # What the requests took beyond their agents' turns and calls (20 - 18.5, 6 - 5.3) is unaccounted.
+    assert split["unaccounted_seconds"] == pytest.approx(60.0 - 31.5 - 3.0 - 0.8 - 1.5 - 4.0)
+    assert "reflection_by_agent" in split["note"]
+    # Each agent's call is shown under its request, after it.
+    calls = [(step["tool"], step.get("within"), step.get("agent")) for step in steps["steps"] if step["type"] == "call"]
+    assert calls == [
+        ("execute_validation", None, "orchestrator"),
+        ("read_knowledge_graph", None, "orchestrator"),
+        ("execute_sparql_query", "read_knowledge_graph", "reader"),
+        ("execute_sparql_query", "read_knowledge_graph", "reader"),
+        ("write_knowledge_graph", None, "orchestrator"),
+        ("execute_sparql_update", "write_knowledge_graph", "writer"),
+        ("apply_graph_to_network", None, "orchestrator"),
+    ]
+    html = generate_report.timeline_html(steps)
+    assert "inside <code>read_knowledge_graph</code>, by the reader" in html
+    assert generate_report.phase_seconds_text(split["reflection_by_agent"]) == (
+        "orchestrator 10.000 s, reader 17.000 s, writer 4.500 s")
+
+
+def test_the_baseline_with_three_agents_is_split_as_the_sparql_subjects_and_has_no_graph_call():
+    """full_baseline_multiagent: the reader reads the devices, the writer stages a change, the orchestrator previews then
+    sends the batch. Staging is editing and the apply action, as a graph write and a graph apply; none is a graph call."""
+    operations = [
+        {"operation": "get_running_config", "category": "read", "duration_seconds": 1.0, "ok": True,
+         "agent": "reader"},
+        {"operation": "read_network", "category": "tool", "duration_seconds": 9.0, "ok": True,
+         "agent": "orchestrator", "delegation": {"agent": "reader", "operations": [0], "model_seconds": 7.0}},
+        {"operation": "stage_config_change", "category": "tool", "duration_seconds": 0.2, "ok": True,
+         "agent": "writer"},
+        {"operation": "write_network", "category": "tool", "duration_seconds": 3.0, "ok": True,
+         "agent": "orchestrator", "delegation": {"agent": "writer", "operations": [2], "model_seconds": 2.5}},
+        {"operation": "apply_changes_to_network", "category": "tool", "duration_seconds": 0.1, "ok": True,
+         "agent": "orchestrator", "arguments": {"dry_run": True},
+         "network_apply": {"outcome": "previewed", "dry_run": True, "commands": 1, "devices": ["firewall"]}},
+        {"operation": "apply_changes_to_network", "category": "mutation", "duration_seconds": 2.0, "ok": True,
+         "agent": "orchestrator", "arguments": {"dry_run": False},
+         "network_apply": {"outcome": "applied", "dry_run": False, "commands": 1, "devices": ["firewall"]}},
+    ]
+    turns = [{"turn": 1, "seconds": 1.0, "operations": [1, 2]}, {"turn": 2, "seconds": 1.0, "operations": [3, 4]},
+             {"turn": 3, "seconds": 1.0, "operations": [5]}, {"turn": 4, "seconds": 1.0, "operations": [6]}]
+    payload = {"sut_result": {"status": "completed", "ani_operations": operations,
+                              "execution": {"elapsed_seconds": 30.0, "model_turns": turns}}}
+    assert generate_report.knowledge_graph_calls(payload) == []
+    split = generate_report.time_by_phase(payload, generate_report.timeline(payload, {"available": False}))
+    assert split["reflection_by_agent"] == {"orchestrator": 4.0, "reader": 7.0, "writer": 2.5}
+    assert split["reading_seconds"] == 1.0 and split["graph_editing_seconds"] == 0.2
+    assert split["action_seconds"] == 2.1
+    assert "graph_editing is the staging" in split["note"]
+    steps = generate_report.timeline(payload, {"available": False})
+    applies = [step for step in steps["steps"] if step["type"] == "call" and step["tool"] == "apply_changes_to_network"]
+    assert [step["network_apply"]["outcome"] for step in applies] == ["previewed", "applied"]
+    assert "preview: previewed" in generate_report.sparql_cell(applies[0])
+
+
+def test_a_subject_with_one_agent_has_no_reflection_by_agent():
+    steps = generate_report.timeline(_payload(), {"available": False})
+    assert "reflection_by_agent" not in generate_report.time_by_phase(_payload(), steps)
+
+
 def test_a_call_made_inside_the_apply_is_timed_once_and_counted_never():
     """apply_graph_to_network reads the devices before compiling; the read is listed,
     with its own seconds, and those seconds are already the apply's."""

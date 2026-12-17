@@ -67,6 +67,13 @@ KG_WRITE_TOOLS: tuple[str, ...] = (
     SPARQL_UPDATE_TOOL)
 #: The subdirectory a build keeps its device evidence in, inside its graph directory.
 KG_EVIDENCE_DIR = "network_state"
+#: full_baseline_multiagent's own tools (sut/full_baseline_multiagent/agent.py): the orchestrator's requests to its two
+#: agents, the writer's staging of a change and the apply that sends the staged batch. No graph is behind them, so they
+#: are no knowledge-graph call. In the time by phase the staging is counted as editing and the apply as action, as a
+#: graph write and a graph apply are for the SPARQL subjects it is compared with.
+NETWORK_REQUEST_TOOLS: tuple[str, ...] = ("read_network", "write_network")
+STAGING_TOOLS: tuple[str, ...] = ("stage_config_change", "withdraw_staged_change")
+STAGED_APPLY_TOOL = "apply_changes_to_network"
 
 #: Every kind a graph call can have, listed so a consumer gets the same columns from
 #: every run — a SUT that never wrote to the graph reports `graph_write: 0`, not a
@@ -94,6 +101,8 @@ def kg_call_kind(operation: str, category: Any) -> str | None:
     what keeps a graph tool visible here when the surface is imported and a tool has been
     added to it that this script has never heard of.
     """
+    if operation in (*NETWORK_REQUEST_TOOLS, *STAGING_TOOLS, STAGED_APPLY_TOOL):
+        return None
     if operation == KG_BUILD_TOOL or category == "graph_build":
         return "build"
     if operation == KG_APPLY_TOOL:
@@ -110,7 +119,7 @@ def kg_call_kind(operation: str, category: Any) -> str | None:
 def graph_details(operation: Mapping[str, Any]) -> dict[str, Any]:
     """The SPARQL subjects' own record of a graph write (`graph_write`: the update, its checks and its delta) or of an
     apply (`graph_apply`: its outcome, the kinds of a refusal and the plan's size), kept when the row carries it."""
-    return {key: dict(operation[key]) for key in ("graph_write", "graph_apply")
+    return {key: dict(operation[key]) for key in ("graph_write", "graph_apply", "network_apply")
             if isinstance(operation.get(key), Mapping) and operation[key]}
 
 
@@ -598,6 +607,8 @@ def call_step(position: int, operation: Mapping[str, Any]) -> dict[str, Any]:
         "error": operation.get("error"),
         **({"sparql": operation["sparql"]} if isinstance(operation.get("sparql"), Mapping) else {}),
         **graph_details(operation),
+        # The agent that made the row, for a subject with several (the multi-agent SPARQL subjects).
+        **({"agent": operation["agent"]} if operation.get("agent") else {}),
         # Set on a row a call made on its own behalf (apply_graph_to_network's evidence
         # refresh or compensating rollback): shown where it happened, timed inside the
         # call that made it, and never counted as a call of its own.
@@ -721,6 +732,58 @@ def nest_self_issued(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return ordered
 
 
+def delegations_of(operations: list[Mapping[str, Any]]) -> list[tuple[int, Mapping[str, Any]]]:
+    """Each row that handed a request to another agent, with its index in `ani_operations` (from 0).
+
+    A subject with several agents (KG_sparql_full_multiagent, KG_sparql_simple_multiagent,
+    full_baseline_multiagent) files each request its orchestrator made to its reader or its writer as
+    a row of its own (`read_knowledge_graph`, `write_knowledge_graph`; `read_network`,
+    `write_network`), after the rows that agent made, with a
+    `delegation` block: the agent, its model's seconds for the request (`model_seconds`) and the
+    indexes of its rows (`operations`). The request's row is timed whole: its agent's turns and
+    calls are inside its seconds.
+    """
+    return [(index, item["delegation"]) for index, item in enumerate(operations)
+            if isinstance(item, Mapping) and isinstance(item.get("delegation"), Mapping)]
+
+
+def delegated_rows(operations: list[Mapping[str, Any]]) -> dict[int, int]:
+    """The rows made inside another agent's request: each one's index, to the index of that request's row."""
+    inside: dict[int, int] = {}
+    for index, delegation in delegations_of(operations):
+        for position in delegation.get("operations") or []:
+            if isinstance(position, int) and 0 <= position < len(operations) and position != index:
+                inside[position] = index
+    return inside
+
+
+def nest_delegated(steps: list[dict[str, Any]], operations: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Put each row another agent made for a request right after that request's row, marked `within` it
+    and `delegated`: filed before the request's row, it is part of it, as an evidence refresh is part
+    of the apply that made it (`nest_self_issued`)."""
+    inside = delegated_rows(operations)
+    if not inside:
+        return steps
+    moved: dict[int, list[dict[str, Any]]] = {}
+    kept: list[dict[str, Any]] = []
+    for step in steps:
+        position = step.get("position") if step.get("type") == "call" else None
+        if isinstance(position, int) and position - 1 in inside:
+            request = inside[position - 1]
+            moved.setdefault(request + 1, []).append({
+                **step, "within": str(operations[request].get("operation") or ""), "delegated": True})
+            continue
+        kept.append(step)
+    ordered: list[dict[str, Any]] = []
+    for step in kept:
+        ordered.append(step)
+        if step.get("type") == "call" and not step.get("within") and step.get("position") in moved:
+            ordered.extend(moved.pop(step["position"]))
+    for rest in moved.values():
+        ordered.extend(rest)
+    return ordered
+
+
 def timeline(payload: Mapping[str, Any], trace: Mapping[str, Any]) -> dict[str, Any]:
     """The episode in order: each turn of thinking, then the calls that turn issued.
 
@@ -769,17 +832,20 @@ def timeline(payload: Mapping[str, Any], trace: Mapping[str, Any]) -> dict[str, 
         if positions:
             emit_calls_through(max(positions))
     emit_calls_through(len(operations))
-    steps = nest_self_issued(steps)
+    steps = nest_delegated(nest_self_issued(steps), operations)
     for index, step in enumerate(steps, start=1):
         step["step"] = index
 
     timed = [turn for turn in turns if isinstance(turn.get("seconds"), (int, float))]
     thinking_seconds = round(sum(turn["seconds"] for turn in timed), 3) if timed else None
-    # A row a call made on its own behalf is timed inside that call's duration. A row the
-    # subject issued before the first turn is inside no call: its time is `before_first_turn`.
+    # A row a call made on its own behalf is timed inside that call's duration, and so is a
+    # row another agent made for a request (`delegated_rows`). A row the subject issued
+    # before the first turn is inside no call: its time is `before_first_turn`.
+    inside = delegated_rows(operations)
     tool_seconds = round(sum(
-        operation.get("duration_seconds") or 0.0 for operation in operations
-        if isinstance(operation.get("duration_seconds"), (int, float)) and not operation.get("source")), 3)
+        operation.get("duration_seconds") or 0.0 for index, operation in enumerate(operations)
+        if isinstance(operation.get("duration_seconds"), (int, float)) and not operation.get("source")
+        and index not in inside), 3)
     preparation_seconds = before_first_turn_seconds(execution, operations)
     episode_seconds = execution.get("elapsed_seconds")
     # None, not 0, for a record whose turns carry no finish_reason (before 2026-10-27):
@@ -1055,17 +1121,40 @@ def time_by_phase(payload: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[
     # A row a call made on its own behalf (`source`) is timed inside that call: summed
     # again, the apply's evidence refresh would count its seconds twice. A row the subject
     # issued before the first turn is counted in `preparation` below.
-    operations = [item for item in every_operation if not item.get("source")]
+    # A request to another agent (`delegations_of`) is split instead: its agent's model seconds
+    # go to reflection, and its agent's calls, which are rows of their own, each to its phase.
+    requests = delegations_of(every_operation)
+    request_rows = {index for index, _ in requests}
+    operations = [item for index, item in enumerate(every_operation)
+                  if not item.get("source") and index not in request_rows]
 
     def seconds(predicate) -> float:
         return round(sum(float(item.get("duration_seconds") or 0.0) for item in operations
                          if isinstance(item.get("duration_seconds"), (int, float)) and predicate(item)), 3)
 
     def kind(item: Mapping[str, Any]) -> str | None:
-        return kg_call_kind(str(item.get("operation") or ""), item.get("category"))
+        name = str(item.get("operation") or "")
+        if name == STAGED_APPLY_TOOL:
+            return "apply"
+        if name in STAGING_TOOLS:
+            return "graph_write"
+        return kg_call_kind(name, item.get("category"))
 
     thinking = steps["seconds"]["thinking"]
     reflection = float(thinking) if isinstance(thinking, (int, float)) else None
+    delegated: dict[str, float] = {}
+    for _, delegation in requests:
+        if isinstance(delegation.get("model_seconds"), (int, float)):
+            agent = str(delegation.get("agent") or "agent")
+            delegated[agent] = delegated.get(agent, 0.0) + float(delegation["model_seconds"])
+    by_agent = None
+    if requests:
+        # The agent whose turns `model_turns` holds is the one that filed the requests.
+        lead = str(every_operation[requests[0][0]].get("agent") or "orchestrator")
+        by_agent = {lead: round(reflection, 3) if reflection is not None else None,
+                    **{agent: round(value, 3) for agent, value in delegated.items()}}
+        if delegated:
+            reflection = (reflection or 0.0) + sum(delegated.values())
     action = seconds(lambda item: item.get("category") == "mutation" or kind(item) == "apply")
     editing = seconds(lambda item: kind(item) == "graph_write")
     building = seconds(lambda item: kind(item) == "build")
@@ -1074,7 +1163,7 @@ def time_by_phase(payload: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[
     preparation = before_first_turn_seconds(execution, every_operation)
     episode = execution.get("elapsed_seconds")
     accounted = (reflection or 0.0) + action + editing + building + reading + validation + (preparation or 0.0)
-    return {
+    split = {
         "reflection_seconds": round(reflection, 3) if reflection is not None else None,
         "action_seconds": action,
         "graph_editing_seconds": editing,
@@ -1090,8 +1179,19 @@ def time_by_phase(payload: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[
                  "its first turn, null when it prepared nothing; unaccounted is transport and the loop's "
                  "bookkeeping"
                  + ("; reflection is null because this subject recorded no turn timing, so its share "
-                    "sits in unaccounted" if reflection is None else "")),
+                    "sits in unaccounted" if reflection is None else "")
+                 + ("; with several agents, reflection is every agent's turns (reflection_by_agent), each "
+                    "call an agent made for a request is counted in its own phase, and what a request took "
+                    "beyond them (the documents retrieved for it, building its agent) is in unaccounted"
+                    if requests else "")
+                 + ("; with no graph, graph_editing is the staging of the changes a transaction sends, and "
+                    "action includes the previews of that transaction"
+                    if any(str(item.get("operation") or "") in (*STAGING_TOOLS, STAGED_APPLY_TOOL)
+                           for item in operations) else "")),
     }
+    if by_agent is not None:
+        split["reflection_by_agent"] = by_agent
+    return split
 
 
 def tokens_block(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -1516,6 +1616,13 @@ def seconds_text(value: Any) -> str | None:
     return f"{value:.3f} s" if isinstance(value, (int, float)) else None
 
 
+def phase_seconds_text(value: Any) -> str:
+    """A value of `time_by_phase` in words: seconds, or each agent's (`reflection_by_agent`)."""
+    if isinstance(value, Mapping):
+        return ", ".join(f"{key} {seconds_text(seconds) or seconds}" for key, seconds in value.items())
+    return f"{value:.3f} s" if isinstance(value, (int, float)) else str(value)
+
+
 def budget_verdict(budget: Mapping[str, Any]) -> str:
     """The answer to \"did it run out of time?\", in words.
 
@@ -1629,6 +1736,17 @@ def timeline_html(steps: Mapping[str, Any]) -> str:
                 mark(step["ok"], "ok", "failed") + " " + arguments_cell(step),
                 escaped(step.get("error")),
             ])
+        elif step.get("within") and step.get("delegated"):
+            # Made by another agent for the request above it: shown, and timed inside the request.
+            rows.append([
+                "↳", "inside",
+                f"<code>{escaped(step['tool'])}</code> · inside <code>{escaped(step['within'])}</code>"
+                f", by the {escaped(step.get('agent') or 'agent')}"
+                + (f" · {escaped(step.get('graph_kind') or step.get('category'))}"),
+                seconds_cell(step.get("seconds")),
+                mark(step["ok"], "ok", "failed") + " " + (sparql_cell(step) or arguments_cell(step)),
+                escaped(step.get("error")),
+            ])
         elif step.get("within"):
             # Made by the call above it, on its own behalf: shown, not counted as a call.
             rows.append([
@@ -1740,6 +1858,8 @@ def sparql_cell(call: Mapping[str, Any]) -> str:
         return update_cell(call["graph_write"])
     if isinstance(call.get("graph_apply"), Mapping):
         return apply_cell(call["graph_apply"])
+    if isinstance(call.get("network_apply"), Mapping):
+        return apply_cell(call["network_apply"])
     details = call.get("sparql")
     if not isinstance(details, Mapping) or not details:
         # Not a SPARQL call, or one refused before it ran: its arguments say what was asked.
@@ -2094,7 +2214,7 @@ def render_html(document: Mapping[str, Any]) -> str:
   {operation_counts_html(document["operation_counts"])}
   {files_html(document.get("files"))}
   <section><h2>Report information (parameter sheet items)</h2>{rows_table(["Item", "Value", "Where in this report"], [[escaped(row["item"]), escaped(row["value"]), escaped(row["where"])] for row in document.get("report_information", [])])}</section>
-  <section><h2>Time by phase</h2>{mapping_table({key: (f"{value:.3f} s" if isinstance(value, (int, float)) else str(value)) for key, value in (document.get("time_by_phase") or {}).items() if key != "note"})}</section>
+  <section><h2>Time by phase</h2>{mapping_table({key: phase_seconds_text(value) for key, value in (document.get("time_by_phase") or {}).items() if key != "note"})}</section>
   <section><h2>Tokens</h2>{mapping_table({key: str(value) for key, value in (document.get("tokens") or {}).items() if key != "note"})}</section>
   <section><h2>Validation</h2>{json_block(document.get("validation"))}</section>
   {device_configurations_html(document.get("device_configurations"), document.get("files"))}

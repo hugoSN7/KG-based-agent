@@ -199,7 +199,8 @@ step-back subjects that have read tools can read a device again.
 
 ## What the model reads
 
-- **The prompt** is the step-back prompt (full_baseline's, `langchain_agent_v2`'s word for word), with three
+- **The prompt** is the step-back prompt (full_baseline's before its 1.3.0, 2026-12-16, which added
+  `# Repairing the network`; `langchain_agent_v2`'s word for word), with three
   changes. Until 1.7.0 (2026-11-21, Hugo) the step-back prompt left out `# Configuration compliance`,
   which every graph subject had; it is now in every repair prompt, and episodes before 1.7.0 do not
   compare with later ones. The three changes:

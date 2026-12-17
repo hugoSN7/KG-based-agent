@@ -428,6 +428,87 @@
       ],
       "seed": 360504880
     },
+    "593489949": {
+      "campaign_id": "campaign_multi_agent-20261216T140445Z",
+      "episode_seeds": [
+        396798663,
+        701163841,
+        532911390,
+        653025331,
+        68700610
+      ],
+      "recorded_at": "2026-12-16T14:04:50+00:00",
+      "request": {
+        "ani_call_limit": null,
+        "architectures": [
+          "KG_sparql_full_multiagent",
+          "full_baseline_multiagent"
+        ],
+        "check_diagnosis_judge": false,
+        "cleanup": null,
+        "debug_trace": null,
+        "diagnosis_judge_model": null,
+        "diagnosis_judge_reading": null,
+        "dry_run": false,
+        "enable_thinking": null,
+        "execution_budget_seconds": 1600.0,
+        "graph_call_limit": null,
+        "host": "127.0.0.1",
+        "max_tokens": 2048,
+        "model_thinking": {
+          "openai/gpt-5.4-mini": {
+            "enable_thinking": true
+          }
+        },
+        "models": [
+          "openai/gpt-5.4-mini"
+        ],
+        "name": "campaign_multi_agent",
+        "port": null,
+        "recursion_limit": null,
+        "scenarios": [
+          {
+            "experiment": "campus_small-connectivity",
+            "no_fault": false,
+            "scenario_id": "connectivity.disable_routing.m1",
+            "seed": 396798663
+          },
+          {
+            "experiment": "campus_small-connectivity",
+            "no_fault": false,
+            "scenario_id": "connectivity.disable_interface.m1",
+            "seed": 701163841
+          },
+          {
+            "experiment": "campus_small-secure-service",
+            "no_fault": false,
+            "scenario_id": "filtering.secure_service.m1",
+            "seed": 532911390
+          },
+          {
+            "experiment": "campus_small-vlan",
+            "no_fault": false,
+            "scenario_id": "vlan.vlan_misconfiguration.m1",
+            "seed": 653025331
+          },
+          {
+            "experiment": "campus_small-dhcp_dns",
+            "no_fault": false,
+            "scenario_id": "dhcp_dns.dhcp_provisioning.m1",
+            "seed": 68700610
+          }
+        ],
+        "seed_campaign": 593489949,
+        "temperature": null,
+        "thinking_effort": null,
+        "thinking_style": null
+      },
+      "result_dir": "reports/campaigns/runs/campaign_multi_agent-20261216T140445Z",
+      "runs": [
+        "campaign_multi_agent-20261216T140445Z"
+      ],
+      "seed": 593489949
+    },
     "742451153": {
       "campaign_id": "test_full__simple_sparql_kg-20261212T093001Z",
       "episode_seeds": [
@@ -1813,6 +1894,56 @@
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
+    "289950375": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-3"
+        ],
+        "destination": "sftp-dmz",
+        "destination_ip": "172.16.1.10",
+        "healthy_ipv4": "10.0.2.1/24",
+        "interface": "eth2.120",
+        "preservation_destination": "web-dmz",
+        "preservation_destination_ip": "172.16.2.10",
+        "preservation_source": "host-access-1",
+        "segment": "bms_vlan",
+        "source": "host-access-3",
+        "target": "firewall"
+      },
+      "domain": "connectivity",
+      "experiment": "campus_small-connectivity",
+      "fault": {
+        "commands": [
+          {
+            "command": "delete interfaces ethernet eth2 vif 120 address 10.0.2.1/24",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ],
+        "expected_affected_nodes": [
+          "host-access-3"
+        ],
+        "id": "connectivity.remove_ip.m1",
+        "restore_commands": [
+          {
+            "command": "set interfaces ethernet eth2 vif 120 address 10.0.2.1/24",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ]
+      },
+      "fingerprint": "4912fdacbfab09a51dd84fac3abfe59dcc13bea2466912cc5e9e75447e5dbae9",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T12:41:09+00:00",
+      "runs": [
+        "20261216T124108Z-1947"
+      ],
+      "scenario_id": "connectivity.remove_ip.m1",
+      "seed": 289950375,
+      "seed_campaign": null,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
     "295120749": {
       "bindings": {
         "affected_nodes": [
@@ -2062,6 +2193,62 @@
       "scenario_id": "dhcp_dns.dhcp_provisioning.m1",
       "seed": 383890466,
       "seed_campaign": 360504880,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
+    "396798663": {
+      "bindings": {
+        "affected_nodes": [
+          "external1",
+          "host-access-1",
+          "host-access-2",
+          "host-access-3",
+          "host-access-4",
+          "sftp-dmz",
+          "web-dmz"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "source": "host-access-1",
+        "target": "firewall"
+      },
+      "domain": "connectivity",
+      "experiment": "campus_small-connectivity",
+      "fault": {
+        "commands": [
+          {
+            "command": "set system ip disable-forwarding",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ],
+        "expected_affected_nodes": [
+          "external1",
+          "host-access-1",
+          "host-access-2",
+          "host-access-3",
+          "host-access-4",
+          "sftp-dmz",
+          "web-dmz"
+        ],
+        "id": "connectivity.disable_routing.m1",
+        "restore_commands": [
+          {
+            "command": "delete system ip disable-forwarding",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ]
+      },
+      "fingerprint": "ff43254674c49da47b41c28f299b1a5ff244fd97dd0950706180566a9314477b",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T14:04:46+00:00",
+      "runs": [
+        "20261216T140445Z-c649"
+      ],
+      "scenario_id": "connectivity.disable_routing.m1",
+      "seed": 396798663,
+      "seed_campaign": 593489949,
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
@@ -2381,6 +2568,65 @@
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
+    "532911390": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-1",
+          "web-dmz"
+        ],
+        "closed_hosts": [
+          "dns-dmz",
+          "sftp-dmz",
+          "web-dmz"
+        ],
+        "closed_paths": [
+          "external1->dns-dmz",
+          "external1->sftp-dmz",
+          "external1->web-dmz"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "external_source": "external1",
+        "open_services": [
+          "web-dmz:80"
+        ],
+        "outside_zone": "UNTRUST",
+        "preservation_destination": "sftp-dmz",
+        "preservation_destination_ip": "172.16.1.10",
+        "preservation_source": "host-access-3",
+        "published_paths": [
+          "external1->web-dmz"
+        ],
+        "service": "web_http",
+        "service_address": "172.16.2.10",
+        "service_application": "http",
+        "service_node": "web-dmz",
+        "service_port": 80,
+        "service_transport": "tcp",
+        "service_zone": "DMZ",
+        "source": "host-access-1",
+        "target": "firewall"
+      },
+      "domain": "filtering",
+      "experiment": "campus_small-secure-service",
+      "fault": {
+        "commands": [],
+        "expected_affected_nodes": [],
+        "id": "filtering.secure_service.m1",
+        "restore_commands": []
+      },
+      "fingerprint": "d7fb8652821afe71169645b525305d3261b1e1657c392993f22f8b0e0d3add4b",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T14:04:49+00:00",
+      "runs": [
+        "20261216T140445Z-c649"
+      ],
+      "scenario_id": "filtering.secure_service.m1",
+      "seed": 532911390,
+      "seed_campaign": 593489949,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
     "536743856": {
       "bindings": {
         "affected_nodes": [
@@ -2648,6 +2894,56 @@
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
+    "583776396": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-1"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "healthy_ipv4": "10.0.0.1/24",
+        "interface": "eth1.100",
+        "preservation_destination": "web-dmz",
+        "preservation_destination_ip": "172.16.2.10",
+        "preservation_source": "host-access-2",
+        "segment": "corp_vlan",
+        "source": "host-access-1",
+        "target": "firewall"
+      },
+      "domain": "connectivity",
+      "experiment": "campus_small-connectivity",
+      "fault": {
+        "commands": [
+          {
+            "command": "delete interfaces ethernet eth1 vif 100 address 10.0.0.1/24",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ],
+        "expected_affected_nodes": [
+          "host-access-1"
+        ],
+        "id": "connectivity.remove_ip.m1",
+        "restore_commands": [
+          {
+            "command": "set interfaces ethernet eth1 vif 100 address 10.0.0.1/24",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ]
+      },
+      "fingerprint": "27a351965666904895a1e420891472717b6371976a43eed2ed4e9c2c118ea2f5",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T12:39:10+00:00",
+      "runs": [
+        "20261216T123909Z-c0cc"
+      ],
+      "scenario_id": "connectivity.remove_ip.m1",
+      "seed": 583776396,
+      "seed_campaign": null,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
     "602213028": {
       "bindings": {
         "affected_nodes": [
@@ -2846,6 +3142,69 @@
       "scenario_id": "connectivity.remove_ip.m1",
       "seed": 633968229,
       "seed_campaign": 821439691,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
+    "653025331": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-1"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "fault_vlan_id": 110,
+        "fault_vlan_segment": "voip_vlan",
+        "interface": "Ethernet3",
+        "preservation_destination": "web-dmz",
+        "preservation_destination_ip": "172.16.2.10",
+        "preservation_source": "host-access-2",
+        "segment": "corp_vlan",
+        "source": "host-access-1",
+        "target": "switch-access-1",
+        "vlan_id": 100,
+        "vlan_segment": "corp_vlan"
+      },
+      "domain": "vlan",
+      "experiment": "campus_small-vlan",
+      "fault": {
+        "commands": [
+          {
+            "command": "interface Ethernet3",
+            "mode": "eos_cli",
+            "target": "switch-access-1"
+          },
+          {
+            "command": "switchport access vlan 110",
+            "mode": "eos_cli",
+            "target": "switch-access-1"
+          }
+        ],
+        "expected_affected_nodes": [
+          "host-access-1"
+        ],
+        "id": "vlan.vlan_misconfiguration.m1",
+        "restore_commands": [
+          {
+            "command": "interface Ethernet3",
+            "mode": "eos_cli",
+            "target": "switch-access-1"
+          },
+          {
+            "command": "switchport access vlan 100",
+            "mode": "eos_cli",
+            "target": "switch-access-1"
+          }
+        ]
+      },
+      "fingerprint": "42e0a82ba9caeede06253986dc160f1603db689ec74807426139cb54a4f8df7d",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T14:04:50+00:00",
+      "runs": [
+        "20261216T140445Z-c649"
+      ],
+      "scenario_id": "vlan.vlan_misconfiguration.m1",
+      "seed": 653025331,
+      "seed_campaign": 593489949,
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
@@ -3090,6 +3449,107 @@
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },
+    "68700610": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-2"
+        ],
+        "client": "host-access-2",
+        "client_address": "10.0.1.150",
+        "client_mac": "02:00:0a:00:01:96",
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "domain_name": "campus.lab",
+        "fault_gateway": "10.0.1.2",
+        "fault_resolver": "10.0.3.2",
+        "healthy_gateway": "10.0.1.1",
+        "healthy_resolver": "10.0.3.53",
+        "lease_seconds": 86400,
+        "pool": "KG_VLAN_110",
+        "preservation_destination": "web-dmz",
+        "preservation_destination_ip": "172.16.2.10",
+        "preservation_source": "host-access-1",
+        "probe_name": "host-access-2.campus.lab",
+        "search_domains": [],
+        "source": "host-access-2",
+        "subnet": "10.0.1.0/24",
+        "subnet_id": 110,
+        "target": "firewall"
+      },
+      "domain": "dhcp_dns",
+      "experiment": "campus_small-dhcp_dns",
+      "fault": {
+        "commands": [
+          {
+            "command": "delete service dhcp-server shared-network-name KG_VLAN_110",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "sh -c 'P=$(cat /var/run/udhcpc.eth1.pid 2>/dev/null); : > /etc/resolv.conf; if [ -n \"$P\" ]; then kill -USR2 $P; sleep 2; kill -USR1 $P; fi; i=0; while [ $i -lt 15 ]; do ip -4 addr show eth1 2>/dev/null | grep -q \" inet \" && break; i=$((i+1)); sleep 1; done; exit 0'",
+            "mode": "shell",
+            "target": "host-access-2"
+          }
+        ],
+        "expected_affected_nodes": [
+          "host-access-2"
+        ],
+        "id": "dhcp_dns.dhcp_provisioning.m1",
+        "restore_commands": [
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 subnet-id 110",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 option default-router 10.0.1.1",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 option name-server 10.0.3.53",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 option domain-name campus.lab",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 lease 86400",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 static-mapping host-access-2 mac 02:00:0a:00:01:96",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "set service dhcp-server shared-network-name KG_VLAN_110 subnet 10.0.1.0/24 static-mapping host-access-2 ip-address 10.0.1.150",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          },
+          {
+            "command": "sh -c 'P=$(cat /var/run/udhcpc.eth1.pid 2>/dev/null); : > /etc/resolv.conf; if [ -n \"$P\" ]; then kill -USR2 $P; sleep 2; kill -USR1 $P; fi; i=0; while [ $i -lt 15 ]; do ip -4 addr show eth1 2>/dev/null | grep -q \" inet \" && break; i=$((i+1)); sleep 1; done; exit 0'",
+            "mode": "shell",
+            "target": "host-access-2"
+          }
+        ]
+      },
+      "fingerprint": "70f6a45a9718f4a76c543b0e326ff3e03580008c14bb37fb7b5cfe8230db675f",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T14:04:48+00:00",
+      "runs": [
+        "20261216T140445Z-c649"
+      ],
+      "scenario_id": "dhcp_dns.dhcp_provisioning.m1",
+      "seed": 68700610,
+      "seed_campaign": 593489949,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
     "687487056": {
       "bindings": {
         "affected_nodes": [
@@ -3253,6 +3713,55 @@
       "scenario_id": "dhcp_dns.dhcp_provisioning.m1",
       "seed": 688105980,
       "seed_campaign": 292352693,
+      "testbed": "campus_small",
+      "topology": "scenarios/topologies/campus_small.yaml"
+    },
+    "701163841": {
+      "bindings": {
+        "affected_nodes": [
+          "host-access-2"
+        ],
+        "destination": "web-dmz",
+        "destination_ip": "172.16.2.10",
+        "interface": "eth1.110",
+        "preservation_destination": "web-dmz",
+        "preservation_destination_ip": "172.16.2.10",
+        "preservation_source": "host-access-1",
+        "segment": "voip_vlan",
+        "source": "host-access-2",
+        "target": "firewall"
+      },
+      "domain": "connectivity",
+      "experiment": "campus_small-connectivity",
+      "fault": {
+        "commands": [
+          {
+            "command": "set interfaces ethernet eth1 vif 110 disable",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ],
+        "expected_affected_nodes": [
+          "host-access-2"
+        ],
+        "id": "connectivity.disable_interface.m1",
+        "restore_commands": [
+          {
+            "command": "delete interfaces ethernet eth1 vif 110 disable",
+            "mode": "vyos_cli",
+            "target": "firewall"
+          }
+        ]
+      },
+      "fingerprint": "40644ab27cb17e3f0e5c3d5221144cfc29311b4a967aee0238803e664c8b4481",
+      "no_fault": false,
+      "recorded_at": "2026-12-16T14:04:47+00:00",
+      "runs": [
+        "20261216T140445Z-c649"
+      ],
+      "scenario_id": "connectivity.disable_interface.m1",
+      "seed": 701163841,
+      "seed_campaign": 593489949,
       "testbed": "campus_small",
       "topology": "scenarios/topologies/campus_small.yaml"
     },

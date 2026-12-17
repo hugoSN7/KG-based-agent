@@ -159,12 +159,17 @@ def test_no_example_carries_a_node_port_or_address_of_a_lab():
     assert not {value for value in values if value in labs}
 
 
-def test_the_prompt_states_the_task_and_the_end_and_no_method():
+def test_the_prompt_states_the_task_the_end_and_no_method_but_the_repair_procedure():
+    # No method of its own: since full_baseline 1.3.0 (2026-12-16, Hugo), the repair procedure of
+    # the subjects it is compared with (KG_sparql_full, full_baseline_multiagent), and nothing else.
     prompt = PROMPT.read_text(encoding="utf-8")
     for heading in ("# Tools", "# Method", "# Examples"):
         assert heading not in prompt
     assert "get_topology_simple" in prompt and "`get_topology`" not in prompt
-    assert "execute_validation" not in prompt and "public_success_criteria" not in prompt
+    headings = re.findall(r"^# (.+)$", prompt, flags=re.MULTILINE)
+    assert headings == ["Role", "Task", "Repairing the network", "Configuration compliance", "Finish"]
+    before = prompt[:prompt.index("# Repairing the network\n")]
+    assert "public_success_criteria" not in before
 
 
 def test_the_agent_runs_under_that_prompt(tmp_path):

@@ -20,7 +20,7 @@ They were removed with those subjects; their records stay in `reports/`.
 | Module | Holds |
 |---|---|
 | `langchain/baseline_agent.py`, `baseline_tools.py` | The `create_agent` loop over the ANI: model binding (`ChatLiteLLM`), budget, conclusion through `submit_result`, record, and the LangChain tools with their paging and artifacts. Formerly the subject `langchain_agent` ([docs/langchain_baseline.md](../../docs/langchain_baseline.md)) |
-| `langchain/v2_agent.py`, `v2_tools.py` | The same without what coaches the model or corrects it: no send-back, note or nudge, no method in the prompt, the ANI's own tool descriptions. Formerly `langchain_agent_v2`; the three subjects subclass it |
+| `langchain/v2_agent.py`, `v2_tools.py` | The same without what coaches the model or corrects it: no send-back, note or nudge, no method in the prompt (full_baseline's has, since its 1.3.0, the repair procedure of the subjects it is compared with), the ANI's own tool descriptions. Formerly `langchain_agent_v2`; the three subjects subclass it |
 | `langchain/own_reads.py` | The ANI reads a subject makes on its own behalf (`read_on_own_behalf`, filed with `source`), and the counts that leave them out |
 | `self_execute.py` | The ANI call budget, the rule on older reads (`_elide_older_reads`), the tool-less diagnosis turn after an episode with no conclusion (`_request_diagnosis`), `can_have_changed_the_network` |
 | `messages.py` | Model-message accessors, JSON parsing, the two prompt stanzas, the nudge after a reply with no call |

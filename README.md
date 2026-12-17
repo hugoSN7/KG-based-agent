@@ -8,9 +8,16 @@ This repository evaluates autonomous networking systems against declarative Conn
   class schemas before the first turn
 - `sut/KG_sparql_simple` — `sut/KG_sparql_full` with the graph rewritten in the simple ontology (simpleV2, 8 types of
   object) before it is loaded: the model reads, changes and applies that graph
+- `sut/KG_sparql_full_multiagent` — `sut/KG_sparql_full` with three agents: an orchestrator that receives the task,
+  validates, applies the graph and submits, a reader that queries the graph and a writer that changes it, each asked
+  in natural language and answering in natural language; the tokens of the three agents are counted
+- `sut/KG_sparql_simple_multiagent` — `sut/KG_sparql_simple` with the same three agents
+- `sut/full_baseline_multiagent` — `sut/full_baseline` with the same three agents and no graph: the reader reads the
+  devices, the writer stages their changes in a batch, and the orchestrator sends the batch as one transaction, up to
+  three times an episode, as the SPARQL subjects apply their graph
 
-All five are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
-`langchain_agent_v2`). Only `KG_sparql_full` and `KG_sparql_simple` need GraphDB (`deploy/graphdb/`, see `RUNNING.md`
+All eight are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
+`langchain_agent_v2`). Only the four SPARQL subjects need GraphDB (`deploy/graphdb/`, see `RUNNING.md`
 §1), each in a repository of its own. The other subjects
 were removed on 2026-11-30; their records stay in `reports/`.
 
@@ -53,8 +60,9 @@ SUT identity and runtime parameters are discovered from its Agent Card and execu
 ```
 Each run writes its result under `reports/manual/results/` and the report derived from it in `reports/manual/`;
 `result_dir` and `report_dir` in the experiment TOML, or `--result-dir` and `--report-dir`, send them elsewhere.
-`KG_full_context`, `KG_simple_context`, `KG_sparql_full` and `KG_sparql_simple` start the same way from their own
-`a2a_server.py` and listen on ports 8018, 8020, 8021 and 8022; the two SPARQL subjects need GraphDB first. See their
+`KG_full_context`, `KG_simple_context`, `KG_sparql_full`, `KG_sparql_simple`, `KG_sparql_full_multiagent`,
+`KG_sparql_simple_multiagent` and `full_baseline_multiagent` start the same way from their own `a2a_server.py` and
+listen on ports 8018, 8020, 8021, 8022, 8023, 8024 and 8025; the four SPARQL subjects need GraphDB first. See their
 READMEs.
 ## Run from the web interface
 ```bash

@@ -13,10 +13,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SUBJECTS = (
     "sut/full_baseline/a2a_server.py",
+    "sut/full_baseline_multiagent/a2a_server.py",
     "sut/KG_full_context/a2a_server.py",
     "sut/KG_simple_context/a2a_server.py",
     "sut/KG_sparql_full/a2a_server.py",
     "sut/KG_sparql_simple/a2a_server.py",
+    "sut/KG_sparql_full_multiagent/a2a_server.py",
+    "sut/KG_sparql_simple_multiagent/a2a_server.py",
 )
 
 
