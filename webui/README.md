@@ -74,8 +74,8 @@ a SPARQL query's rows as a table, any other JSON one line per field
 stay in the trace file the run's folder keeps (`traces/`).
 
 A subject with several agents (full_baseline_multiagent, KG_sparql_full_multiagent,
-KG_sparql_simple_multiagent, KG_perfect_tools, KG_sparql_full_specialists, KG_sparql_simple_specialists, which have a
-frame per specialist) also shows its lines in one frame per agent, under the
+KG_sparql_simple_multiagent, KG_perfect_tools, KG_sparql_full_specialists, KG_sparql_simple_specialists and their
+`_qwen27b` versions, which have a frame per specialist) also shows its lines in one frame per agent, under the
 two columns (`templates/_agent_panes.html`, `AgentPanes` in `static/sut_log.js`). The
 lines come from the subject's log. A reader's or a writer's model line carries the
 agent's name (`SUT model response [reader]`), and the orchestrator's carry none. An
@@ -345,16 +345,18 @@ server's real argparse by `webui/catalog/tests/`), topologies and testbeds from
 YAMLs filtered through `scenarios/topology_applicability.json`, and prompt
 variants from each subject's `prompts/` directory.
 
-The subjects offered are the eleven of `sut/`: `full_baseline` (port 8017),
+The subjects offered are the thirteen of `sut/`: `full_baseline` (port 8017),
 `KG_full_context` (8018), `KG_simple_context` (8020), `KG_sparql_full` (8021),
 `KG_sparql_simple` (8022), `KG_sparql_full_multiagent` (8023), `KG_sparql_simple_multiagent` (8024),
-`full_baseline_multiagent` (8025), `KG_perfect_tools` (8026), `KG_sparql_full_specialists` (8027) and
-`KG_sparql_simple_specialists` (8028). Each takes the LangChain v2 base's settings (`sut/common/langchain/`)
+`full_baseline_multiagent` (8025), `KG_perfect_tools` (8026), `KG_sparql_full_specialists` (8027),
+`KG_sparql_simple_specialists` (8028), `KG_sparql_full_specialists_qwen27b` (8035) and
+`KG_sparql_simple_specialists_qwen27b` (8036). Each takes the LangChain v2 base's settings (`sut/common/langchain/`)
 and is started as `python -m sut.<subject>.a2a_server`. `KG_full_context` and `KG_simple_context`
-keep their graph in their own process. The seven SPARQL subjects load it into GraphDB, each in its own
+keep their graph in their own process. The nine SPARQL subjects load it into GraphDB, each in its own
 repository (`network-kg-sparql`, `network-kg-sparql-simple`, `network-kg-sparql-multiagent`,
 `network-kg-sparql-simple-multiagent`, `network-kg-perfect-tools`, `network-kg-sparql-specialists`,
-`network-kg-sparql-simple-specialists`): each is
+`network-kg-sparql-simple-specialists`, `network-kg-sparql-specialists-qwen27b`,
+`network-kg-sparql-simple-specialists-qwen27b`): each is
 started with the GraphDB of its catalog entry (`--graphdb-url`, `--graphdb-repository`), and that
 repository is asked about before an episode is validated or run and before a campaign starts
 (`webui/graph_store.py`, from ibn-agentic-ai-eval), so that a missing repository is refused by

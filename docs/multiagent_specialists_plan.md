@@ -71,6 +71,12 @@ repository of its own.
 | 3 | `KG_sparql_full_specialists_writers`, `KG_sparql_simple_specialists_writers` | 8031, 8032 | `network-kg-sparql-specialists-writers`, `network-kg-sparql-simple-specialists-writers` | one writer per domain, its writes kept to its domain | planned |
 | 4 | `KG_sparql_full_specialists_parallel`, `KG_sparql_simple_specialists_parallel` | 8033, 8034 | `network-kg-sparql-specialists-parallel`, `network-kg-sparql-simple-specialists-parallel` | the orchestrator sends several read requests at once | planned |
 
+Beside the series, one pair changes the specialists' model rather than their tools: `KG_sparql_full_specialists_qwen27b`
+and `KG_sparql_simple_specialists_qwen27b` (ports 8035, 8036, repositories `network-kg-sparql-specialists-qwen27b`,
+`network-kg-sparql-simple-specialists-qwen27b`) are stage 1's subjects with the five specialists always on a
+Qwen3.8-27B, as KG_perfect_tools puts KG_sparql_simple_multiagent's reader on it. The orchestrator and the writer stay on
+the run's model. Implemented 2026-12-21; no campaign yet.
+
 ## Stage 0: infrastructure (done)
 
 No new behaviour: the existing subjects behave as before, and their tests pass unchanged.

@@ -30,8 +30,9 @@ What a real run needs besides Python:
 | any episode on a lab | Docker and Containerlab, runnable by your user: the judge calls `containerlab deploy` and `containerlab destroy` itself. The lab images (SR Linux, VyOS, Arista cEOS, Linux) |
 | any subject | an OpenAI-compatible model endpoint. Put `LLM_API_BASE` and `LLM_API_KEY` in `.env` at the repository root, or pass `--api-base` / `--api-key` to the subject's server |
 | the diagnosis judge (optional) | a model endpoint for `--diagnosis-judge-model` (§4) |
-| KG_sparql_full, KG_sparql_simple, their multi-agent and specialists versions and KG_perfect_tools | GraphDB, with the repository `network-kg-sparql`, `network-kg-sparql-simple`, `network-kg-sparql-multiagent`, `network-kg-sparql-simple-multiagent`, `network-kg-perfect-tools`, `network-kg-sparql-specialists`, `network-kg-sparql-simple-specialists`: see below |
+| KG_sparql_full, KG_sparql_simple, their multi-agent and specialists versions and KG_perfect_tools | GraphDB, with the repository `network-kg-sparql`, `network-kg-sparql-simple`, `network-kg-sparql-multiagent`, `network-kg-sparql-simple-multiagent`, `network-kg-perfect-tools`, `network-kg-sparql-specialists`, `network-kg-sparql-simple-specialists`, `network-kg-sparql-specialists-qwen27b`, `network-kg-sparql-simple-specialists-qwen27b`: see below |
 | KG_perfect_tools | an OpenRouter key for its reader (`qwen/qwen3.8-27b` on OpenRouter, served in fp8 by `deepinfra/fp8`, else `coreweave/fp8`, else `reka/fp8`): `OPENROUTER_KEY` in `.env`. Another endpoint serving a Qwen3.8-27B can be named instead (`KG_PERFECT_TOOLS_READER_*`, see its README) |
+| KG_sparql_full_specialists_qwen27b, KG_sparql_simple_specialists_qwen27b | the same OpenRouter key, for their five specialists (the same model and providers as KG_perfect_tools' reader). Another endpoint serving a Qwen3.8-27B can be named instead (`KG_SPARQL_FULL_SPECIALISTS_QWEN27B_READER_*`, `KG_SPARQL_SIMPLE_SPECIALISTS_QWEN27B_READER_*`, see their READMEs) |
 
 Nothing else is needed to validate configurations, to run the tests, to analyze records already
 on disk, or to run the formal verification on a graph.
@@ -145,7 +146,7 @@ call is as before; set on an endpoint other than OpenRouter, the subject refuses
 also needs `--max-tokens none` to send no output limit: the default is 400 tokens, which a model that thinks spends
 before its first call.
 
-The subjects, with the port the web interface gives them. Only the seven SPARQL subjects
+The subjects, with the port the web interface gives them. Only the nine SPARQL subjects
 need GraphDB (§1): each loads every graph it builds into its own repository and answers the model's
 SPARQL queries from it. The other two graph subjects keep their graph in their own process.
 
@@ -162,6 +163,8 @@ SPARQL queries from it. The other two graph subjects keep their graph in their o
 | KG perfect tools (reader on Qwen3.8-27B) | `sut.KG_perfect_tools.a2a_server` | 8026 |
 | KG SPARQL full specialists (5 domain readers) | `sut.KG_sparql_full_specialists.a2a_server` | 8027 |
 | KG SPARQL simple specialists (5 domain readers) | `sut.KG_sparql_simple_specialists.a2a_server` | 8028 |
+| KG SPARQL full specialists (5 domain readers on Qwen3.8-27B) | `sut.KG_sparql_full_specialists_qwen27b.a2a_server` | 8035 |
+| KG SPARQL simple specialists (5 domain readers on Qwen3.8-27B) | `sut.KG_sparql_simple_specialists_qwen27b.a2a_server` | 8036 |
 
 The ports are those of `webui/catalog/architectures.py`. Each subject's README in
 `sut/<subject>/` describes its own flags. The other subjects were removed on 2026-11-30; their

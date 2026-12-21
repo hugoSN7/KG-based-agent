@@ -2,14 +2,16 @@
 """Create the GraphDB repositories the SPARQL subjects load their graphs into, if they do not exist, and check that they answer.
 
     docker compose -f deploy/graphdb/compose.yml up -d
-    .venv/bin/python scripts/graphdb_setup.py                 # waits for GraphDB, creates the seven repositories
+    .venv/bin/python scripts/graphdb_setup.py                 # waits for GraphDB, creates the nine repositories
     .venv/bin/python scripts/graphdb_setup.py --check         # creates nothing: exit 1 when one is missing
     .venv/bin/python scripts/graphdb_setup.py --repository network-kg-sparql-2   # only this one
 
 The repositories are KG_sparql_full's (network-kg-sparql), KG_sparql_simple's (network-kg-sparql-simple),
 KG_sparql_full_multiagent's (network-kg-sparql-multiagent), KG_sparql_simple_multiagent's
 (network-kg-sparql-simple-multiagent), KG_perfect_tools' (network-kg-perfect-tools), KG_sparql_full_specialists'
-(network-kg-sparql-specialists) and KG_sparql_simple_specialists' (network-kg-sparql-simple-specialists), or those given with --repository, once or more. Running it again changes nothing. Each repository's configuration is
+(network-kg-sparql-specialists), KG_sparql_simple_specialists' (network-kg-sparql-simple-specialists),
+KG_sparql_full_specialists_qwen27b's (network-kg-sparql-specialists-qwen27b) and KG_sparql_simple_specialists_qwen27b's
+(network-kg-sparql-simple-specialists-qwen27b), or those given with --repository, once or more. Running it again changes nothing. Each repository's configuration is
 deploy/graphdb/network-kg-sparql.ttl, its id replaced: one repository per process of a SPARQL subject, since each load
 empties the repository first. The graph subjects of containerlab2kg had theirs created by hand in the workbench (its
 DEPLOYMENT.md, section 7.1). Only httpx.
@@ -31,7 +33,8 @@ CONFIG = ROOT / "deploy" / "graphdb" / "network-kg-sparql.ttl"
 #: (`sut/KG_sparql_*/graphdb.py`, `sut/KG_perfect_tools/graphdb.py`, `DEFAULT_REPOSITORY`).
 DEFAULT_REPOSITORIES = ("network-kg-sparql", "network-kg-sparql-simple", "network-kg-sparql-multiagent",
                         "network-kg-sparql-simple-multiagent", "network-kg-perfect-tools",
-                        "network-kg-sparql-specialists", "network-kg-sparql-simple-specialists")
+                        "network-kg-sparql-specialists", "network-kg-sparql-simple-specialists",
+                        "network-kg-sparql-specialists-qwen27b", "network-kg-sparql-simple-specialists-qwen27b")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

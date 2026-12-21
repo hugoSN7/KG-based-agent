@@ -194,6 +194,37 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_graphdb_url="http://localhost:7200",
         default_graphdb_repository="network-kg-sparql-simple-specialists",
     ),
+    # KG_sparql_full_specialists with its five specialists always on a Qwen3.8-27B, whatever the model chosen here,
+    # which the orchestrator and the writer run on: KG_perfect_tools' reader settings and checks, applied to each
+    # domain (sut/KG_sparql_full_specialists_qwen27b/README.md). The specialists are reached on OpenRouter with the key
+    # in .env (OPENROUTER_KEY), never at the endpoint chosen here; the subject refuses to start without that key or when
+    # its endpoint does not serve a Qwen3.8-27B. The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_full_specialists_qwen27b",
+        label="KG SPARQL full specialists (5 domain readers on Qwen3.8-27B)",
+        module="sut.KG_sparql_full_specialists_qwen27b.a2a_server",
+        identity="KG_sparql_full_specialists_qwen27b",
+        env_prefix="KG_SPARQL_FULL_SPECIALISTS_QWEN27B",
+        default_port=8035,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-specialists-qwen27b",
+    ),
+    # KG_sparql_simple_specialists with its five specialists always on a Qwen3.8-27B, as the subject above
+    # (sut/KG_sparql_simple_specialists_qwen27b/README.md). The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_simple_specialists_qwen27b",
+        label="KG SPARQL simple specialists (5 domain readers on Qwen3.8-27B)",
+        module="sut.KG_sparql_simple_specialists_qwen27b.a2a_server",
+        identity="KG_sparql_simple_specialists_qwen27b",
+        env_prefix="KG_SPARQL_SIMPLE_SPECIALISTS_QWEN27B",
+        default_port=8036,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-simple-specialists-qwen27b",
+    ),
     # full_baseline with KG_sparql_full_multiagent's three agents and no graph: the reader reads the
     # devices, the writer stages their changes, the orchestrator sends them as one transaction
     # (sut/full_baseline_multiagent/README.md).

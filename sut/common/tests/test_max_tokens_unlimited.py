@@ -89,6 +89,8 @@ def test_the_langchain_subjects_send_no_max_tokens_on_the_wire_without_a_limit(t
                                     "sut.KG_perfect_tools.a2a_server",
                                     "sut.KG_sparql_full_specialists.a2a_server",
                                     "sut.KG_sparql_simple_specialists.a2a_server",
+                                    "sut.KG_sparql_full_specialists_qwen27b.a2a_server",
+                                    "sut.KG_sparql_simple_specialists_qwen27b.a2a_server",
                                     "sut.full_baseline_multiagent.a2a_server"])
 @pytest.mark.parametrize("word", ["none", "unlimited", "0"])
 def test_the_servers_take_the_words_on_the_command_line(monkeypatch, module, word):

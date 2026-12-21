@@ -22,9 +22,12 @@ This repository evaluates autonomous networking systems against declarative Conn
   one per domain of the ontology (interfaces, routing, filtering, services, QoS), each with its domain's part of the
   ontology and of the retrieval; the orchestrator chooses which to ask (`docs/multiagent_specialists_plan.md`)
 - `sut/KG_sparql_simple_specialists` — `sut/KG_sparql_simple_multiagent` with the same five specialists, on simpleV2
+- `sut/KG_sparql_full_specialists_qwen27b`, `sut/KG_sparql_simple_specialists_qwen27b` — the two specialists
+  subjects with their five specialists always on a Qwen3.8-27B, as `sut/KG_perfect_tools` puts its reader on it; the
+  orchestrator and the writer on the run's model
 
-All ten are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
-`langchain_agent_v2`). Only the seven SPARQL subjects need GraphDB (`deploy/graphdb/`, see `RUNNING.md`
+All thirteen are built on the LangChain agent of `sut/common/langchain/` (formerly the subjects `langchain_agent` and
+`langchain_agent_v2`). Only the nine SPARQL subjects need GraphDB (`deploy/graphdb/`, see `RUNNING.md`
 §1), each in a repository of its own. The other subjects
 were removed on 2026-11-30; their records stay in `reports/`.
 
@@ -68,11 +71,11 @@ SUT identity and runtime parameters are discovered from its Agent Card and execu
 Each run writes its result under `reports/manual/results/` and the report derived from it in `reports/manual/`;
 `result_dir` and `report_dir` in the experiment TOML, or `--result-dir` and `--report-dir`, send them elsewhere.
 `KG_full_context`, `KG_simple_context`, `KG_sparql_full`, `KG_sparql_simple`, `KG_sparql_full_multiagent`,
-`KG_sparql_simple_multiagent`, `full_baseline_multiagent`, `KG_perfect_tools`, `KG_sparql_full_specialists` and
-`KG_sparql_simple_specialists` start the same way from their own `a2a_server.py` and listen on ports 8018, 8020, 8021,
-8022, 8023, 8024, 8025, 8026, 8027 and 8028; the seven SPARQL subjects need
-GraphDB first, and `KG_perfect_tools` an OpenRouter key for its reader (`OPENROUTER_KEY` in `.env`). See their
-READMEs.
+`KG_sparql_simple_multiagent`, `full_baseline_multiagent`, `KG_perfect_tools`, `KG_sparql_full_specialists`,
+`KG_sparql_simple_specialists`, `KG_sparql_full_specialists_qwen27b` and `KG_sparql_simple_specialists_qwen27b` start
+the same way from their own `a2a_server.py` and listen on ports 8018, 8020, 8021, 8022, 8023, 8024, 8025, 8026, 8027,
+8028, 8035 and 8036; the nine SPARQL subjects need GraphDB first, and `KG_perfect_tools` and the two `_qwen27b`
+subjects an OpenRouter key for their readers (`OPENROUTER_KEY` in `.env`). See their READMEs.
 ## Run from the web interface
 ```bash
 .venv/bin/python -m pip install -r requirements.txt
