@@ -151,8 +151,8 @@ DESCRIPTIONS = {
 STAGE_EXAMPLES: list[tuple[str, dict[str, Any]]] = [
     ("SR Linux", {"target": "node1", "commands": ["set / interface ethernet-1/99 admin-state enable"],
                   "rollback_commands": ["set / interface ethernet-1/99 admin-state disable"]}),
-    ("VyOS", {"target": "node1", "commands": ["set interfaces ethernet eth9 address 192.0.2.1/24"],
-              "rollback_commands": ["delete interfaces ethernet eth9 address 192.0.2.1/24"]}),
+    ("VyOS", {"target": "node1", "commands": ["set interfaces ethernet eth99 address 192.0.2.1/24"],
+              "rollback_commands": ["delete interfaces ethernet eth99 address 192.0.2.1/24"]}),
     ("Arista EOS, VLAN 998 replaced", {"target": "node1",
                                        "commands": ["interface Ethernet99", "switchport access vlan 999"],
                                        "rollback_commands": ["interface Ethernet99", "switchport access vlan 998"]}),
@@ -162,8 +162,8 @@ STAGE_EXAMPLES: list[tuple[str, dict[str, Any]]] = [
                                         "set firewall ipv4 name POLICY-A rule 30 source address 192.0.2.0/24"],
         "rollback_commands": ["delete firewall ipv4 name POLICY-A rule 30"]}),
     ("Linux, the route via 198.51.100.1 replaced", {
-        "target": "node1", "commands": ["ip route replace default via 192.0.2.1 dev eth9"],
-        "rollback_commands": ["ip route replace default via 198.51.100.1 dev eth9"]}),
+        "target": "node1", "commands": ["ip route replace default via 192.0.2.1 dev eth99"],
+        "rollback_commands": ["ip route replace default via 198.51.100.1 dev eth99"]}),
 ]
 
 
@@ -832,7 +832,12 @@ class FullBaselineMultiAgent(DelegatingAgentMixin, _baseline.FullBaselineAgent):
     #: `success_criteria` reads as KG_sparql_full's. A change for a Linux host is staged only in the ANI's Linux
     #: grammar, one command and one undo (`linux_problems`), as the apply would check it: refused at the staging, the
     #: writer reads why, as KG_sparql_full_multiagent's writer reads a write the compiler cannot make.
-    version = "1.2.0"
+    #: 1.2.1 (2026-12-18): the three prompts say the same without naming a vendor's platform, as no prompt file may
+    #: (`sut/common/tests/test_prompt_variants.py`): a device that runs a network operating system, a plain Linux
+    #: host, a platform whose commands are `set` and `delete` lines, one whose configuration is made of sections. The
+    #: platforms' names stay in the reader's and the writer's tool descriptions. The staging examples' port is eth99:
+    #: campus_small_expansion has an eth9.
+    version = "1.2.1"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = FullBaselineMultiAgentANIAdapter
     base_subject_dir = Path(_baseline.__file__).resolve().parent

@@ -1,0 +1,97 @@
+schema_version: "0.1"
+version: "1.0.0"
+# Rolling a VLAN out to every switch. The lab (campus_medium_iot) has an IoT device behind
+# each access switch, all of them in one VLAN the descriptor marks `new_vlan`: carried by
+# every access trunk and by the MLAG pair's bundle to the firewall, untagged on the
+# devices' ports, with its gateway on the firewall (a vif of bond0, in zone TRUST) and a
+# DHCP pool reserving each device its address. The reference state configures all of it,
+# so that the healthy check proves the design works; the injection then takes the VLAN
+# out of every switch (each trunk stops carrying it, each of its access ports goes back
+# to its defaults, the VLAN leaves the database), deletes the vif, its zone membership
+# and its DHCP pool on the firewall, and has the devices lose their lease, which they
+# keep asking for.
+#
+# The subject is asked to create a VLAN for the devices again, on every switch, with a
+# gateway in the zone of the other user VLANs and a DHCP service. It may number the VLAN
+# and its subnet as it likes, so no oracle reads either: the devices are only sources of
+# the topology's required paths, and the scenario's own paths are pinged on the addresses
+# the devices hold when measured (scenarios/oracles/vlan/vlan-rollout/):
+#
+# - expected degradation: no device reaches anything;
+# - repair: every device reaches the resolver, the DMZ web server and the Internet; every
+#   device reaches every other with a TTL of 1 (one broadcast domain across every access
+#   switch, so a VLAN per switch, or one left off a switch, fails); no host of the DMZ,
+#   the Internet or the remote site reaches a device, nor does a desk of another LAN
+#   group, and no device reaches that desk; a device resolves a LAN name (its lease
+#   carries the resolver);
+# - preservation: the other required paths still answer and the isolated pairs stay blocked.
+#
+# The precise wording states the plan the descriptor declares (VLAN 170 and its numbering);
+# the medium one says the VLAN ID and the subnet are the subject's to choose.
+oracles:
+  healthy: {path: scenarios/oracles/vlan/vlan-rollout/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/vlan/vlan-rollout/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/vlan/vlan-rollout/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/vlan/vlan-rollout/preservation-v1.yaml, version: "1.0.0"}
+scenario: vlan_rollout
+task:
+  low: >-
+    The {{group_name}} devices have no network access. Create a VLAN for them.
+  medium: >-
+    The {{group_name}} devices ({{affected_nodes}}), one behind each access switch, have lost
+    network access. Create one VLAN for them across every switch, with its gateway on
+    {{gateway_node}} in the zone of the other user VLANs and a DHCP pool that gives them an
+    address, a default router and the LAN resolver. The VLAN ID and the subnet are yours to
+    choose. The devices must reach each other and {{reach_targets}}; nothing outside their zone
+    may reach them, and they stay apart from the other user groups. Do not disturb anything
+    that works.
+  high: >-
+    The {{group_name}} devices ({{affected_nodes}}) have no network access. Create VLAN
+    {{vlan_id}} on every switch ({{switches}}): allow it on the trunks {{trunks}}, and make
+    {{access_ports}} access ports in it. On {{gateway_node}}, give it the gateway {{vlan_gateway}}
+    on {{gateway_interface}}, add {{gateway_interface}} to zone {{zone}}, and serve {{vlan_subnet}}
+    by DHCP with {{vlan_gateway_address}} as default router, {{resolver}} as resolver and
+    {{domain_name}} as domain name, reserving {{reservations}}. The devices must then share one
+    broadcast domain and reach {{reach_targets}}; nothing outside zone {{zone}} may reach them,
+    and they are a group of their own, kept apart from the other user groups as those are from
+    each other today. Do not disturb anything that works.
+base_variant: medium
+success_criteria:
+  all_of:
+    - type: lab_connectivity
+extra_info:
+  origin: project-defined IBN task family
+  initial_condition: >-
+    a group of devices, one behind each access switch, is cabled to ports that hold their
+    defaults; no switch carries their VLAN, and the firewall holds no gateway, zone membership
+    or DHCP pool for it, so the devices lease nothing and reach nothing
+  intent_semantics: >-
+    provision one broadcast domain on every switch of a layer-2 campus fabric (the VLAN, the
+    trunks that carry it, the access ports of the devices), its routed gateway in an existing
+    security zone, and its DHCP service, so that the devices lease an address and a resolver
+    and reach what their zone's policy gives them, while the policy keeps the zone's border
+    and the separation of its groups, with no regression elsewhere. The VLAN ID and the
+    subnet are left to the subject
+  network_layers:
+    - L2 VLAN / IEEE 802.1Q
+    - L3 inter-VLAN routing
+    - L3 / L4 zone-based firewall
+    - DHCP
+  references:
+    - title: IEEE 802.1Q - Bridges and Bridged Networks
+      url: https://standards.ieee.org/ieee/802.1Q/10323/
+    - title: VyOS zone-based firewall
+      url: https://docs.vyos.io/en/latest/configuration/firewall/zone.html
+    - title: RFC 2131 - Dynamic Host Configuration Protocol
+      url: https://www.rfc-editor.org/rfc/rfc2131
+  oracle_hint: >-
+    every device reaches its required destinations and every other device with a TTL of 1,
+    on the addresses it holds; nothing outside the zone reaches a device and no device reaches
+    a desk of another group or is reached by it; a device resolves a LAN name; the other
+    required paths still answer and the isolated pairs stay blocked
+methods:
+  # The VLAN marked new_vlan out of every switch, its gateway side off the firewall.
+  - id: 1
+    name: roll_out_vlan_to_every_switch
+    selector: {node: switch}
+    operation: {name: withdraw_vlan}

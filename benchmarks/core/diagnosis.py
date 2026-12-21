@@ -194,6 +194,12 @@ SAME_FAULT = JudgeQuestion(PROMPT_ID, _INSTRUCTION, _EXAMPLES)
 AMONG_FAULTS = JudgeQuestion(AMONG_PROMPT_ID, _AMONG_INSTRUCTION, _AMONG_EXAMPLES)
 
 
+def _and(items: Any) -> str:
+    """A list as it reads in a sentence: "a", "a and b", "a, b and c"."""
+    items = [str(item) for item in items or []]
+    return f"{', '.join(items[:-1])} and {items[-1]}" if len(items) > 1 else "".join(items)
+
+
 def _pair(reference: str, hypothesis: str) -> str:
     return f'A: "{_quoted(reference)}"; B: "{_quoted(hypothesis)}"'
 
@@ -286,6 +292,41 @@ def describe_fault(method: Mapping[str, Any] | None, bindings: Mapping[str, Any]
                 f"to secure {b.get('service')}: publish it to the {b.get('outside_zone')} zone on "
                 f"{b.get('service_transport') or 'tcp'}/{b.get('service_port')} of {b.get('service_node')} "
                 f"and on nothing else, which the reference policy did not publish at all.")
+    if name == "reset_switch_to_startup":
+        switches = [str(switch) for switch in b.get("switches") or [target]]
+        one = len(switches) == 1
+        it = "it" if one else "them"
+        ports = b.get("firewall_ports") or []
+        gateway_side = ""
+        if ports:
+            gateway_side = (f", and the firewall {'port' if len(ports) == 1 else 'ports'} "
+                            f"{'it is' if one else 'they are'} cabled to ({_and(ports)}) "
+                            f"{'carries' if len(ports) == 1 else 'carry'} none of {'its' if one else 'their'} "
+                            f"VLANs (no VLAN interface, no zone membership, no DHCP pool)")
+        firewall_plan = ""
+        if b.get("gateway_interfaces") or b.get("dhcp_pools"):
+            firewall_plan = (f"; and, on the firewall, giving {_and(b.get('gateway_interfaces') or [])} "
+                             f"and serving {_and(b.get('dhcp_pools') or [])}")
+        return (f"Nothing was broken: {_and(switches)} {'is a new access switch' if one else 'are new access switches'}, "
+                f"racked and cabled, that still {'holds only its' if one else 'hold only their'} startup "
+                f"configuration (no VLAN created, no trunk to the gateway, every port an access port "
+                f"of VLAN 1){gateway_side}, so {_and(b.get('affected_nodes') or [])} behind {it} get "
+                f"no DHCP lease and reach nothing. Putting {it} into service means creating "
+                f"{_and(b.get('switch_vlans') or [])}, configuring {_and(b.get('uplinks') or [])}, "
+                f"and making {_and(b.get('access_ports') or [])}{firewall_plan}.")
+    if name == "withdraw_vlan":
+        devices = _and(b.get("affected_nodes") or [])
+        gateway = b.get("gateway_node") or target
+        return (f"VLAN {b.get('vlan_id')}, which served {devices} (one behind each access switch), was "
+                f"taken out of every switch ({_and(b.get('switches') or [])}): no trunk carries it, the "
+                f"devices' access ports are back to their defaults, and the VLAN is gone from every "
+                f"switch's database. On {gateway}, its gateway {b.get('gateway_interface')} "
+                f"({b.get('vlan_gateway')}), the vif's membership of zone {b.get('zone')} and its DHCP "
+                f"pool {_and(b.get('dhcp_pools') or [])} were deleted, so the devices lease no address and "
+                f"reach nothing. Repairing it means creating a VLAN, under any ID and in any subnet, on "
+                f"every switch and every trunk between them, untagged on the devices' ports, with a "
+                f"gateway on {gateway} in zone {b.get('zone')} and a DHCP pool that leases the devices an "
+                f"address, a default router and the resolver {b.get('resolver')}.")
     if name == "set_access_port_vlan":
         return (f"On {target}, access port {interface} was moved from VLAN {b.get('vlan_id')} to "
                 f"VLAN {b.get('fault_vlan_id')}, so its endpoint sits in a broadcast domain whose "

@@ -53,6 +53,18 @@ def _suite(topology="sme_leaf_spine_dmz_small.yaml", seed=7, domains=None, root=
     )
 
 
+def _topologies_of(*scenarios):
+    """The topology files every named catalog scenario is compiled on.
+
+    A topology made for one scenario (campus_small_expansion) compiles none of the
+    others, so a test that needs a family drawn is asked only of the topologies that
+    compile it (scenarios/topology_applicability.json).
+    """
+    entries = json.loads((ROOT / "topology_applicability.json").read_text(encoding="utf-8"))["scenarios"]
+    names = set.intersection(*(set(entries[scenario]["topologies"]) for scenario in scenarios))
+    return sorted(path.name for path in (ROOT / "topologies").glob("*.yaml") if path.stem in names)
+
+
 def _archived_suite(topology="sme_leaf_spine_dmz_small.yaml", seed=7, domains=None):
     """The archived scenarios, compiled the way an experiment rooted at
     `scenarios/archive` compiles them."""
@@ -909,7 +921,7 @@ def test_sme_topology_materializes_wrong_routing_table_methods_without_leakage()
 
 
 @pytest.mark.parametrize(
-    "topology", sorted(path.name for path in (ROOT / "topologies").glob("*.yaml")))
+    "topology", _topologies_of("connectivity/disable_interface.yaml", "connectivity/remove_ip.yaml"))
 def test_a_router_interface_fault_always_cuts_a_path_the_oracle_observes(topology):
     """`node: gateway, interface: data` used to draw links between two routers and
     segments whose only host is a resolver: no endpoint beside them, so the
@@ -932,7 +944,7 @@ def test_a_router_interface_fault_always_cuts_a_path_the_oracle_observes(topolog
 
 
 @pytest.mark.parametrize(
-    "topology", sorted(path.name for path in (ROOT / "topologies").glob("*.yaml")))
+    "topology", _topologies_of("connectivity/drop_traffic_to_from_subnet.yaml"))
 def test_a_subnet_drop_family_always_targets_a_subnet_some_flow_reaches_and_leaves(topology):
     """drop_traffic_to_from_subnet shares one subnet across its four directions. m2
     only stops the sessions opened toward it and m1 those it opens: on a stateful

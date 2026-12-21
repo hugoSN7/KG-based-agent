@@ -1,0 +1,80 @@
+schema_version: "1.0"
+oracle_id: vlan.rollout.repair
+version: 1.0.0
+description: >-
+  A VLAN serves the devices again, on every switch, whatever its ID and subnet: nothing
+  here reads either. Judged after every DHCP client renewed its lease. Four probes:
+
+  - every required path of the devices answers. They are the paths' sources, and their
+    destinations (the resolver, the DMZ web server, the Internet) keep their addresses, so
+    the devices' own numbering does not matter; answering takes a lease (an address and a
+    default router), a gateway, and a zone whose policy lets the paths through;
+  - every device reaches every other with a time to live of 1, on the addresses each holds
+    when measured: one broadcast domain across every access switch. A VLAN per switch,
+    routed by the firewall, or one left off a switch or a trunk, does not pass;
+  - no host of a zone the policy keeps out of the VLAN's zone gets a single reply from a
+    device, nor does a desk of another group of that zone, and no device from that desk: a
+    gateway left out of every zone, or put in a zone whose policy is wider, shows here;
+  - a device resolves a name of the LAN's zone: its lease carries the resolver.
+
+  Same limit as the other vlan oracles: every path probe pings, so a leak only TCP would
+  show passes.
+domain: vlan
+phase: repair
+probes:
+  - id: affected_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: affected_paths
+    protocol: icmp
+    scope: affected
+    affected_nodes: "${bindings.affected_nodes}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: shared_broadcast_domain
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.same_segment_paths}"
+    addressing: live
+    ttl: 1
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_border
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.isolated_paths}"
+    addressing: live
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: name_resolution
+    type: dns
+    source: "${bindings.probe_source}"
+    destination: "${bindings.probe_name}"
+    protocol: dns
+    attempts: 2
+    timeout_seconds: 12
+    metrics: [success, answer_count]
+    thresholds:
+      - {metric: answer_count, operator: eq, value: 2}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

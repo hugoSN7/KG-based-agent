@@ -72,7 +72,6 @@ NETWORK_CLASSES = frozenset({":Device", ":PhysicalChassis", ":L1Interface", ":L2
 #: Why the compiler writes nothing for a predicate a model may edit (registry: UNSUPPORTED, or no entry).
 PREDICATE_REASON = {
     ":isWiredTo": "it records a cable, and no command moves a cable",
-    ":interfaceMode": "an access port does not become a trunk, nor a trunk an access port, through the graph",
     ":routeExitInterface": "the exit interface of a route is derived from its next hop",
     ":routeMetric": "a static route is written without a metric",
     ":routePreference": "a static route is written without a preference",
@@ -220,12 +219,15 @@ def _unsupported_removed(case: Case) -> str:
 
 
 def _vlan_lifecycle(case: Case) -> str:
-    return ("The compiler does not create, delete or renumber VLANs, nor move a port into or out of a VLAN whose "
-            f"creation or deletion it refuses: {_nodes(case)}.")
+    return ("The compiler does not create, delete or renumber these VLANs, nor move a port into or out of a VLAN whose "
+            f"creation or deletion it refuses: {_nodes(case)}. It creates or deletes a VLAN only with the ports that "
+            "carry it, on switches that declare their own VLANs (Arista EOS) and on VyOS, where the VLAN is the vif "
+            "of the port that carries it.")
 
 
 def _interface_lifecycle(case: Case) -> str:
-    return f"The compiler does not create or delete interfaces, which come from the device: {_nodes(case)}."
+    return (f"The compiler does not create or delete interfaces, which come from the device: {_nodes(case)}. The one "
+            "it creates is a VyOS vif, as its port's membership of the vif's VLAN (:trunkAllowedVlan on the port).")
 
 
 def _local_route(case: Case) -> str:
@@ -413,6 +415,17 @@ RULES: tuple[Rule, ...] = (
     _rule("vlan_lifecycle", NOT_EXPRESSIBLE, r"VLAN lifecycle|whose lifecycle change in this same edit is refused",
           "VLAN lifecycle", _vlan_lifecycle),
     _rule("port_mode", NOT_EXPRESSIBLE, r"is (?:a trunk|an access port) on \S+;", "is {'a trunk' if live else"),
+    _rule("port_mode_platform", NOT_EXPRESSIBLE, r"does not write a port's mode", "does not write a port's mode"),
+    _rule("port_mode_vlans", GRAPH_ERROR, r"becomes (?:a trunk|an access port) but still states", "but still states"),
+    _rule("vyos_port_mode", GRAPH_ERROR, r"a VyOS port has no mode of its own", "but a VyOS port has no mode"),
+    _rule("vyos_access_vlan", GRAPH_ERROR, r"carries its VLANs as vifs, tagged, and has no untagged VLAN",
+          "and has no untagged VLAN"),
+    _rule("vif_without_membership", GRAPH_ERROR, r"is a vif no membership of this edit creates",
+          "is a vif no membership of this edit"),
+    _rule("vif_created_down", NOT_EXPRESSIBLE, r"a vif comes up enabled", "a vif comes up enabled"),
+    _rule("vif_vlan", GRAPH_ERROR, r"a vif's VLAN is its number", "a vif's VLAN is its number"),
+    _rule("vif_port", GRAPH_ERROR, r"an interface is bound to the L2 interface of the port its name names",
+          "an interface is bound to the L2"),
     _rule("interface_lifecycle", NOT_EXPRESSIBLE,
           r"removing an interface or introducing its native state is not expressible|the interface itself appears "
           r"or disappears", "removing an interface or introducing its native state", _interface_lifecycle),

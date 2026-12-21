@@ -66,6 +66,8 @@ three agents changes, with no graph.
   - The orchestrator and the writer learn what a Linux host accepts: `ip link set` (admin state or MTU),
     `ip address`, `ip route` and `tc`. The writer says a change asked for in another way, such as `sysctl`, cannot be
     staged, and the staging refuses one, with the ANI's reason.
+  - The prompts say all this without naming a vendor's platform (since 1.2.1), as no prompt file may
+    ([test_prompt_variants.py](../common/tests/test_prompt_variants.py)). The names stay in the tool descriptions.
 
 The writer's batch plays the role of the SPARQL subjects' working graph. After each writer request, a note of the
 system lists the changes staged, refused and withdrawn, and the whole batch with its commands. The orchestrator reads

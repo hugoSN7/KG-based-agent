@@ -62,3 +62,27 @@ def test_a_rule_whose_own_triples_changed_is_not_neutral():
     vif = Change(ChangeKind.MODIFIED, _vif(), _vif(**{":interfaceAdminStatus": ("down",)}))
     changes = {VIF: vif, rule.iri: Change(ChangeKind.MODIFIED, rule, changed)}
     assert not _shaping_neutral(changes, rule.iri)
+
+
+def _target(kind: str) -> GraphContext:
+    """The graph a commissioning edit leaves: the rule's vif exists, on a device of `kind`."""
+    from rdflib import RDF, RDFS, Literal, URIRef
+    graph = Graph()
+    node = lambda name: URIRef(NS + name)  # noqa: E731
+    graph.add((node(VIF[1:]), RDF.type, node("L3Interface")))
+    graph.add((node(VIF[1:]), node("l3ManagedBy"), node("Device_firewall-interne")))
+    graph.add((node("Device_firewall-interne"), RDF.type, node("Device")))
+    graph.add((node("Device_firewall-interne"), RDFS.label, Literal("firewall-interne")))
+    graph.add((node("QoSRule_firewall-interne_bond0_VOIP"), node("activatedOnL3"), node(VIF[1:])))
+    return GraphContext(graph, kinds={"firewall-interne": kind})
+
+
+def test_a_rule_whose_vyos_vif_is_created_is_claimed_with_nothing_to_emit():
+    """vlan/switch_commissioning: the shaper class matches VLAN 110 by its tag, and the generator names the vif from
+    the class whether the vif exists or not. Creating the vif pulls the unchanged rule in, which shapes nothing new."""
+    rule = _rule()
+    changes = {VIF: Change(ChangeKind.ADDED, None, _vif()), rule.iri: Change(ChangeKind.MODIFIED, rule, rule)}
+    assert _shaping_neutral(changes, rule.iri, _target("vyos"))
+    # Elsewhere, or with no target graph to tell the platform, an interface appearing is no admin-state move.
+    assert not _shaping_neutral(changes, rule.iri, _target("linux"))
+    assert not _shaping_neutral(changes, rule.iri)

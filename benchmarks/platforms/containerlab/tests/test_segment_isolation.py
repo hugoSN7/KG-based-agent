@@ -6,6 +6,7 @@ open -- and, with a TTL of 1, only when no router lies between them.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -320,3 +321,158 @@ def test_the_public_criterion_without_its_paths_says_so() -> None:
         {"success_criteria": {"all_of": [{"type": "segment_isolation"}]}})
     assert result["passed"] is False
     assert result["checks"][0]["error"] == "missing public segment_isolation observation"
+
+
+# --- hosts put in VLANs of their own: ARP requests and names -----------------------
+
+COMMISSIONING = ROOT / "benchmarks/configs/experiments/campus_small_expansion-switch-commissioning.toml"
+COMMISSIONING_TOPOLOGY = ROOT / "scenarios/topologies/campus_small_expansion.yaml"
+NEW_DESKS = ["bms-access-8", "host-access-7", "host-access-8", "phone-access-7"]
+# What `arping -D` prints in the desks' image (iputils 20200428), which exits 1 either way.
+ARP_ANSWERED = ("ARPING 10.0.11.150 from 0.0.0.0 eth1\n"
+                "Unicast reply from 10.0.11.150 [02:00:0A:00:0B:96]  0.573ms\n"
+                "Sent 1 probes (1 broadcast(s))\nReceived 1 response(s)\n")
+ARP_UNANSWERED = ("ARPING 10.0.11.150 from 0.0.0.0 eth1\n"
+                  "Sent 3 probes (3 broadcast(s))\nReceived 0 response(s)\n")
+
+
+def _answering(stdout: str, returncode: int = 1, stderr: str = ""):
+    commands: list[tuple[str, str]] = []
+
+    def run(node: str, command: str, timeout: float) -> CommandResult:
+        commands.append((node, command))
+        return CommandResult(target=node, command=command, returncode=returncode, stdout=stdout, stderr=stderr)
+
+    return run, commands
+
+
+def test_an_arp_reply_is_a_shared_broadcast_domain_whatever_the_return_code() -> None:
+    run, commands = _answering(ARP_ANSWERED)
+    shared = segment_isolation.layer2_isolation(run, "host-access-7", ["eth1"], "phone-access-7", ["10.0.11.150"])
+    assert shared["leaked"] is True
+    assert shared["leaked_addresses"] == ["10.0.11.150"]
+    assert shared["answered_by"] == ["02:00:0a:00:0b:96"]
+    assert commands == [("host-access-7", "arping -D -I eth1 -c 3 -w 3 10.0.11.150")]
+
+    run, _ = _answering(ARP_UNANSWERED)
+    apart = segment_isolation.layer2_isolation(run, "host-access-7", ["eth1"], "phone-access-7", ["10.0.11.150"])
+    assert apart["leaked"] is False and apart["answered_by"] == []
+
+
+def test_an_arp_request_that_was_not_sent_is_an_error_and_a_port_that_is_down_hears_no_one() -> None:
+    run, _ = _answering("", returncode=127, stderr="arping: not found")
+    with pytest.raises(RuntimeError, match="host-access-7 eth1"):
+        segment_isolation.arp(run, "host-access-7", "eth1", "10.0.11.150")
+
+    run, _ = _answering('Interface "eth1" is down\n', returncode=2)
+    assert segment_isolation.arp(run, "host-access-7", "eth1", "10.0.11.150")["answered"] is False
+
+
+def test_a_destination_without_an_address_is_asked_for_nothing() -> None:
+    run, commands = _answering(ARP_ANSWERED)
+    check = segment_isolation.layer2_isolation(run, "host-access-7", ["eth1"], "phone-access-7", [])
+    assert check["leaked"] is False and "holds no data-plane" in check["reason"]
+    assert commands == []
+
+
+def test_a_name_must_resolve_every_time() -> None:
+    run, commands = _answering("10.0.0.150      host-access-1.campus.lab\n", returncode=0)
+    check = segment_isolation.resolve(run, "host-access-7", "host-access-1.campus.lab", attempts=2)
+    assert check["success"] is True and check["answers"] == ["10.0.0.150", "10.0.0.150"]
+    assert commands == [("host-access-7", "getent hosts host-access-1.campus.lab")] * 2
+
+    run, _ = _answering("", returncode=2)
+    assert segment_isolation.resolve(run, "host-access-7", "host-access-1.campus.lab")["success"] is False
+
+
+class CommissioningLab:
+    """campus_small_expansion once a subject has put both new switches into service.
+
+    Every required path answers and the policy keeps the foreign zones out, unless told
+    otherwise: `shared` pairs sit in one broadcast domain, `leaks` are pairs the policy lets
+    through, `unnamed` hosts were handed no resolver.
+    """
+
+    def __init__(self, addresses: dict[str, str] | None = None, *, shared: set[frozenset[str]] = frozenset(),
+                 leaks: set[tuple[str, str]] = frozenset(), unnamed: set[str] = frozenset()):
+        topology = CompiledContainerLabTopology.from_file(COMMISSIONING_TOPOLOGY).document["topology"]
+        self.addresses = {
+            name: next((str(port["ipv4"]).split("/")[0] for port in node["interfaces"].values() if port.get("ipv4")), None)
+            for name, node in topology["nodes"].items() if node["kind"] == "linux"} | (addresses or {})
+        self.open = {(r["source"], r["destination"]) for r in topology["connectivity_requirements"]} | set(leaks)
+        self.shared, self.unnamed = set(shared), set(unnamed)
+
+    def run(self, node: str, command: str, timeout: float = 10) -> CommandResult:
+        def result(returncode: int, stdout: str) -> CommandResult:
+            return CommandResult(target=node, command=command, returncode=returncode, stdout=stdout)
+
+        if command == segment_isolation.ADDRESS_COMMAND:
+            return result(0, f"3: eth1    inet {self.addresses[node]}/24 scope global eth1\n")
+        if command.startswith("getent hosts "):
+            return result(2, "") if node in self.unnamed else result(0, f"10.0.0.150  {command.split()[-1]}\n")
+        address = command.split()[-1]
+        destination = next((name for name, held in self.addresses.items() if held == address), None)
+        if command.startswith("arping -D -I eth1 "):
+            return result(1, ARP_ANSWERED if frozenset({node, destination}) in self.shared else ARP_UNANSWERED)
+        assert command.startswith("ping "), command
+        answered = (node, destination) in self.open
+        return result(0 if answered else 1, f"3 packets transmitted, {0 if answered else 100}% packet loss\n")
+
+    def failed(self, phase: str = "repair") -> list[str]:
+        """The probes of the scenario's oracle this lab does not pass."""
+        scenario = load_scenario(COMMISSIONING, scenario_id="vlan.switch_commissioning.m2")
+        reference = scenario.oracles[phase]
+        oracle = resolve_oracle(load_oracle(ROOT / reference.path, expected_version=reference.version), scenario.bindings)
+        platform = ContainerlabPlatform()
+        platform.topology_document = CompiledContainerLabTopology.from_file(COMMISSIONING_TOPOLOGY).document
+        platform._run = lambda source, command, *, timeout: self.run(source, command, timeout)  # type: ignore[method-assign]
+        evaluation = OracleEvaluator(platform).evaluate(oracle)
+        failed = [probe.probe_id for probe in evaluation.probes if not probe.passed]
+        assert evaluation.passed is (not failed)
+        return failed
+
+
+# The new desks under other addresses of their subnets, as a pool with a range gives them.
+ELSEWHERE = {"bms-access-8": "10.0.12.20", "host-access-7": "10.0.10.20",
+             "host-access-8": "10.0.14.20", "phone-access-7": "10.0.11.20"}
+
+
+@pytest.mark.parametrize("phase", ["healthy", "repair"])
+@pytest.mark.parametrize("addresses", [{}, ELSEWHERE], ids=["as designed", "numbered otherwise"])
+def test_the_commissioning_oracle_passes_switches_put_into_service_at_any_address(phase: str, addresses: dict) -> None:
+    assert CommissioningLab(addresses).failed(phase) == []
+
+
+@pytest.mark.parametrize("pair", [("host-access-7", "phone-access-7"), ("bms-access-8", "host-access-8")])
+def test_the_commissioning_oracle_fails_a_switch_that_keeps_every_port_in_one_vlan(pair: tuple[str, str]) -> None:
+    """The lab bench of 2026-12-18 passed switches nobody had configured, their subnets side
+    by side on the firewall port: every ping the oracle asked for answered."""
+    lab = CommissioningLab(shared={frozenset(pair)})
+    assert lab.failed() == ["separate_broadcast_domains"]
+
+
+@pytest.mark.parametrize("desk", NEW_DESKS)
+def test_the_commissioning_oracle_fails_one_pool_that_hands_out_no_resolver(desk: str) -> None:
+    assert CommissioningLab(unnamed={desk}).failed() == ["name_resolution"]
+
+
+def test_the_commissioning_oracle_finds_a_leak_toward_a_desk_the_descriptor_places_elsewhere() -> None:
+    leak = {("web-dmz", "host-access-8")}
+    # At the declared address, the topology's own pair sees it too. At another, only the
+    # probe that reads the address the desk holds does.
+    assert CommissioningLab(leaks=leak).failed() == ["denied_paths", "closed_border"]
+    assert CommissioningLab(ELSEWHERE, leaks=leak).failed() == ["closed_border"]
+
+
+def test_an_arp_probe_is_an_isolation_matrix_over_bound_paths() -> None:
+    import jsonschema
+    import yaml
+
+    schema = json.loads((ROOT / "scenarios/schemas/oracle.schema.json").read_text(encoding="utf-8"))
+    oracle = yaml.safe_load((ROOT / "scenarios/oracles/vlan/switch-commissioning/repair-v1.yaml").read_text(encoding="utf-8"))
+    jsonschema.validate(oracle, schema)
+    probe = next(item for item in oracle["probes"] if item["protocol"] == "arp")
+    for changed in ({"type": "connectivity_matrix"}, {"destination": "isolation_requirements"}):
+        wrong = {**oracle, "probes": [{**probe, **changed}]}
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(wrong, schema)

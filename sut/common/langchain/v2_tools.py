@@ -91,10 +91,10 @@ EXAMPLES: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "update_config": [
         ("SR Linux", {"changes": [{"target": "node1", "commands": ["set / interface ethernet-1/99 admin-state enable"]}]}),
         ("VyOS", {"changes": [{"target": "node1", "commands": [
-            "set interfaces ethernet eth9 address 192.0.2.1/24",
+            "set interfaces ethernet eth99 address 192.0.2.1/24",
             "set firewall zone ZONE1 from ZONE2 firewall name RULESET1"]}]}),
         ("Arista EOS", {"changes": [{"target": "node1", "commands": ["interface Ethernet99", "switchport access vlan 999"]}]}),
-        ("Linux", {"changes": [{"target": "node1", "commands": ["ip route replace default via 192.0.2.1 dev eth9"]}]}),
+        ("Linux", {"changes": [{"target": "node1", "commands": ["ip route replace default via 192.0.2.1 dev eth99"]}]}),
     ],
     "update_object": [
         ("SR Linux", {"node": "node1", "kind": "interface", "name": "ethernet-1/99", "set": {"admin_state": "enable"}}),

@@ -67,8 +67,9 @@ CONSUMED_PROJECT_PREDICATES = frozenset({
     ":routingAdminStatus",
     # routing_instance_reconcile.py: the instance seat is (device, vrf)
     ":vrfName",
-    # vlan_reconcile.py: VLAN membership seat, stated on the L2 port (baseV2)
-    ":accessVlan", ":trunkAllowedVlan", ":vlanNumber",
+    # vlan_reconcile.py: VLAN membership seat, stated on the L2 port (baseV2), and the
+    # port's mode, the seat of its `switchport mode`
+    ":accessVlan", ":trunkAllowedVlan", ":vlanNumber", ":interfaceMode",
     ":interfacePartOfZone",
     # address_reconcile.py: an interface's address and the subnet restating it, and
     # context.subnet_value: a subnet's prefix (baseV2)
@@ -151,12 +152,15 @@ NEUTRAL_RIDER_PREDICATES = frozenset({
 #: no projector writes either (the module docstring's original example), and
 #: compile._route_metrics_are_device_installed names them only to decide whether
 #: the route they sit on is one the device installs from interface state, where
-#: the device assigns both values itself.
+#: the device assigns both values itself. `:onVlan` and `:boundToL2` likewise:
+#: compile._vif_restates_its_name reads them only to certify that an interface's
+#: VLAN and parent port say what its name says (`eth8.200`); the vif is written as
+#: its port's VLAN membership, from `:trunkAllowedVlan`.
 #:
 #: Declared apart from CONSUMED_PROJECT_PREDICATES so the literal-scan conformance
 #: test can insist that every predicate literal in the package is either consumed
 #: or a declared validation read, while a check-but-do-not-emit read stays unable
 #: to slip into the runtime consumption authority to satisfy that scan.
 VALIDATION_ONLY_PREDICATES: frozenset[str] = frozenset({
-    ":routeExitInterface", ":routeMetric", ":routePreference",
+    ":routeExitInterface", ":routeMetric", ":routePreference", ":onVlan", ":boundToL2",
 })

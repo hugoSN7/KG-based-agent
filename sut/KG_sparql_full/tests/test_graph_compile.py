@@ -365,11 +365,6 @@ REFUSED = {
     # A Linux host forwards by its role, not by a leaf of its configuration.
     "linux_forwarding": (replace(":Device_wan-edge", ":ipForwarding", "true", "false"),
                          "not a leaf this compiler writes"),
-    "vlan_creation": ('INSERT DATA { :VLANid_150 a :VLANid, owl:NamedIndividual ; :factKind "configuration" ; '
-                      'rdfs:label "VLANid_150" ; :vlanNumber 150 } ; '
-                      + replace(":L2Interface_switch-access-1_Ethernet3", ":accessVlan", ":VLANid_100",
-                                ":VLANid_150"),
-                      "VLAN lifecycle is not modelled"),
     "access_port_made_trunk": (
         "DELETE DATA { :L2Interface_switch-access-1_Ethernet3 :accessVlan :VLANid_100 } ; "
         "INSERT DATA { :L2Interface_switch-access-1_Ethernet3 :trunkAllowedVlan :VLANid_110 }",
@@ -411,3 +406,220 @@ def test_shaping_classes_are_not_installed_without_their_root(healthy, name: str
     data["wan-edge"]["running"]["interfaces"]["eth2"].update(
         {"class": "", "filter": "", "qdisc": "qdisc noqueue 0: root refcnt 2\n"})
     _refused_whole(compile_edit(with_update(healthy, ROOTLESS[name]), healthy, data), "root qdisc")
+
+
+# -- the VLANs of a switch and the mode of its ports -----------------------------------------------------------------
+
+def test_a_new_vlan_is_declared_on_the_switch_before_its_port_joins_it(healthy) -> None:
+    """A VLAN no device had: EOS declares it (`vlan 150`) ahead of the port's move, and the rollback deletes it last,
+    once the port is back in VLAN 100."""
+    update = ('INSERT DATA { :VLANid_150 a :VLANid, owl:NamedIndividual ; :factKind "configuration" ; '
+              'rdfs:label "150" ; :vlanNumber 150 } ; '
+              + replace(":L2Interface_switch-access-1_Ethernet3", ":accessVlan", ":VLANid_100", ":VLANid_150"))
+    compiled = compile_edit(healthy, with_update(healthy, update), records())
+    assert compiled.plan.unrepresentable == []
+    assert changes(compiled.plan) == [(
+        "switch-access-1",
+        ["vlan 150", "interface Ethernet3", "no switchport access vlan", "interface Ethernet3", "switchport access vlan 150"],
+        ["interface Ethernet3", "no switchport access vlan", "interface Ethernet3", "switchport access vlan 100",
+         "no vlan 150"])]
+
+
+def _switch_at_startup(data) -> None:
+    """switch-access-1 back to its startup configuration, as `campus_fabric.startup_reset_commands` leaves a switch
+    (the fault of vlan/switch_commissioning): no `vlan` block, and every port an access port of VLAN 1, which EOS
+    does not print."""
+    running = data["switch-access-1"]["running"]["cmds"]
+    for key in [key for key in running if key.startswith("vlan ")]:
+        del running[key]
+    for port in ("Ethernet1", "Ethernet3", "Ethernet4"):
+        running[f"interface {port}"] = {"cmds": {}, "comments": []}
+
+
+#: The same switch as the graph built from it states it (generate_rml_L2): each port an access port of VLAN 1.
+SWITCH_AT_STARTUP = """
+DELETE DATA {
+  :L2Interface_switch-access-1_Ethernet1 :interfaceMode "trunk" ; :trunkAllowedVlan :VLANid_100, :VLANid_110 .
+  :L2Interface_switch-access-1_Ethernet3 :accessVlan :VLANid_100 .
+  :L2Interface_switch-access-1_Ethernet4 :accessVlan :VLANid_110 .
+} ;
+INSERT DATA {
+  :VLANid_1 a :VLANid, owl:NamedIndividual ; rdfs:label "1" ; :factKind "configuration" ; :vlanNumber 1 .
+  :L2Interface_switch-access-1_Ethernet1 :interfaceMode "access" ; :accessVlan :VLANid_1 .
+  :L2Interface_switch-access-1_Ethernet3 :accessVlan :VLANid_1 .
+  :L2Interface_switch-access-1_Ethernet4 :accessVlan :VLANid_1 .
+}"""
+
+
+def test_a_switch_at_its_startup_configuration_is_put_back_into_service(healthy) -> None:
+    """vlan/switch_commissioning on campus_small: the healthy graph is the repair. The switch declares the VLANs its
+    ports join, its uplink becomes a trunk pinned to no VLAN before it allows 100 and 110, each access port joins its
+    own, and VLAN 1, which no port carries any more, leaves the graph without a command. No line leaves VLAN 1: a port
+    is in it by naming no access VLAN, and `no switchport access vlan` there writes nothing, which EOS refuses as no
+    change in a session of its own (vlan.vlan_rollout.m1, 2026-12-17). The rollback takes the switch back to its
+    startup configuration, the declarations last."""
+    data = records()
+    _switch_at_startup(data)
+    compiled = compile_edit(with_update(healthy, SWITCH_AT_STARTUP), healthy, data)
+    assert compiled.plan.unrepresentable == []
+    assert changes(compiled.plan) == [(
+        "switch-access-1",
+        ["vlan 100", "vlan 110",
+         "interface Ethernet1", "switchport mode trunk", "switchport trunk allowed vlan none",
+         "interface Ethernet1", "switchport trunk allowed vlan add 100",
+         "interface Ethernet1", "switchport trunk allowed vlan add 110",
+         "interface Ethernet3", "switchport access vlan 100",
+         "interface Ethernet4", "switchport access vlan 110"],
+        ["interface Ethernet4", "no switchport access vlan",
+         "interface Ethernet3", "no switchport access vlan",
+         "interface Ethernet1", "switchport trunk allowed vlan remove 110",
+         "interface Ethernet1", "switchport trunk allowed vlan remove 100",
+         "interface Ethernet1", "switchport mode access", "no switchport trunk allowed vlan",
+         "no vlan 110", "no vlan 100"])]
+
+
+def test_a_port_made_a_trunk_that_still_states_its_access_vlan_is_refused(healthy) -> None:
+    data = records()
+    _switch_at_startup(data)
+    repair = with_update(healthy, 'INSERT DATA { :VLANid_1 a :VLANid, owl:NamedIndividual ; rdfs:label "1" ; '
+                                  ':factKind "configuration" ; :vlanNumber 1 . '
+                                  ':L2Interface_switch-access-1_Ethernet1 :accessVlan :VLANid_1 }')
+    compiled = compile_edit(with_update(healthy, SWITCH_AT_STARTUP), repair, data)
+    assert [item.why for item in compiled.plan.unrepresentable
+            if "becomes a trunk but still states :accessVlan :VLANid_1" in item.why], compiled.plan.unrepresentable
+    # The plan is not dispatched (it holds a refusal), and nothing of the refused port is in it.
+    assert not [line for _, forward, _ in changes(compiled.plan) for line in forward if "Ethernet1" in line]
+
+
+def _firewall_port_unconfigured(data) -> None:
+    """The firewall's eth1 as it is before a new switch arrives on it: no vif, so neither its gateway addresses, nor
+    their place in TRUST, nor the DHCP pools of their subnets. Everything else of the firewall is as it was."""
+    running = _firewall(data)
+    running["interfaces"]["ethernet"]["eth1"].pop("vif")
+    members = running["firewall"]["zone"]["TRUST"]["interface"]
+    members[:] = [member for member in members if member not in ("eth1.100", "eth1.110")]
+    for pool in ("KG_VLAN_100", "KG_VLAN_110"):
+        running["service"]["dhcp-server"]["shared-network-name"].pop(pool)
+
+
+#: The same firewall as the graph built from it states it (the pipeline's graph, checked to compile the same): its eth1
+#: carries no VLAN and is a bare L3 interface, the vifs, the pools of their subnets with the reservations and the MACs
+#: they name, the subnets and the VLANs are gone. The QoS classes that match VLANs 100 and 110 stay, still naming the
+#: vifs, as the generator names them from the shaper.
+FIREWALL_PORT_UNCONFIGURED = """
+DELETE WHERE { :L3Interface_firewall_eth1_100 ?p ?o } ;
+DELETE WHERE { :L3Interface_firewall_eth1_110 ?p ?o } ;
+DELETE WHERE { :DHCPStaticMapping_firewall_KG_VLAN_100_10_0_0_0_24_host-access-1 ?p ?o } ;
+DELETE WHERE { :DHCPStaticMapping_firewall_KG_VLAN_110_10_0_1_0_24_host-access-2 ?p ?o } ;
+DELETE WHERE { ?service :managesPool :DHCPPool_firewall_KG_VLAN_100_10_0_0_0_24 } ;
+DELETE WHERE { ?service :managesPool :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 } ;
+DELETE WHERE { :DHCPPool_firewall_KG_VLAN_100_10_0_0_0_24 ?p ?o } ;
+DELETE WHERE { :DHCPPool_firewall_KG_VLAN_110_10_0_1_0_24 ?p ?o } ;
+DELETE WHERE { :MACAddress_02_00_0a_00_00_96 ?p ?o } ;
+DELETE WHERE { :MACAddress_02_00_0a_00_01_96 ?p ?o } ;
+DELETE WHERE { ?referrer ?link :Subnet_10_0_0_0_24 } ;
+DELETE WHERE { ?referrer ?link :Subnet_10_0_1_0_24 } ;
+DELETE WHERE { :Subnet_10_0_0_0_24 ?p ?o } ;
+DELETE WHERE { :Subnet_10_0_1_0_24 ?p ?o } ;
+DELETE DATA { :L2Interface_firewall_eth1 :interfaceMode "trunk" ; :trunkAllowedVlan :VLANid_100, :VLANid_110 . } ;
+DELETE WHERE { :VLANid_100 ?p ?o } ;
+DELETE WHERE { :VLANid_110 ?p ?o } ;
+INSERT DATA { :L3Interface_firewall_eth1 a :L3Interface, owl:NamedIndividual ; rdfs:label "eth1" ;
+  :factKind "configuration" ; :l3ManagedBy :Device_firewall ; :boundToL2 :L2Interface_firewall_eth1 . }"""
+
+
+def _commissioning(healthy):
+    """A new switch on an unconfigured firewall port, graph and records: what vlan/switch_commissioning leaves."""
+    data = records()
+    _switch_at_startup(data)
+    _firewall_port_unconfigured(data)
+    return with_update(with_update(healthy, SWITCH_AT_STARTUP), FIREWALL_PORT_UNCONFIGURED), data
+
+
+def _pool_lines(pool, subnet, gateway, host, mac, address, subnet_id):
+    path = f"set service dhcp-server shared-network-name {pool} subnet {subnet}"
+    return [f"{path} subnet-id {subnet_id}", f"{path} option default-router {gateway}",
+            f"{path} option name-server 10.0.3.53", f"{path} option domain-name campus.lab", f"{path} lease 86400",
+            f"{path} static-mapping {host} mac {mac}", f"{path} static-mapping {host} ip-address {address}"]
+
+
+def test_a_new_switch_and_the_firewall_port_it_arrives_on_are_put_into_service_together(healthy) -> None:
+    """vlan/switch_commissioning with its gateway side: the healthy graph is the repair, on two devices. The switch is
+    put into service as above, the firewall's eth1 gets a vif per VLAN once the switch declares them (the vif is the
+    port's membership of the VLAN, and the port's trunk mode restates it), then their gateway addresses, their place in
+    TRUST, and the DHCP pools of their subnets with the desks' reservations. The bare L3 side of eth1 leaves the graph
+    without a command, and the QoS classes that match the two VLANs, untouched, ride along. The rollback undoes it all
+    in reverse: the pools go first, the vifs go whole."""
+    faulted, data = _commissioning(healthy)
+    compiled = compile_edit(faulted, healthy, data)
+    assert compiled.plan.unrepresentable == []
+    assert changes(compiled.plan) == [
+        ("switch-access-1",
+         ["vlan 100", "vlan 110",
+          "interface Ethernet1", "switchport mode trunk", "switchport trunk allowed vlan none"],
+         ["interface Ethernet1", "switchport mode access", "no switchport trunk allowed vlan",
+          "no vlan 110", "no vlan 100"]),
+        ("firewall",
+         ["set interfaces ethernet eth1 vif 100", "set interfaces ethernet eth1 vif 110"],
+         ["delete interfaces ethernet eth1 vif 110", "delete interfaces ethernet eth1 vif 100"]),
+        ("switch-access-1",
+         ["interface Ethernet1", "switchport trunk allowed vlan add 100",
+          "interface Ethernet1", "switchport trunk allowed vlan add 110",
+          "interface Ethernet3", "switchport access vlan 100",
+          "interface Ethernet4", "switchport access vlan 110"],
+         ["interface Ethernet4", "no switchport access vlan",
+          "interface Ethernet3", "no switchport access vlan",
+          "interface Ethernet1", "switchport trunk allowed vlan remove 110",
+          "interface Ethernet1", "switchport trunk allowed vlan remove 100"]),
+        ("firewall",
+         ["set interfaces ethernet eth1 vif 100 address 10.0.0.1/24",
+          "set interfaces ethernet eth1 vif 110 address 10.0.1.1/24"],
+         ["delete interfaces ethernet eth1 vif 110 address 10.0.1.1/24",
+          "delete interfaces ethernet eth1 vif 100 address 10.0.0.1/24"]),
+        ("firewall",
+         ["set firewall zone TRUST interface eth1.100", "set firewall zone TRUST interface eth1.110"],
+         ["delete firewall zone TRUST interface eth1.110", "delete firewall zone TRUST interface eth1.100"]),
+        ("firewall",
+         _pool_lines("KG_VLAN_100", "10.0.0.0/24", "10.0.0.1", "host-access-1", "02:00:0a:00:00:96", "10.0.0.150", 100)
+         + _pool_lines("KG_VLAN_110", "10.0.1.0/24", "10.0.1.1", "host-access-2", "02:00:0a:00:01:96", "10.0.1.150",
+                       110),
+         ["delete service dhcp-server shared-network-name KG_VLAN_110",
+          "delete service dhcp-server shared-network-name KG_VLAN_100"]),
+    ]
+
+
+def _refusals(compiled, iri):
+    return [item.why for item in compiled.plan.unrepresentable if item.iri == iri]
+
+
+def test_a_vif_no_membership_of_its_port_creates_is_refused(healthy) -> None:
+    """On VyOS the vif is its port's membership of the VLAN: an L3 vif stated without it would be created by its
+    address alone, and its rollback would leave the vif behind."""
+    faulted, data = _commissioning(healthy)
+    repair = with_update(healthy, "DELETE DATA { :L2Interface_firewall_eth1 :interfaceMode \"trunk\" ; "
+                                  ":trunkAllowedVlan :VLANid_100, :VLANid_110 . }")
+    compiled = compile_edit(faulted, repair, data)
+    assert _refusals(compiled, ":L3Interface_firewall_eth1_100") == [
+        "eth1.100 on firewall is a vif no membership of this edit creates: on VyOS a vif is its port's membership of "
+        "VLAN 100 (:trunkAllowedVlan on eth1), which this edit does not add"]
+
+
+def test_a_vif_that_names_another_vlan_than_its_number_is_refused(healthy) -> None:
+    faulted, data = _commissioning(healthy)
+    repair = with_update(healthy, "DELETE DATA { :L3Interface_firewall_eth1_100 :onVlan :VLANid_100 } ; "
+                                  "INSERT DATA { :L3Interface_firewall_eth1_100 :onVlan :VLANid_110 }")
+    compiled = compile_edit(faulted, repair, data)
+    assert _refusals(compiled, ":L3Interface_firewall_eth1_100") == [
+        ":L3Interface_firewall_eth1_100 states :onVlan :VLANid_110, but eth1.100 on firewall is vif 100: a vif's VLAN "
+        "is its number"]
+
+
+def test_a_vyos_port_that_states_a_mode_its_vifs_do_not_give_it_is_refused(healthy) -> None:
+    """A VyOS port has no mode leaf: it is a trunk exactly when it carries a VLAN as a vif."""
+    faulted, data = _commissioning(healthy)
+    repair = with_update(healthy, "DELETE DATA { :L2Interface_firewall_eth1 :trunkAllowedVlan :VLANid_100, "
+                                  ":VLANid_110 . }")
+    compiled = compile_edit(faulted, repair, data)
+    assert ("eth1 on firewall states :interfaceMode 'trunk', but a VyOS port has no mode of its own: it is a trunk "
+            "exactly when it carries a VLAN as a vif (:trunkAllowedVlan), and eth1 carries no VLAN in the target graph"
+            in _refusals(compiled, ":L2Interface_firewall_eth1")), compiled.plan.unrepresentable

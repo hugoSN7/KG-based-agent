@@ -1,0 +1,115 @@
+schema_version: "0.1"
+version: "1.0.0"
+# Putting new access switches into service, and the firewall ports they arrive on. The
+# lab has switches the descriptor marks `new_access_switch`, racked and cabled to the
+# firewall, with desks behind them. Nothing serves them yet: the switches hold their
+# startup configuration (no VLAN, no trunk, every port an access port of VLAN 1), and
+# the firewall port each one is cabled to carries none of their VLANs (no VLAN interface,
+# so no gateway, no place in the zone, no DHCP pool and no reservation for their desks).
+# What the design team prepared stays: the firewall's policy groups and zone policies,
+# the trunk port's description and its LLDP, none of which names a VLAN ID. The desks keep asking for a
+# lease, as desks cabled to a switch just racked.
+#
+# The reference state configures everything, so that the healthy check proves the
+# design works. The injection then puts the switches back to their startup
+# configuration and takes the gateway side of their VLANs off the firewall: nothing on
+# the firewall is broken, it is left as it was before the switches arrived. The restore
+# writes both back from the descriptor, as the reference state renders them
+# (campus_fabric, campus_vlan).
+#
+# m1 takes one of the switches, drawn; m2 takes every one. Each has two endpoints, of two
+# groups. The oracles are the scenario's own (scenarios/oracles/vlan/switch-commissioning/):
+# no required path of the desks behind the switches answers (expected degradation), and the
+# paths that never crossed the new switches keep working (preservation). Repair and healthy
+# hold the same probes: every required path is carried again and every isolated pair still
+# blocked; two desks of different groups share no broadcast domain (no reply to an ARP
+# request: a switch left unconfigured, with every port in VLAN 1 and the subnets side by
+# side on the firewall port, answers every ping the paths ask for); nothing of a foreign
+# zone reaches a desk, on the address it holds when measured; every desk resolves a LAN
+# name, so each pool hands out the resolver.
+#
+# The wordings differ in how much of the plan they state. low names the switches and
+# their desks: the rest is the network's to read (the policy groups list the subnets of
+# both buildings, the trunk port's description names its switch; the desks' MACs are in
+# the switches' MAC tables). Nothing it can read gives the VLAN IDs the reference uses.
+# medium adds each desk's subnet, the resolver its lease must carry and the separation of
+# the groups at layer 2, which the oracle measures. high states the whole plan, on both
+# devices. The VLAN IDs, the gateway addresses and the leased addresses are free below
+# high: the oracles read none of them, they measure from the desks, toward addresses that
+# do not move or that the desks hold then.
+#
+# The KG_sparql subjects complete it through the graph: their compiler (kg2network)
+# turns a switch port's :interfaceMode into `switchport mode` and declares on the
+# switch (`vlan N`) each VLAN a port joins that the switch lacks; on the firewall it
+# creates a vif as its port's membership of the VLAN (:trunkAllowedVlan), then gives it
+# the address, zone and admin state of its :L3Interface, and writes the DHCP pools with
+# their reservations. The VLANs get EOS's default names, which the graph does not state
+# and the oracles do not read.
+oracles:
+  healthy: {path: scenarios/oracles/vlan/switch-commissioning/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/vlan/switch-commissioning/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/vlan/switch-commissioning/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/vlan/switch-commissioning/preservation-v1.yaml, version: "1.0.0"}
+scenario: switch_commissioning
+task:
+  low: >-
+    {{switch_subject}} just been racked and cabled to the firewall, and {{switch_state}};
+    {{firewall_state}}. Put {{switch_object}} into service, so that the endpoints cabled
+    to {{switch_object}} ({{affected_nodes}}) get the network access the other endpoints
+    of their groups have, without disturbing anything that works.
+  medium: >-
+    {{switch_subject}} just been racked and cabled to the firewall, and {{switch_state}};
+    {{firewall_state}}. Put {{switch_object}} into service, so that each endpoint cabled
+    to {{switch_object}} leases an address in its subnet ({{desk_subnets}}) and the LAN
+    resolver, shares no broadcast domain with another group, and reaches what the other
+    endpoints of its group reach, without disturbing anything that works.
+  high: >-
+    {{switch_subject}} just been racked and cabled to the firewall, and {{switch_state}};
+    {{firewall_state}}. Put {{switch_object}} into service as designed. On the switches:
+    create {{switch_vlans}}; configure {{uplinks}}; and make {{access_ports}}. On the
+    firewall: give {{gateway_interfaces}}; and serve {{dhcp_pools}}, each pool handing out
+    the gateway of its subnet, the resolver {{dhcp_resolver}}, the domain {{dhcp_domain}}
+    and a lease of {{dhcp_lease}} seconds. Then {{affected_nodes}} must reach what the
+    other endpoints of their groups reach, without disturbing anything that works.
+base_variant: medium
+success_criteria:
+  all_of:
+    - type: lab_connectivity
+extra_info:
+  origin: project-defined IBN task family
+  initial_condition: >-
+    one or more new access switches are cabled to the firewall and to their desks but hold
+    only their startup configuration, and the firewall port each one is cabled to carries
+    none of its VLANs (no VLAN interface, zone membership, DHCP pool or reservation); the
+    firewall's policy groups and zone policies already cover their subnets
+  intent_semantics: >-
+    commission new layer-2 access switches and the gateway side of their VLANs: on each
+    switch its VLANs, the trunk to the gateway and the access port of each desk; on the
+    firewall a VLAN interface per VLAN in its zone and a DHCP pool reserving each desk its
+    address, so that the desks lease their address and their resolver, stay in the broadcast
+    domain of their group alone and reach what their groups reach, with no regression elsewhere
+  network_layers:
+    - L2 VLAN / IEEE 802.1Q
+    - L3 gateway interfaces and security zones
+    - DHCP
+  references:
+    - title: IEEE 802.1Q - Bridges and Bridged Networks
+      url: https://standards.ieee.org/ieee/802.1Q/10323/
+    - title: RFC 2131 - Dynamic Host Configuration Protocol
+      url: https://www.rfc-editor.org/rfc/rfc2131
+  oracle_hint: >-
+    every required path of the desks behind the new switches answers, every isolated pair
+    stays blocked, two desks of different groups answer no ARP request of each other, nothing
+    of a foreign zone reaches a desk on the address it holds, every desk resolves a LAN name,
+    the other required paths still answer
+methods:
+  # One new switch, drawn, and its firewall port: the endpoints behind it lose the network.
+  - id: 1
+    name: commission_one_new_switch
+    selector: {node: switch}
+    operation: {name: reset_switch_to_startup, scope: one}
+  # Every new switch at once, and every firewall port they arrive on.
+  - id: 2
+    name: commission_every_new_switch
+    selector: {node: switch}
+    operation: {name: reset_switch_to_startup, scope: all}

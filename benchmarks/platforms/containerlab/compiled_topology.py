@@ -6,9 +6,14 @@ from ipaddress import ip_interface
 from pathlib import Path
 from typing import Any
 
-from benchmarks.testbeds.campus_fabric import vlan_name
+from benchmarks.testbeds import campus_vlan
+from benchmarks.testbeds.campus_fabric import fabric_commands, startup_reset_commands, vlan_name
 from scenarios.access import CompiledScenarioInstance
-from scenarios.compiler.compiler import CHANGE_REQUEST_OPERATIONS
+from scenarios.compiler.compiler import (
+    CHANGE_REQUEST_OPERATIONS,
+    SWITCH_COMMISSIONING_OPERATION,
+    VLAN_ROLLOUT_OPERATION,
+)
 from scenarios.compiler.loader import load_yaml
 from scenarios.compiler.topology import TopologyIndex
 
@@ -391,6 +396,10 @@ class CompiledContainerLabTopology:
         bindings: dict[str, Any],
     ) -> list[StateCommand]:
         operation_name = str(operation["name"])
+        if operation_name == SWITCH_COMMISSIONING_OPERATION:
+            return self._render_switch_commissioning(bindings, restore=True)
+        if operation_name == VLAN_ROLLOUT_OPERATION:
+            return self._render_vlan_rollout(bindings, restore=True)
         if operation_name in _VLAN_OPERATIONS:
             node = self.topology.nodes.get(str(bindings["target"]))
             if not node:
@@ -483,6 +492,10 @@ class CompiledContainerLabTopology:
             raise UnsupportedScenarioError(f"topology has no target node '{target}'")
 
         operation_name = str(operation["name"])
+        if operation_name == SWITCH_COMMISSIONING_OPERATION:
+            return self._render_switch_commissioning(bindings)
+        if operation_name == VLAN_ROLLOUT_OPERATION:
+            return self._render_vlan_rollout(bindings)
         if operation_name in _VLAN_OPERATIONS:
             return self._render_vlan_operation(node, operation, bindings)
         if operation_name == "set_forwarded_traffic_policy":
@@ -632,6 +645,92 @@ class CompiledContainerLabTopology:
                 return eos(f"interface {interface}", "no switchport trunk native vlan")
             return eos(f"interface {interface}", f"switchport trunk native vlan {vlan_id}")
         raise UnsupportedScenarioError(f"VLAN operation '{name}' has no rendering")
+
+    def _render_switch_commissioning(
+        self,
+        bindings: dict[str, Any],
+        *,
+        restore: bool = False,
+    ) -> list[StateCommand]:
+        """New access switches back to their startup configuration, or back in service.
+
+        The fault takes each bound switch back to ceos/startup.cfg in one EOS session
+        (`campus_fabric.startup_reset_commands`), then the gateway side of each VLAN its
+        uplink carries off the firewall port it is cabled to, in one commit
+        (`campus_vlan.gateway_withdraw_commands`: the vif leaves its zone, its DHCP pool
+        and reservations go, then the vif), and has each DHCP desk behind it release its
+        lease and ask again (`dhcp_renew_shell`, the injection's own DHCP command): with
+        no VLAN anywhere the request goes nowhere, the address is gone, and udhcpc keeps
+        asking in the background, as a desk cabled to a switch just racked on a port that
+        serves nothing yet. The restore writes the switch's reference configuration as
+        the healthy state renders it (`campus_fabric.fabric_commands`), then each VLAN's
+        gateway side (`campus_vlan.gateway_commands`, the reference state's lines), then
+        renews the same desks. Switches first, the firewall next, desks last, in both.
+        """
+        document = self.document["topology"]
+        commands: list[StateCommand] = []
+        for switch in bindings["switches"]:
+            node = self.topology.nodes.get(str(switch))
+            if not node:
+                raise UnsupportedScenarioError(f"topology has no switch '{switch}'")
+            if node["kind"] != "arista_ceos":
+                raise UnsupportedScenarioError(
+                    f"{switch} is {node['kind']!r}: only arista_ceos switches are put back to "
+                    "their startup configuration")
+            render = fabric_commands if restore else startup_reset_commands
+            try:
+                lines = render(document, str(switch))
+            except ValueError as exc:
+                raise UnsupportedScenarioError(str(exc)) from exc
+            commands += [StateCommand(line["target"], line["mode"], line["command"]) for line in lines]
+        gateway = campus_vlan.gateway_commands if restore else campus_vlan.gateway_withdraw_commands
+        for segment in bindings.get("gateway_segments") or []:
+            try:
+                lines = gateway(document, str(segment))
+            except ValueError as exc:
+                raise UnsupportedScenarioError(str(exc)) from exc
+            commands += [StateCommand(line["target"], line["mode"], line["command"]) for line in lines]
+        for endpoint in bindings["affected_nodes"]:
+            if self.topology.nodes.get(str(endpoint), {}).get("address_assignment") == "dhcp":
+                commands.append(StateCommand(str(endpoint), "shell", dhcp_renew_shell()))
+        return commands
+
+    def _render_vlan_rollout(
+        self,
+        bindings: dict[str, Any],
+        *,
+        restore: bool = False,
+    ) -> list[StateCommand]:
+        """A VLAN out of every switch and its gateway side off the firewall, or both back.
+
+        The fault takes the bound VLAN out of each switch that carries it, one EOS session
+        per switch (`campus_vlan.switch_withdraw_commands`: each trunk stops carrying it,
+        each of its access ports goes back to its defaults, the VLAN leaves the database),
+        then deletes its vif, the vif's zone membership and its DHCP pool on the firewall in
+        one commit (`campus_vlan.gateway_withdraw_commands`), then has each DHCP device of
+        the VLAN release its lease and ask again (`dhcp_renew_shell`): nothing answers, the
+        address is gone, and udhcpc keeps asking in the background. The restore writes back
+        what the fault took, as the reference state has it (`switch_restore_commands`,
+        `gateway_commands`, which the healthy-state generator renders the gateway side
+        with), then renews the same devices. Switches, firewall, devices, in both.
+        """
+        document = self.document["topology"]
+        segment = str(bindings["vlan_segment"])
+        commands: list[StateCommand] = []
+        try:
+            for switch in bindings["switches"]:
+                render = campus_vlan.switch_restore_commands if restore else campus_vlan.switch_withdraw_commands
+                commands += [StateCommand(line["target"], line["mode"], line["command"])
+                             for line in render(document, segment, str(switch))]
+            render = campus_vlan.gateway_commands if restore else campus_vlan.gateway_withdraw_commands
+            commands += [StateCommand(line["target"], line["mode"], line["command"])
+                         for line in render(document, segment)]
+        except (KeyError, ValueError) as exc:
+            raise UnsupportedScenarioError(f"VLAN rollout of {segment}: {exc}") from exc
+        for endpoint in bindings["affected_nodes"]:
+            if self.topology.nodes.get(str(endpoint), {}).get("address_assignment") == "dhcp":
+                commands.append(StateCommand(str(endpoint), "shell", dhcp_renew_shell()))
+        return commands
 
     @staticmethod
     def _bridge_domain_membership(bindings: dict[str, Any], bridge_domain: str) -> str:

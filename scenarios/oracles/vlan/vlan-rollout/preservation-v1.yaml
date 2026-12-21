@@ -1,0 +1,38 @@
+schema_version: "1.0"
+oracle_id: vlan.rollout.preservation
+version: 1.0.0
+description: >-
+  Creating the VLAN disturbed nothing else: every required path that does not start at a
+  device is still loss-free, and every isolated pair of the topology is still blocked. A
+  trunk rewritten without the VLANs it carried, or a policy widened to let the devices
+  through, shows here.
+domain: vlan
+phase: preservation
+probes:
+  - id: unaffected_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: unaffected_paths
+    protocol: icmp
+    scope: unaffected
+    affected_nodes: "${bindings.affected_nodes}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: denied_paths
+    type: isolation_matrix
+    source: testbed
+    destination: isolation_requirements
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

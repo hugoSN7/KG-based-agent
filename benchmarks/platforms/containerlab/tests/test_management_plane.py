@@ -266,7 +266,7 @@ def test_the_rule_names_every_management_interface_and_instance_the_guard_refuse
 
 def test_both_write_operations_state_the_rule_and_the_version_says_so():
     """The surface an agent is shown changed, so the version every record carries did too."""
-    assert ANI_VERSION == "ibn_eval.ani.v0.11"
+    assert ANI_VERSION == "ibn_eval.ani.v0.12"
     contract = {item["name"]: item["description"] for item in ContainerLabANI.tool_contract()}
     schemas = {schema["function"]["name"]: schema["function"]["description"]
                for schema in ContainerLabANI.tool_schemas()}

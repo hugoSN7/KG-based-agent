@@ -152,6 +152,35 @@ def test_full_container_alias_is_canonicalized_for_every_read_surface():
     assert issued == ["show version", "info from running /"]
 
 
+def test_get_topology_leaves_out_only_the_vifs_of_the_vlans_the_subject_must_create():
+    """Every declared interface of every lab is listed, but the gateway sub-interfaces a scenario
+    takes off for the subject to create: that of a segment marked `new_vlan`, and those of the
+    VLANs behind a `new_access_switch`. They are on no device, and their names give the VLAN IDs."""
+    left_out = {}
+    for path in sorted(TOPOLOGY.parent.glob("*.yaml")):
+        topology = CompiledContainerLabTopology.from_file(path)
+        ani = ContainerLabANI(ContainerLabEnv(topology.env_config(healthy_state_path=HEALTHY)),
+                              topology_document=topology.document)
+        answer = ani.dispatch("get_topology", {})
+        listed = {(node["name"], port["name"], port["segment"])
+                  for node in answer["nodes"] for port in node["interfaces"]}
+        document = topology.document["topology"]
+        declared = {(name, str(interface), (spec or {}).get("segment"))
+                    for name, node in {**document["nodes"], **(document.get("optional_nodes") or {})}.items()
+                    if name in ani.env.config.nodes
+                    for interface, spec in (node.get("interfaces") or {}).items()}
+        assert listed <= declared, path.stem
+        if declared - listed:
+            left_out[path.stem] = declared - listed
+        assert [segment["name"] for segment in answer["segments"]] == list(document["segments"]), path.stem
+
+    assert left_out == {
+        "campus_medium_iot": {("firewall", "bond0.170", "iot_vlan")},
+        "campus_small_expansion": {("firewall", "eth8.200", "corp_c_vlan"), ("firewall", "eth8.210", "voip_c_vlan"),
+                                   ("firewall", "eth9.220", "bms_c_vlan"), ("firewall", "eth9.240", "guests_c_vlan")},
+    }
+
+
 def test_logical_and_full_container_alias_duplicates_are_rejected_deterministically():
     ani, issued = build_ani()
     full_name = ani.env.config.nodes["leaf2"].container_name

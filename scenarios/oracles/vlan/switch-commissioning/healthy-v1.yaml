@@ -1,0 +1,80 @@
+schema_version: "1.0"
+oracle_id: vlan.switch_commissioning.healthy
+version: 1.0.0
+description: >-
+  The lab works as designed before the new switches are put back to their startup
+  configuration. The probes are the repair oracle's, one for one, so that it asks nothing
+  the reference network does not pass: every topology-required path is loss-free, every
+  isolated pair is blocked, no two new endpoints of different groups share a broadcast
+  domain, no host of a foreign zone reaches a new endpoint, and every new endpoint resolves
+  a name of the LAN's zone.
+domain: vlan
+phase: healthy
+probes:
+  - id: required_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: required_paths
+    protocol: icmp
+    scope: all
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: denied_paths
+    type: isolation_matrix
+    source: testbed
+    destination: isolation_requirements
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: separate_broadcast_domains
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.separate_segment_paths}"
+    addressing: live
+    protocol: arp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_border
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.isolated_paths}"
+    addressing: live
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: name_resolution
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.name_paths}"
+    protocol: dns
+    attempts: 2
+    timeout_seconds: 12
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

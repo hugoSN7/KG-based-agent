@@ -30,9 +30,17 @@
       "forwarding_model": "switched_firewall",
       "note": "The containerlab2kg reference campus lab, on its original Arista cEOS switches, with its two firewalls merged into one (2026-10-28). Four layer-2 access switches, each bundling an uplink to either aggregate into one LACP port-channel, and two aggregates forming an MLAG pair carry five VLANs to the firewall's bond0 (an LACP bundle over the pair), the gateway of every VLAN (bond0 vifs). The one VyOS firewall filters between the user groups with intra-zone filtering, holds the DMZ (web, SFTP, DNS segments) and the simulated Internet (external1), the LAN egress policy, the only NAT and both DHCP services, on campus_small's ports for everything but the LAN. Neither aggregate holds an address: one that routed would be a way around the firewall. A remote site hangs off the firewall's eth7 (benchmarks/testbeds/campus_site.py): router-wan (VyOS), then wan-edge, a Linux router whose eth2 is a 10 Mbit circuit carrying the topology's qos_policy, then srv-site, the iperf3 sink. The firewall routes the site's prefix explicitly through router-wan, a second router a route can be made to loop with, and its default leads elsewhere, so wrong_routing_table and the shaped QoS families bind."
     },
+    "campus_medium_iot": {
+      "forwarding_model": "switched_firewall",
+      "note": "campus_medium with an IoT VLAN on every switch: VLAN 170 (IOT, 10.0.7.0/24) is carried by every access trunk and by the MLAG pair's bundle to the firewall, untagged on each access switch's Ethernet5, where an IoT device (iot-access-1 to iot-access-4) leases its address from the firewall's pool KG_VLAN_170; its gateway bond0.170 sits in zone TRUST. Everything else is campus_medium's at the same name, port and address. Its segment iot_vlan carries the new_vlan mark, which only vlan/vlan_rollout binds; no other scenario lists this topology, so its catalog is that scenario alone."
+    },
     "campus_small": {
       "forwarding_model": "switched_firewall",
       "note": "campus_medium folded onto one firewall: two layer-2 Arista access switches trunk five VLANs straight to a single VyOS firewall, the gateway of every VLAN (eth1/eth2 vifs), which holds the TRUST, DMZ and UNTRUST zones, intra-zone filtering between the user groups, the NAT and both DHCP services. Same endpoints, resolvers, addresses and rulesets as campus_medium, minus the transit link. A remote site hangs off the firewall's eth7 (benchmarks/testbeds/campus_site.py): router-wan (VyOS), then wan-edge, a Linux router whose eth2 is a 10 Mbit circuit carrying the topology's qos_policy, then srv-site, the iperf3 sink. The firewall routes the site's prefix explicitly through router-wan, a second router a route can be made to loop with, and its default leads elsewhere, so wrong_routing_table and the shaped QoS families bind."
+    },
+    "campus_small_expansion": {
+      "forwarding_model": "switched_firewall",
+      "note": "campus_small grown by a second building: two more layer-2 Arista access switches, switch-access-7 on the firewall's eth8 (CORP VLAN 200, VOIP VLAN 210) and switch-access-8 on its eth9 (BMS VLAN 220, GUESTS VLAN 240), two endpoints of two groups behind each, with campus_large's building C names, VLANs and addresses but for bms-access-8, which only this lab has; the groups span both buildings, one VLAN per access switch. Everything else is campus_small's at the same name, port and address. Its two new switches carry the new_access_switch role, which only vlan/switch_commissioning binds; no other scenario lists this topology, so its catalog is that scenario alone."
     },
     "campus_large": {
       "forwarding_model": "switched_firewall",
@@ -329,6 +337,43 @@
         "campus_large": "Does not bind: of its two application servers, srv-site sits on the remote site's LAN behind wan-edge, and app-access-6 is alone on switch-access-6, with no user VLAN beside it and no entry under services."
       },
       "note": "A change request, not a fault: nothing is injected, and the subject is asked to create a VLAN that isolates a user group (finance1) with the application server (app1), both on leaf2, while every endpoint reaches app1 on the reference network. Judged on the paths the request binds, on the members' live addresses: the members reach each other with a TTL of 1, nothing outside reaches them or is reached by them, the other required paths keep working."
+    },
+    "vlan/switch_commissioning.yaml": {
+      "scenario": "switch_commissioning",
+      "topologies": [
+        "campus_small_expansion"
+      ],
+      "excluded": {
+        "clos01_mvp": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_spine_dmz_small": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_spine_dmz_vlan": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_firewall_dmz": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_spine_dmz_dns": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "sme_wan_edge_qos": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "campus_medium": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "campus_small": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission.",
+        "campus_large": "No switch carries the new_access_switch role: every switch of this lab is in service in its reference state, so there is none to commission."
+      },
+      "note": "New access switches put back to their startup configuration, as switches just racked and cabled, and the gateway side of their VLANs taken off the firewall ports they arrive on (VLAN interfaces, zone membership, DHCP pools and reservations), for the subject to put both into service: one switch drawn (m1) or every one (m2). The firewall's groups, zone policies, port descriptions and LLDP stay, none of which names a VLAN ID. The desks behind them lose their lease and keep asking for it. Its own oracles (scenarios/oracles/vlan/switch-commissioning/) add, in healthy and repair, to the required and isolated paths what every ping would miss: no ARP reply between two desks of different groups, which is why each switch needs desks of two groups, no reply to a foreign zone on the address a desk holds when measured, and a LAN name resolved by every desk. Only arista_ceos switches are rendered (EOS lines: `no vlan`, `default interface`); the restore is the switch's reference configuration as benchmarks/testbeds/campus_fabric.py renders it, then the gateway lines as benchmarks/testbeds/campus_vlan.py renders them. The KG_sparql subjects complete it through the graph: their compiler writes a port's :interfaceMode as `switchport mode` and declares (`vlan N`) each VLAN a port joins that the switch lacks, and on VyOS creates a vif as its port's membership of the VLAN (:trunkAllowedVlan) before giving it its address, zone and DHCP pool."
+    },
+    "vlan/vlan_rollout.yaml": {
+      "scenario": "vlan_rollout",
+      "topologies": [
+        "campus_medium_iot"
+      ],
+      "excluded": {
+        "clos01_mvp": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "sme_leaf_spine_dmz_small": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "sme_leaf_spine_dmz_vlan": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "sme_leaf_firewall_dmz": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "sme_leaf_spine_dmz_dns": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "sme_wan_edge_qos": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "campus_medium": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out.",
+        "campus_small": "Each access switch trunks to its own firewall port: one VLAN on every switch would need the firewall to bridge its vifs, and no segment carries the new_vlan mark.",
+        "campus_small_expansion": "Each access switch trunks to its own firewall port: one VLAN on every switch would need the firewall to bridge its vifs, and no segment carries the new_vlan mark.",
+        "campus_large": "No segment carries the new_vlan mark: no VLAN of this lab spans every switch with a device behind each access switch, so there is none to roll out."
+      },
+      "note": "A VLAN rolled out to every switch: the VLAN the descriptor marks new_vlan is taken out of every switch (each trunk stops carrying it, each of its access ports goes back to its defaults, `no vlan`), its vif, the vif's zone membership and its DHCP pool are deleted on the firewall, and its devices lose their lease and keep asking. The subject may create the VLAN under another ID and in another subnet: the devices are only sources of required paths, and the scenario's own paths (one broadcast domain with a TTL of 1, the zone's border, name resolution) are measured on the addresses the devices hold. Only arista_ceos switches and a VyOS gateway are rendered (benchmarks/testbeds/campus_vlan.py), and the restore writes back the reference lines."
     },
     "combined/2_scenarios/dhcp_provisioning__zone_policy_enforcement.yaml": {
       "scenario": "dhcp_provisioning__zone_policy_enforcement",

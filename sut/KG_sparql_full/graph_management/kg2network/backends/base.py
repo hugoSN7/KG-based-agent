@@ -45,6 +45,14 @@ class Backend(Protocol):
     #: where this is False.
     path_selective_delete: bool = True
 
+    #: The VLAN an access port is in when its configuration names none, None where the
+    #: platform has no such default. The port is in it through the absence of a line,
+    #: so neither leaving it nor joining it once the port has left its own VLAN changes
+    #: the configuration, and a device answers such a block alone with no difference,
+    #: which the ANI reports as a failed change (EOS: VLAN 1). Read with getattr: the
+    #: backends implement this protocol structurally and do not inherit its defaults.
+    default_access_vlan: int | None = None
+
     # -- routing ---------------------------------------------------------------
     def static_route(self, *, prefix: str, next_hop: str | None, discard: bool,
                      group: str | None) -> str:
@@ -236,6 +244,37 @@ class Backend(Protocol):
     def delete_vlan_member(self, *, port: str, vlan: int, tagged: bool) -> list[str] | None:
         """Commands taking ``port`` out of VLAN ``vlan``; the exact inverse of
         :meth:`vlan_member` for the same mode."""
+        return None
+
+    def vlan_declaration(self, *, vlan: int) -> list[str] | None:
+        """Commands declaring VLAN ``vlan`` in the device's own VLAN database, the one
+        its ports join it from; None when the platform has no declaration this compiler
+        writes (an SR Linux VLAN is a mac-vrf with settings of its own).
+
+        The graph holds no VLAN database per device: one :VLANid per number is shared by
+        every device. A declaration is therefore never what a graph edit asks for on its
+        own but what a join needs, written when the live device lacks the VLAN.
+        """
+        return None
+
+    def delete_vlan_declaration(self, *, vlan: int) -> list[str] | None:
+        """The exact inverse of :meth:`vlan_declaration`: only ever a compensation, for a
+        VLAN this compiler declared on a device that did not have it."""
+        return None
+
+    def port_mode(self, *, port: str, trunk: bool, implicit_allowed: bool) -> list[str] | None:
+        """Commands putting switchport ``port`` in trunk (802.1Q-tagged) mode, or in access
+        mode when ``trunk`` is False; None when the platform does not write a port's mode.
+
+        ``implicit_allowed`` is True when the port's live configuration names no trunk
+        allowed list. Contract: a trunk this makes carries no VLAN beyond the explicit
+        list it already had -- none when it had none -- so that the trunk carries exactly
+        the VLANs the joins after it add.
+        """
+        return None
+
+    def revert_port_mode(self, *, port: str, trunk: bool, implicit_allowed: bool) -> list[str] | None:
+        """The exact inverse of :meth:`port_mode` called with the same arguments."""
         return None
 
     # -- traffic shaping -------------------------------------------------------

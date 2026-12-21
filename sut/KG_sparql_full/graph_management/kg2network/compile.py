@@ -21,7 +21,7 @@ from .address_reconcile import (AddressNativeEvidence,
                                 reconcile_addresses)
 from .application_reconcile import (ApplicationNativeEvidence,
                                     reconcile_applications)
-from .registry import (DERIVED, METADATA, REMOVAL_COMPLETE, REPRESENTED,
+from .registry import (DERIVED, METADATA, RDFS_LABEL, REMOVAL_COMPLETE, REPRESENTED,
                        SEAT_INPUTS, role_of, seat_input)
 from .context import GraphContext
 from .emitters import emitter_for, is_structural
@@ -43,7 +43,7 @@ from .route_reconcile import (INTERFACE_DERIVED_PROTOCOLS, STATIC_ROUTE_DEFAULTS
                               RouteNativeEvidence,
                               reconcile_routes)
 
-from rdflib import URIRef
+from rdflib import RDF, RDFS, URIRef
 
 _ROUTE = ":Route"
 _ROUTE_NEXT_HOP = ":routeNextHop"
@@ -886,6 +886,62 @@ def _subnet_restates_address(change: Change, ctx_after: GraphContext) -> bool:
     return True
 
 
+_ON_VLAN = ":onVlan"
+_BOUND_TO_L2 = ":boundToL2"
+_VYOS_KINDS = frozenset({"vyos", "vyosnetworks_vyos"})
+
+
+def _vif_restates_its_name(change: Change, ctx_after: GraphContext,
+                           keys: list[str]) -> tuple[list[str], str | None]:
+    """(the keys still owed, why the VLAN or parent port says something the name does
+    not): ([], None) when both restate it.
+
+    Neither is configurable: VyOS spells a VLAN subinterface `eth8 vif 200` and nothing
+    else, so `eth8.200` carries VLAN 200 on eth8, and a port's own L3 side (`eth8`)
+    sits on that port. The vif itself is compiled as its port's VLAN membership
+    (vlan_reconcile), its address and zone by their reconcilers; these two facts only
+    restate the name. The VLAN is certified on VyOS alone, where the vif number is the
+    tag; the parent port wherever the name has the `port.index` shape. A REMOVED
+    individual never reaches here: its derived facts go with it.
+    """
+    side = change.after
+    if side is None:
+        return [], None
+    subject = change.subject.iri
+    labels = side.values(RDFS_LABEL)
+    device = ctx_after.device_of(subject)
+    if len(labels) != 1 or device is None:
+        return list(keys), None
+    name = str(labels[0])
+    port, dot, index = name.rpartition(".")
+    if not dot:
+        port, index = name, ""
+    graph = ctx_after.graph
+    if _ON_VLAN in keys:
+        if ctx_after.kind_of(device) not in _VYOS_KINDS or not index.isdigit():
+            # Anywhere but a VyOS vif the VLAN is a fact of its own, which nothing writes.
+            return [_ON_VLAN], None
+        vlans = side.values(_ON_VLAN)
+        named = sorted(_short_reference(vlan) for vlan in vlans)
+        numbers = {str(value).strip() for vlan in vlans for value in graph.objects(
+            URIRef(BASE_IRI + _short_reference(vlan)[1:]), URIRef(BASE_IRI + "vlanNumber"))}
+        if len(vlans) != 1 or numbers != {str(int(index))}:
+            return [], (f"{subject} states {_ON_VLAN} {', '.join(named)}, but {name} on "
+                        f"{device} is vif {int(index)}: a vif's VLAN is its number")
+    if _BOUND_TO_L2 in keys:
+        ports = side.values(_BOUND_TO_L2)
+        named = sorted(_short_reference(value) for value in ports)
+        node = URIRef(BASE_IRI + named[0][1:]) if len(named) == 1 else None
+        if (node is None
+                or (node, RDF.type, URIRef(BASE_IRI + "L2Interface")) not in graph
+                or ctx_after.device_of(named[0]) != device
+                or {str(label) for label in graph.objects(node, RDFS.label)} != {port}):
+            return [], (f"{subject} states {_BOUND_TO_L2} {', '.join(named)}, but {name} on "
+                        f"{device} sits on port {port}: an interface is bound to the L2 "
+                        f"interface of the port its name names")
+    return [], None
+
+
 def _managed_pools_ride_their_own_change(change: Change, delta: Delta) -> bool:
     """A service's pool list is derived only while the pools it moved are in the delta.
 
@@ -992,6 +1048,15 @@ def _refuse_unrepresented_facts(
             subnet_keys = [key for key in derived if key == _IN_SUBNET]
             if subnet_keys and not _subnet_restates_address(change, ctx_after):
                 owed.extend(subnet_keys)
+            vif_keys = [key for key in derived if key in (_ON_VLAN, _BOUND_TO_L2)]
+            vif_owed, vif_why = (_vif_restates_its_name(change, ctx_after, vif_keys)
+                                 if vif_keys else ([], None))
+            owed.extend(vif_owed)
+            if vif_why:
+                # Its own reason: the fact is read, and says what the name does not.
+                plan.unrepresentable.append(Unrepresentable(
+                    iri=subject.iri, classes=tuple(sorted(subject.classes)),
+                    kind=change.kind.value, why=vif_why))
             pool_keys = [key for key in derived if key == _MANAGES_POOL]
             if pool_keys and not _managed_pools_ride_their_own_change(change, delta):
                 owed.extend(pool_keys)

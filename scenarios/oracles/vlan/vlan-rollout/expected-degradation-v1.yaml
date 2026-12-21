@@ -1,0 +1,26 @@
+schema_version: "1.0"
+oracle_id: vlan.rollout.expected_degradation
+version: 1.0.0
+description: >-
+  With the VLAN out of every switch and its gateway, zone membership and DHCP pool off the
+  firewall, the devices lease no address and reach nothing: not one of their required
+  paths answers. A single answer would mean the withdrawal left something of the VLAN in
+  place, and the subject would be handed a network that half meets the request.
+domain: vlan
+phase: expected_degradation
+probes:
+  - id: affected_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: affected_paths
+    protocol: icmp
+    scope: affected
+    affected_nodes: "${bindings.affected_nodes}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: passed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

@@ -120,8 +120,10 @@
           "$ref": "#/$defs/endpoint"
         },
         "protocol": {
+          "description": "What the probe sends. arp: an isolation_matrix over bound_paths asks for the destination's addresses by broadcast, and a reply is a broadcast domain the two hosts share, which a ping between two subnets cannot show. dns on a connectivity_matrix over bound_paths: each path's destination is a name its source must resolve.",
           "enum": [
             "icmp",
+            "arp",
             "tcp",
             "udp",
             "dns",
@@ -463,6 +465,30 @@
           }
         }
       },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "arp"
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "isolation_matrix"
+              },
+              "destination": {
+                "const": "bound_paths"
+              }
+            }
+          }
+        }
+      ],
       "additionalProperties": false
     },
     "threshold": {

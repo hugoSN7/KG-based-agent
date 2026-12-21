@@ -209,3 +209,16 @@ def test_a_port_already_in_the_vlan_is_a_native_no_op_not_a_destructive_add():
         plan = compile_delta(diff(b, a), old_ctx, new_ctx,
                              vlan_membership_evidence=evidence.__class__(memberships=already))
     assert plan.unrepresentable == [] and plan.mutations == []
+
+
+def test_a_port_mode_change_is_refused_where_the_platform_does_not_write_one():
+    """SR Linux carries a port's mode in its subinterfaces and `vlan-tagging`, which no
+    backend method writes: the mode change and the memberships stated with it refuse."""
+    before = HEADER + vlan(10, "L2_leaf1_e10") + ':L2_leaf1_e10 :interfaceMode "access" .\n'
+    after = (HEADER + vlan(10) + ':L2_leaf1_e10 :interfaceMode "trunk" ; '
+             ':trunkAllowedVlan :VLANid_10 .\n')
+    plan = _plan(before, after)
+    assert plan.mutations == []
+    assert [item.why for item in plan.unrepresentable] == [
+        "platform 'nokia_srlinux' does not write a port's mode: ethernet-1/10 on leaf1 does "
+        "not become a trunk through the graph"]

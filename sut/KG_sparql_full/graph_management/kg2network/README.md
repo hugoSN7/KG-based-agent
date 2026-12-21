@@ -51,7 +51,10 @@ declared by `ontology/ontologyMultiLayers.ttl`.
 | Addresses | `:L3Interface :interfaceAddress "a.b.c.d/len"` (with `:interfaceInSubnet`) | VyOS `address`, `ip address replace/del` |
 | Static routes | `:Route` (`:routeNextHop` literal, `:routeDiscard`) | VyOS `protocols static route`, `ip route replace` |
 | VyOS forwarding | `:Device :ipForwarding` **and** the default table's `:routingAdminStatus` (they must agree) | `system ip disable-forwarding` |
-| VLAN membership | `:L2Interface :accessVlan` / `:trunkAllowedVlan` | EOS `switchport access vlan`, `trunk allowed vlan add/remove`; VyOS `vif` |
+| VLAN membership | `:L2Interface :accessVlan` / `:trunkAllowedVlan` | EOS `switchport access vlan`, `trunk allowed vlan add/remove`; VyOS `vif`. An EOS access port that names no VLAN is in VLAN 1 by the absence of a line, so no block leaves VLAN 1 (the join, or the trunk the port becomes, is the move) and none joins it after a leave: a block may be a session of its own, which EOS answers with no difference when it writes nothing |
+| VLAN declaration | a port joining a VLAN its switch does not declare (an ADDED `:VLANid` included, when only such switches carry it) | EOS `vlan N`, ahead of the join; `no vlan N` only in the rollback |
+| Port mode | `:L2Interface :interfaceMode` `"access"` ↔ `"trunk"`, its VLANs stated with the predicate of the new mode | EOS `switchport mode trunk/access`; a trunk made from a port with no allowed list is pinned to `allowed vlan none`, so it carries exactly the VLANs joined after it. On VyOS the mode restates the vifs (a trunk exactly when the port carries a VLAN): checked, nothing written |
+| VyOS vif creation | an ADDED `:L3Interface` `eth8.200` (`:onVlan`, `:boundToL2` restating its name), with its port's `:trunkAllowedVlan` of the VLAN (an ADDED `:VLANid` included) | `set interfaces ethernet eth8 vif 200` as the membership, then its `address` and its zone like any interface's; the rollback deletes the vif whole. Its QoS class, which matches the VLAN tag, is left as it is |
 | Zones | `:interfacePartOfZone`, `:ZonePairPolicy` (`:policyFromZone`, `:policyToZone`, `:policyUsesRuleset`) | VyOS `firewall zone ...` |
 | Rulesets, rules | `:FirewallRuleset`, `:FirewallRule` (action, order, flow, ports, addresses, state) | VyOS `firewall ipv4 name ...`; a rule pointing at an `:AddressGroup` / `:NetworkGroup` names the group (`destination group address-group SRV-FTP`), as the device does |
 | DHCP | `:DHCPPool` options, `:DHCPStaticMapping`, whole pools | VyOS `service dhcp-server ...` |
@@ -64,8 +67,11 @@ declared by `ontology/ontologyMultiLayers.ttl`.
 | `:ipForwarding` of a Linux host | A host's forwarding follows its role in the lab, not a configuration leaf. |
 | VyOS QoS (`qos policy shaper`) | Only Linux HTB classes are written. |
 | A shaping class whose HTB root qdisc is not on the device (a policy the device lost whole) | The root qdisc/class lifecycle is outside graph ownership. |
-| Creating, deleting or renumbering a `:VLANid` | No native seat for a VLAN's lifecycle. Only membership of an existing VLAN compiles. |
-| A port moving between access and trunk | That is a mode change, not a membership change. |
+| Renumbering a `:VLANid`; creating or deleting one that SR Linux carries, that no port carries, or that something still names | The shared node has no native seat; EOS declares a VLAN for the ports that join it, VyOS creates it as their vifs. A VLAN no port carries any more stays declared on the switch. |
+| A port's VLANs moved between `:accessVlan` and `:trunkAllowedVlan` with its `:interfaceMode` unchanged, a mode change on SR Linux, or a VyOS mode its vifs do not give it | A mode change is a change of `:interfaceMode`, which only the EOS backend writes; a VyOS port has no mode of its own. |
+| A VyOS vif with no `:trunkAllowedVlan` of its VLAN on its port, created `"down"`, or whose `:onVlan` / `:boundToL2` is not its name's | The vif is its port's membership of the VLAN; it comes up enabled; its VLAN is its number and its port its name's. |
+| A port made a trunk that still states `:accessVlan` (or an access port that still states `:trunkAllowedVlan`) | A port states its VLANs with the predicate of its mode. |
+| An EOS access port that drops `:accessVlan` VLAN 1 for no other VLAN, still an access port | An access port is always in a VLAN: VLAN 1 is the one it is in when it names none, and no command takes it out. |
 | `:interfaceInSubnet` that is not the network of an `:interfaceAddress` | The two facts contradict each other, and the compiler does not pick one. |
 | The same address on two interfaces | A duplicate-IP placement. |
 | A scoped IPv6 address (`fe80::1%eth0`) | The interface carrying the address is its only scope. |

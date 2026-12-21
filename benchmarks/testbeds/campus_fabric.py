@@ -87,6 +87,25 @@ def _far_ends(topology: dict[str, Any], node: str, segment: str) -> str:
     return ", ".join(members)
 
 
+def access_port_lines(topology: dict[str, Any], node: str, name: str) -> list[str]:
+    """The EOS lines of one access port of ``node``, as `fabric_commands` renders it.
+
+    Also what writes the port back after a scenario defaulted it
+    (benchmarks/testbeds/campus_vlan.py), so both spell it the same way.
+    """
+    interface = topology["nodes"][node]["interfaces"][name]
+    segment = topology["segments"][interface["segment"]]
+    endpoint = interface.get("attached_endpoint")
+    return [f"interface {name}",
+            f"description {interface.get('description') or 'Access port to ' + str(endpoint)}",
+            "switchport mode access", f"switchport access vlan {segment['vlan_id']}",
+            # No `spanning-tree portfast`: EOS's default (`portfast auto`)
+            # already makes a port that hears no BPDU an edge port within
+            # seconds, and the explicit line only adds a caution to every
+            # session that applies it.
+            "no shutdown"]
+
+
 def fabric_commands(topology: dict[str, Any], node: str) -> list[dict[str, str]]:
     """Everything ``node`` holds, as EOS configuration lines in session order.
 
@@ -134,15 +153,7 @@ def fabric_commands(topology: dict[str, Any], node: str) -> list[dict[str, str]]
                       "switchport trunk allowed vlan " + ",".join(str(v) for v in segment["tagged_vlans"]),
                       "no shutdown"]
         elif segment["type"] == "vlan":
-            endpoint = interface.get("attached_endpoint")
-            lines += [f"interface {name}",
-                      f"description {interface.get('description') or 'Access port to ' + str(endpoint)}",
-                      "switchport mode access", f"switchport access vlan {segment['vlan_id']}",
-                      # No `spanning-tree portfast`: EOS's default (`portfast auto`)
-                      # already makes a port that hears no BPDU an edge port within
-                      # seconds, and the explicit line only adds a caution to every
-                      # session that applies it.
-                      "no shutdown"]
+            lines += access_port_lines(topology, node, name)
         else:
             raise ValueError(f"{node}:{name}: segment type {segment['type']!r} has no switch rendering")
 
@@ -157,4 +168,32 @@ def fabric_commands(topology: dict[str, Any], node: str) -> list[dict[str, str]]
                   f"ip address {local}", "no shutdown",
                   "mlag configuration", f"domain-id {link['domain_id']}", f"local-interface {svi}",
                   f"peer-address {remote.split('/')[0]}", f"peer-link {channel}"]
+    return [_command(node, line) for line in lines]
+
+
+def startup_reset_commands(topology: dict[str, Any], node: str) -> list[dict[str, str]]:
+    """What takes ``node`` back to its startup configuration, as EOS lines in one session.
+
+    Everything `fabric_commands` writes, taken back: each declared port to its defaults
+    (`default interface`: an access port of VLAN 1, enabled, no description), a
+    port-channel removed and its members defaulted, each VLAN out of the database. What
+    is left is ceos/startup.cfg and what containerlab adds (the hostname, Management0):
+    a switch just racked and cabled. Restoring it is `fabric_commands` again.
+
+    An MLAG aggregate is refused: its peer SVI and domain would have to go too, and no
+    scenario takes one back.
+    """
+    spec = topology["nodes"][node]
+    if spec["kind"] != "arista_ceos":
+        raise ValueError(f"{node}: campus_fabric resets arista_ceos switches, not {spec['kind']!r}")
+    if peer_link(topology, node):
+        raise ValueError(f"{node}: an MLAG aggregate is not put back to its startup configuration")
+    lines: list[str] = []
+    for name, interface in spec["interfaces"].items():
+        if name.startswith("Port-Channel"):
+            lines.append(f"no interface {name}")
+            lines += [f"default interface {member}" for member in interface["members"]]
+        else:
+            lines.append(f"default interface {name}")
+    lines += [f"no vlan {vlan}" for vlan in sorted(_vlans(topology, node))]
     return [_command(node, line) for line in lines]

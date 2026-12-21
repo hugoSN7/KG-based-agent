@@ -17,10 +17,12 @@ from .address_reconcile import (
 from .backends.vyos import VYOS_INTERFACE_FAMILIES, vyos_interface_family
 from .context import GraphContext
 from .vlan_reconcile import (
+    PortModeObservation,
     VlanMembershipNativeEvidence,
     VlanMembershipObservation,
     VlanSeat,
     _project as project_vlans,
+    port_mode_seats,
 )
 from .interface_reconcile import (
     AdminNativeEvidence,
@@ -344,26 +346,59 @@ def _eos_vlan_memberships(source: Any, candidates: set[VlanSeat]) -> Any:
             continue
         tagged = "switchport mode trunk" in lines
         if tagged:
-            allowed = next((line.removeprefix("switchport trunk allowed vlan ")
-                            for line in lines if line.startswith("switchport trunk allowed vlan ")),
-                           None)
-            members: set[int] = set()
-            if allowed is None:
-                members = vlans
-            else:
-                for token in allowed.split(","):
-                    token = token.strip()
-                    if token.isdigit():
-                        members.add(int(token))
-                    elif match := _EOS_VLAN_RANGE.match(token):
-                        members.update(range(int(match.group(1)), int(match.group(2)) + 1))
-            present = seat.vlan in members
+            allowed = _eos_trunk_allowed(lines)
+            present = seat.vlan in (vlans if allowed is None else allowed)
         else:
-            access = next((line.removeprefix("switchport access vlan ")
-                           for line in lines if line.startswith("switchport access vlan ")), "1")
-            present = access.isdigit() and int(access) == seat.vlan
+            present = _eos_access_vlan(lines) == seat.vlan
         observed[seat] = VlanMembershipObservation(
             present=present, vlan_exists=seat.vlan in vlans, tagged=tagged)
+    return observed
+
+
+def _eos_trunk_allowed(lines: list[str]) -> frozenset[int] | None:
+    """The VLANs a port's `switchport trunk allowed vlan` line names, None without one
+    (a trunk then carries every VLAN). EOS keeps the line on an access port, where it
+    waits for the port to become a trunk again."""
+    allowed = next((line.removeprefix("switchport trunk allowed vlan ")
+                    for line in lines if line.startswith("switchport trunk allowed vlan ")), None)
+    if allowed is None:
+        return None
+    members: set[int] = set()
+    if allowed.strip().lower() == "none":
+        return frozenset()
+    for token in allowed.split(","):
+        token = token.strip()
+        if token.isdigit():
+            members.add(int(token))
+        elif match := _EOS_VLAN_RANGE.match(token):
+            members.update(range(int(match.group(1)), int(match.group(2)) + 1))
+    return frozenset(members)
+
+
+def _eos_access_vlan(lines: list[str]) -> int | None:
+    """A port's `switchport access vlan`, VLAN 1 when it names none."""
+    access = next((line.removeprefix("switchport access vlan ")
+                   for line in lines if line.startswith("switchport access vlan ")), "1")
+    return int(access) if access.isdigit() else None
+
+
+def _eos_port_modes(source: Any, ports: set[str]) -> Any:
+    """The live mode of each switchport, with the access VLAN and the trunk allowed list
+    it keeps whatever its mode: a mode change and the joins after it are judged on them.
+    A port the configuration does not hold, or a routed one, has no mode to observe."""
+    interfaces = _eos_interfaces(source)
+    if interfaces is _UNKNOWN:
+        return _UNKNOWN
+    observed: dict[str, PortModeObservation] = {}
+    for port in sorted(ports):
+        lines = interfaces.get(port)
+        if lines is None or "no switchport" in lines:
+            observed[port] = PortModeObservation(tagged=None)
+            continue
+        observed[port] = PortModeObservation(
+            tagged="switchport mode trunk" in lines,
+            access_vlan=_eos_access_vlan(lines),
+            trunk_allowed=_eos_trunk_allowed(lines))
     return observed
 
 
@@ -1106,13 +1141,19 @@ def vlan_membership_native_evidence(
         device_data: Mapping[str, Any] | None,
         ctx_before: GraphContext,
         ctx_after: GraphContext) -> VlanMembershipNativeEvidence:
-    """Extract live VLAN membership for every graph-touched (device, port, vlan) seat."""
+    """Extract live VLAN membership for every graph-touched (device, port, vlan) seat,
+    and the live mode of every port whose :interfaceMode the edit moves."""
     seats = set(project_vlans(ctx_before).seats) | set(project_vlans(ctx_after).seats)
     by_target: dict[str, set[VlanSeat]] = {}
     for seat in seats:
         by_target.setdefault(seat.target, set()).add(seat)
+    mode_ports: dict[str, set[str]] = {}
+    for target, port in port_mode_seats(ctx_before, ctx_after):
+        mode_ports.setdefault(target, set()).add(port)
     memberships: dict[VlanSeat, VlanMembershipObservation] = {}
-    for target, candidates in sorted(by_target.items()):
+    ports: dict[tuple[str, str], PortModeObservation] = {}
+    for target in sorted(set(by_target) | set(mode_ports)):
+        candidates = by_target.get(target, set())
         kinds = {ctx_before.kind_of(target), ctx_after.kind_of(target)}
         if len(kinds) != 1:
             continue
@@ -1130,9 +1171,14 @@ def vlan_membership_native_evidence(
             observed = _vyos_vlan_memberships(record.get("running"), candidates)
         elif kind == _EOS_KIND:
             observed = _eos_vlan_memberships(record.get("running"), candidates)
+            # Only EOS writes a port's mode; elsewhere the reconciler refuses the
+            # change before it would read one.
+            modes = _eos_port_modes(record.get("running"), mode_ports.get(target, set()))
+            if modes is not _UNKNOWN:
+                ports.update({(target, port): mode for port, mode in modes.items()})
         else:
             continue
         if observed is _UNKNOWN:
             continue
         memberships.update(observed)
-    return VlanMembershipNativeEvidence(memberships=memberships)
+    return VlanMembershipNativeEvidence(memberships=memberships, ports=ports)

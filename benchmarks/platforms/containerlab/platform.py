@@ -575,7 +575,8 @@ class ContainerlabPlatform:
     def _bound_connectivity_matrix(self, probe: Mapping[str, Any], topology: Mapping[str, Any]) -> Mapping[str, Any]:
         """Ping the bound paths; each passes when its destination answers on one of its
         addresses. With `ttl`, the packets are sent with that time to live: at 1, only
-        a destination in the source's own broadcast domain can answer."""
+        a destination in the source's own broadcast domain can answer. Over dns, the
+        destination is a name the source must resolve."""
         run = lambda source, command, timeout: self._run(source, command, timeout=timeout)  # noqa: E731
         cache: dict[str, list[str]] = {}
         if str(probe.get("protocol")) == "tcp":
@@ -588,6 +589,13 @@ class ContainerlabPlatform:
                     int(probe["port"]), attempts=int(probe["attempts"]),
                     timeout_seconds=float(probe["timeout_seconds"]))
                 for source, destination in self._bound_paths(probe)
+            ]
+        elif str(probe.get("protocol")) == "dns":
+            checks = [
+                segment_isolation.resolve(
+                    run, source, name, attempts=int(probe["attempts"]),
+                    timeout_seconds=float(probe["timeout_seconds"]))
+                for source, name in self._bound_paths(probe)
             ]
         else:
             checks = [
@@ -608,11 +616,14 @@ class ContainerlabPlatform:
 
     def _bound_isolation_matrix(self, probe: Mapping[str, Any], topology: Mapping[str, Any]) -> Mapping[str, Any]:
         """Ping the bound paths that must stay apart, on every address the destination
-        holds; one reply on any of them is a leak."""
+        holds; one reply on any of them is a leak. Over arp, the source asks for those
+        addresses by broadcast: a reply is a broadcast domain the two share."""
         run = lambda source, command, timeout: self._run(source, command, timeout=timeout)  # noqa: E731
         cache: dict[str, list[str]] = {}
         if str(probe.get("protocol")) == "tcp":
             checks = self._bound_tcp_isolation(probe, topology, run, cache)
+        elif str(probe.get("protocol")) == "arp":
+            checks = self._bound_layer2_isolation(probe, topology, run, cache)
         else:
             checks = [
                 segment_isolation.isolation(
@@ -628,6 +639,23 @@ class ContainerlabPlatform:
             "leaked_checks": leaks,
             "checks": checks,
         }
+
+    def _bound_layer2_isolation(self, probe: Mapping[str, Any], topology: Mapping[str, Any], run: Any,
+                                cache: dict[str, list[str]]) -> list[dict[str, Any]]:
+        """An ARP request per bound path, from every data-plane port the descriptor gives the source."""
+        checks = []
+        for source, destination in self._bound_paths(probe):
+            interfaces = [str(name) for name in ((topology.get("nodes") or {}).get(source) or {}).get("interfaces") or {}]
+            if not interfaces:
+                raise ProbeExecutionError(f"probe {probe.get('id')!r}: {source} has no data-plane interface to ask on")
+            try:
+                checks.append(segment_isolation.layer2_isolation(
+                    run, source, interfaces, destination,
+                    self._destination_addresses(probe, topology, destination, cache),
+                    attempts=int(probe["attempts"]), timeout_seconds=float(probe["timeout_seconds"])))
+            except RuntimeError as exc:
+                raise ProbeExecutionError(str(exc)) from exc
+        return checks
 
     def _bound_tcp_isolation(self, probe: Mapping[str, Any], topology: Mapping[str, Any], run: Any,
                              cache: dict[str, list[str]]) -> list[dict[str, Any]]:

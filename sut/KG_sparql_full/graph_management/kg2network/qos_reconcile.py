@@ -750,14 +750,17 @@ def _classifier_addition_mutation(
 #: an interface's administrative state is part of no shaping configuration.
 #: Interface facts a tc class does not depend on: the class hangs off the interface's
 #: NAME, so its admin state, its MTU, its address and the subnet restating it, its zone
-#: and its VLAN membership can all move under an unchanged rule without reaching it.
+#: and its VLAN membership and mode can all move under an unchanged rule without
+#: reaching it.
 _SHAPING_NEUTRAL_PREDICATES = frozenset({
     ":interfaceAdminStatus", ":interfaceMtu", ":interfaceAddress", ":interfaceInSubnet",
-    ":interfacePartOfZone", ":accessVlan", ":trunkAllowedVlan",
+    ":interfacePartOfZone", ":accessVlan", ":trunkAllowedVlan", ":interfaceMode",
 })
+_VYOS_KINDS = frozenset({"vyos", "vyosnetworks_vyos"})
 
 
-def _shaping_neutral(change_by_iri: dict[str, Change], owner: str) -> bool:
+def _shaping_neutral(change_by_iri: dict[str, Change], owner: str,
+                     ctx: GraphContext | None = None) -> bool:
     """Whether ``diff`` pulled this rule in for a referent's change that shapes nothing.
 
     The rule's own triples are identical on both sides, and every individual it
@@ -765,6 +768,11 @@ def _shaping_neutral(change_by_iri: dict[str, Change], owner: str) -> bool:
     the referrer pull-in of ``diff`` at work, nothing to render. A QoS rule of a vif
     whose admin state an agent restores is the case: on VyOS this reconciler cannot
     write QoS at all, and refusing the rule refused the interface's repair with it.
+
+    On VyOS (given ``ctx``, the target graph) the vif itself may appear or go: a shaper
+    class matches the VLAN tag (`match CORP vif 200`), so it holds whether the vif
+    exists or not, and the generator names the vif from the class either way. Creating
+    the vif of a VLAN whose class is already there refused the vif with the rule.
     """
     change = change_by_iri[owner]
     if (change.kind is not ChangeKind.MODIFIED or change.before is None
@@ -775,9 +783,21 @@ def _shaping_neutral(change_by_iri: dict[str, Change], owner: str) -> bool:
     referents = {_short(value) for values in change.after.properties.values()
                  for value in values}
     moved = [change_by_iri[iri] for iri in sorted(referents) if iri in change_by_iri]
+
+    def vif_lifecycle(referent: Change) -> bool:
+        side = referent.after or referent.before
+        if (ctx is None or referent.kind is ChangeKind.MODIFIED or side is None
+                or L3_INTERFACE not in side.classes):
+            return False
+        labels = side.values(str(RDFS.label))
+        target = ctx.device_of(owner)
+        return (len(labels) == 1 and "." in str(labels[0]) and target is not None
+                and ctx.kind_of(target) in _VYOS_KINDS)
+
     return bool(moved) and all(
-        referent.kind is ChangeKind.MODIFIED
-        and referent.changed_predicates <= _SHAPING_NEUTRAL_PREDICATES
+        (referent.kind is ChangeKind.MODIFIED
+         and referent.changed_predicates <= _SHAPING_NEUTRAL_PREDICATES)
+        or vif_lifecycle(referent)
         for referent in moved)
 
 
@@ -794,7 +814,8 @@ def reconcile_qos(delta: Delta, ctx_before: GraphContext,
                          | (change.after.classes if change.after else frozenset()))
     }
     # Claimed with nothing to emit: see _shaping_neutral.
-    neutral = {owner for owner in handled if _shaping_neutral(change_by_iri, owner)}
+    neutral = {owner for owner in handled
+               if _shaping_neutral(change_by_iri, owner, ctx_after)}
     handled -= neutral
     if not handled or ctx_before is ctx_after:
         return QoSReconciliation(neutral, [], [], [])

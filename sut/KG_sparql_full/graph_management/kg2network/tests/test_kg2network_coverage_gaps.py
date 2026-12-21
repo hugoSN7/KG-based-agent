@@ -237,9 +237,13 @@ def test_consumed_declaration_matches_the_mechanical_scan() -> None:
         assert name not in scanned
         assert role_of(frozenset({":FirewallRule"}), name) == UNSUPPORTED
     # The report's traps: mentioned in prose only, never as a predicate literal.
-    for name in (":flowDestinationPort", ":onVlan"):
+    assert ":flowDestinationPort" not in CONSUMED_PROJECT_PREDICATES
+    assert ":flowDestinationPort" not in scanned
+    # The other trap, a vif's VLAN, is read since vifs are created: only to certify that
+    # it restates the vif's name (compile._vif_restates_its_name), never to emit.
+    for name in (":onVlan", ":boundToL2"):
         assert name not in CONSUMED_PROJECT_PREDICATES
-        assert name not in scanned
+        assert name in VALIDATION_ONLY_PREDICATES
     # VLAN membership has a seat (vlan_reconcile.py), stated on the port in baseV2, so
     # its predicates are consumed and appear in the mechanical scan.
     for name in (":accessVlan", ":trunkAllowedVlan", ":vlanNumber"):

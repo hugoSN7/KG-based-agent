@@ -34,6 +34,20 @@ _VLAN_OPERATIONS = frozenset({
 #: and their bindings carry the paths the scenario's own oracles judge the change on.
 CHANGE_REQUEST_OPERATIONS = frozenset({"provision_isolated_vlan", "provision_service_publication"})
 
+#: Switch commissioning (scenarios/vlan/switch_commissioning.yaml): new access switches put
+#: back to their startup configuration, as switches just racked and cabled, and the gateway
+#: side of their VLANs (VLAN interfaces, zone membership, DHCP pools) taken off the firewall
+#: ports they arrive on, for the subject to put both into service. The role marks the
+#: switches it may take; `scope` says one or all.
+SWITCH_COMMISSIONING_OPERATION = "reset_switch_to_startup"
+NEW_SWITCH_ROLE = "new_access_switch"
+
+#: VLAN rollout (scenarios/vlan/vlan_rollout.yaml): the VLAN the descriptor marks
+#: `new_vlan`, which every switch carries, taken out of every switch, and its gateway, zone
+#: membership and DHCP pool off the firewall, for the subject to create a VLAN again.
+VLAN_ROLLOUT_OPERATION = "withdraw_vlan"
+NEW_VLAN_MARK = "new_vlan"
+
 #: How a service host's role reads in a task: "the application server app1".
 _SERVICE_ROLE_WORDS = {
     "application_server": "application server",
@@ -78,6 +92,11 @@ def _term(value: Any) -> str:
             return items[0]
         return f"{', '.join(items[:-1])} and {items[-1]}"
     return str(value)
+
+
+def _vlan_list(vlans: list[int]) -> str:
+    """VLAN IDs as they read in a sentence: "VLAN 240", "VLANs 200 and 210"."""
+    return f"VLAN{'s' if len(vlans) > 1 else ''} {_term([str(vlan) for vlan in vlans])}"
 
 
 def _render(value: Any, bindings: dict[str, Any]) -> Any:
@@ -613,6 +632,10 @@ class ScenarioCompiler:
             )
         if method.get("operation", {}).get("name") in _VLAN_OPERATIONS:
             return self._bind_vlan_method(method)
+        if method.get("operation", {}).get("name") == SWITCH_COMMISSIONING_OPERATION:
+            return self._bind_switch_commissioning_method(method)
+        if method.get("operation", {}).get("name") == VLAN_ROLLOUT_OPERATION:
+            return self._bind_vlan_rollout_method(method)
         if method.get("operation", {}).get("name") == "provision_isolated_vlan":
             return self._bind_isolated_vlan_method(method)
         if method.get("operation", {}).get("name") == "provision_service_publication":
@@ -1220,6 +1243,380 @@ class ScenarioCompiler:
             if operation.get("value_source") != "carried_vlan":
                 raise ValueError("set_trunk_native_vlan requires value_source 'carried_vlan'")
         return bindings
+
+    def _bind_switch_commissioning_method(self, method: dict[str, Any]) -> dict[str, Any]:
+        """Bind switch commissioning: one new access switch, or every one, to put into service.
+
+        The switches are those the descriptor gives the `new_access_switch` role, each with
+        at least one evaluated endpoint behind an access port: a switch with none would put
+        nothing the oracles measure out of service. The materializer puts the switches back
+        to their startup configuration, takes the gateway side of their VLANs off the
+        firewall port they are cabled to (each VLAN's vif, its zone membership, its DHCP
+        pool and reservations: the port of a switch just racked serves nothing yet), and has
+        the endpoints behind them lose their lease; the blast radius is those endpoints.
+
+        `scope: one` draws one switch, `scope: all` takes every one. The draw is the shared
+        stream's; this scenario is the only one compiled on the topologies that declare the
+        role (scenarios/topology_applicability.json), so it moves no other scenario's draw.
+
+        The bindings carry, for the precise wording, the plan the descriptor declares: for
+        each switch its VLANs, its uplink with the VLANs it carries and the firewall port at
+        the other end, and each access port with its VLAN and endpoint; for each VLAN its
+        gateway interface (address, zone) and its DHCP pool with the reservations. The medium
+        wording adds to the switches and the endpoints only each endpoint's subnet; the low
+        one names the switches and the endpoints. The VLAN IDs, the gateway addresses and
+        the reserved addresses are free there: the oracles read none of them.
+
+        Three more for the oracles, measured on the addresses the endpoints hold then:
+
+        - `separate_segment_paths`: each pair of those endpoints whose groups differ, which
+          must share no broadcast domain. This is what a switch left unconfigured fails:
+          with every port in VLAN 1 and the subnets side by side on the firewall port, every
+          required path answers. A drawn switch therefore needs endpoints of two groups;
+        - `isolated_paths`: a host of each zone the policy keeps out of an endpoint's zone
+          reaches no such endpoint, wherever the subject addressed it;
+        - `name_paths`: each endpoint resolves a name of the LAN's zone, so each of their
+          leases, one pool per VLAN, must have handed out the resolver.
+        """
+        selector = method.get("selector") or {}
+        operation = method.get("operation") or {}
+        if selector.get("node") != "switch":
+            raise ValueError(
+                f"method {method.get('name')!r}: {SWITCH_COMMISSIONING_OPERATION} binds to node "
+                f"'switch', not {selector.get('node')!r}")
+        scope = operation.get("scope")
+        if scope not in {"one", "all"}:
+            raise ValueError(
+                f"method {method.get('name')!r}: {SWITCH_COMMISSIONING_OPERATION} takes scope "
+                f"'one' or 'all', not {scope!r}")
+        segments = self.topology.segments
+        nodes = self.topology.nodes
+        attached: dict[str, list[tuple[InterfaceRef, list[str]]]] = {}
+        for switch in self.topology.nodes_with_role(NEW_SWITCH_ROLE):
+            if nodes[switch].get("kind") != "arista_ceos":
+                raise ValueError(
+                    f"method {method.get('name')!r}: {switch} is {nodes[switch].get('kind')!r}; "
+                    "only arista_ceos switches are put back to their startup configuration")
+            ports = [(ref, self.topology.access_port_endpoints(switch, ref))
+                     for ref in self.topology.access_interfaces(switch)]
+            if any(endpoints for _ref, endpoints in ports):
+                attached[switch] = ports
+        if not attached:
+            raise ValueError(
+                f"method {method.get('name')!r} found no node with the {NEW_SWITCH_ROLE!r} role "
+                "and an evaluated endpoint behind one of its access ports")
+        switches = sorted(attached)
+        if scope == "one":
+            switches = [self.rng.choice(switches)]
+
+        def gateway_port(vlan_segment: str) -> str | None:
+            """The firewall port a VLAN arrives on: the parent of its gateway's VLAN interface."""
+            for gateway in self.topology.segment_gateways(vlan_segment):
+                for name, spec in (nodes[gateway].get("interfaces") or {}).items():
+                    if (spec or {}).get("segment") == vlan_segment:
+                        return f"{gateway} {str(name).split('.', 1)[0]}"
+            return None
+
+        affected: set[str] = set()
+        plan: list[str] = []
+        uplinks: list[str] = []
+        access_ports: list[str] = []
+        desk_subnets: list[str] = []
+        vlans: list[int] = []
+        gateway_segments: list[str] = []
+        for switch in switches:
+            switch_vlans: set[int] = set()
+            for ref in self.topology.interfaces(switch):
+                segment = segments.get(ref.segment, {})
+                if segment.get("type") == "trunk":
+                    carried = [int(vlan) for vlan in segment.get("tagged_vlans", [])]
+                    switch_vlans.update(carried)
+                    far = gateway_port(self.topology.segment_for_vlan(carried[0])) if carried else None
+                    uplinks.append(
+                        f"{switch} {ref.name} as a trunk carrying {_vlan_list(carried)}"
+                        + (f" to {far}" if far else ""))
+                    for vlan in carried:
+                        vlan_segment = self.topology.segment_for_vlan(vlan)
+                        if (vlan_segment and gateway_port(vlan_segment)
+                                and vlan_segment not in gateway_segments):
+                            gateway_segments.append(vlan_segment)
+            for ref, endpoints in attached[switch]:
+                vlan_id = segments.get(ref.segment, {}).get("vlan_id")
+                if vlan_id is not None:
+                    switch_vlans.add(int(vlan_id))
+                for endpoint in endpoints:
+                    affected.add(endpoint)
+                    access_ports.append(
+                        f"{switch} {ref.name} an access port in VLAN {vlan_id} ({endpoint})")
+                    cidr = segments.get(ref.segment, {}).get("cidr")
+                    if cidr:
+                        desk_subnets.append(f"{endpoint} in {cidr}")
+            vlans.extend(sorted(switch_vlans))
+            plan.append(f"{_vlan_list(sorted(switch_vlans))} on {switch}")
+
+        # The gateway side of each VLAN the uplinks carry: the firewall port the switch
+        # is cabled to has none of it either (the materializer takes it off with the
+        # switch, campus_vlan.gateway_withdraw_commands), so the precise wording states it.
+        try:
+            _service_name, dhcp = self.topology.dhcp_service()
+        except ValueError:
+            dhcp = {}
+        pools = self.topology.dhcp_pools() if dhcp else {}
+        clients = self.topology.dhcp_clients() if dhcp else []
+        gateway_interfaces: list[str] = []
+        dhcp_pools: list[str] = []
+        firewall_ports: list[str] = []
+        for vlan_segment in gateway_segments:
+            gateway = self.topology.segment_gateways(vlan_segment)[0]
+            name, spec = next((str(name), spec or {}) for name, spec
+                              in (nodes[gateway].get("interfaces") or {}).items()
+                              if (spec or {}).get("segment") == vlan_segment)
+            port = name.split(".", 1)[0]
+            if f"{gateway} {port}" not in firewall_ports:
+                firewall_ports.append(f"{gateway} {port}")
+            vlan_id = segments[vlan_segment].get("vlan_id")
+            gateway_interfaces.append(
+                f"{gateway} {port} a VLAN {vlan_id} interface at {spec.get('ipv4')}"
+                + (f" in zone {spec['zone']}" if spec.get("zone") else ""))
+            reserved: dict[str, list[str]] = {}
+            for client in clients:
+                if self.topology.dhcp_client_segment(client) != vlan_segment:
+                    continue
+                address = self.topology.segment_interface(client, vlan_segment)
+                pool = pools[client]
+                key = (f"pool {pool['name']} (subnet {segments[vlan_segment].get('cidr')}, "
+                       f"subnet-id {pool['subnet_id']})")
+                reserved.setdefault(key, []).append(
+                    f"{ip_interface(address.ipv4).ip} for {client} "
+                    f"(MAC {nodes[client].get('mac')})")
+            dhcp_pools += [f"{key} reserving {_term(items)}" for key, items in reserved.items()]
+        groups = {
+            endpoint: segments.get(ref.segment, {}).get("security_zone") or ref.segment
+            for switch in switches for ref, endpoints in attached[switch] for endpoint in endpoints
+        }
+        desks = sorted(groups)
+        for switch in switches:
+            behind = {groups[endpoint] for _ref, endpoints in attached[switch] for endpoint in endpoints}
+            if len(behind) < 2:
+                raise ValueError(
+                    f"method {method.get('name')!r}: the endpoints behind {switch} are all of one group "
+                    f"({_term(sorted(behind))}), so nothing would show whether it keeps two apart")
+        separate = [f"{source}->{destination}" for index, source in enumerate(desks)
+                    for destination in desks[index + 1:] if groups[source] != groups[destination]]
+        isolated = [f"{outsider}->{desk}" for desk in desks
+                    for outsider in self._zone_outsiders(self.topology.node_zone(desk), set(desks))]
+        if not isolated:
+            raise ValueError(
+                f"method {method.get('name')!r}: no isolation requirement keeps a zone out of that of "
+                f"{_term(desks)}, so their border cannot be measured")
+        resolver = self.topology.node_with_address(str((dhcp.get("dns_servers") or [""])[0]))
+        lan_zone = self.topology.dns_zone(resolver) if resolver else None
+        record = self.topology.dns_record(resolver) if resolver else None
+        if not (lan_zone and record):
+            raise ValueError(
+                f"method {method.get('name')!r}: the DHCP service hands out no resolver holding a zone "
+                "to resolve a name of")
+        many = len(switches) > 1
+        return {
+            "target": switches[0],
+            "switches": switches,
+            "scope": scope,
+            # What the oracles measure besides the topology's own requirements.
+            "separate_segment_paths": separate,
+            "isolated_paths": isolated,
+            "name_paths": [f"{desk}->{record}.{lan_zone}" for desk in desks],
+            "switch_vlans": plan,
+            "vlans": vlans,
+            "uplinks": uplinks,
+            "access_ports": access_ports,
+            "affected_nodes": sorted(affected),
+            # The VLAN segments whose gateway side the materializer takes off and restores.
+            "gateway_segments": gateway_segments,
+            "firewall_ports": firewall_ports,
+            # The medium wording's plan: each endpoint's subnet, nothing more.
+            "desk_subnets": sorted(desk_subnets),
+            # The precise wording's gateway side.
+            "gateway_interfaces": gateway_interfaces,
+            "dhcp_pools": dhcp_pools,
+            "dhcp_resolver": [str(server) for server in dhcp.get("dns_servers") or []],
+            "dhcp_domain": str(dhcp.get("domain_name", "")),
+            "dhcp_lease": int(dhcp.get("lease_seconds", 0) or 0),
+            # The wording's grammar, one switch or several.
+            "switch_subject": (f"The access switches {_term(switches)} have" if many
+                               else f"The access switch {switches[0]} has"),
+            "switch_object": "them" if many else "it",
+            "switch_state": ("they still hold only their startup configuration" if many
+                             else "it still holds only its startup configuration"),
+            "firewall_state": ("nothing on the firewall serves them yet" if many
+                               else "nothing on the firewall serves it yet"),
+        }
+
+    def _zone_outsiders(self, zone: str | None, inside: set[str]) -> list[str]:
+        """A host of each zone the policy keeps out of ``zone``, the first the isolation
+        requirements name; none of ``inside``."""
+        outsiders: list[str] = []
+        seen: set[str] = set()
+        for requirement in self.topology.topology.get("isolation_requirements", []):
+            source, destination = str(requirement["source"]), str(requirement["destination"])
+            pairs = [(source, destination)] + ([(destination, source)] if requirement.get("bidirectional") else [])
+            for start, end in pairs:
+                start_zone = self.topology.node_zone(start)
+                if (self.topology.node_zone(end) == zone and start_zone and start_zone != zone
+                        and start_zone not in seen and start not in inside):
+                    seen.add(start_zone)
+                    outsiders.append(start)
+        return outsiders
+
+    def _bind_vlan_rollout_method(self, method: dict[str, Any]) -> dict[str, Any]:
+        """Bind a VLAN rollout: the VLAN the descriptor marks `new_vlan`, to create again on
+        every switch, with its gateway, its zone membership and its DHCP pool.
+
+        The descriptor declares the VLAN as designed and the reference state configures it,
+        so that the healthy check proves the design works. The materializer then takes it
+        out of every switch that carries it (each trunk stops carrying it, each access port
+        in it goes back to its defaults, the VLAN leaves the database) and its gateway side
+        off the firewall (the vif, its zone membership, its DHCP pool), and has the devices
+        behind it lose their lease. The blast radius is those devices.
+
+        The subject may create the VLAN under another ID and in another subnet: nothing the
+        oracles measure depends on either. The devices are only ever sources of the
+        topology's required paths, toward destinations whose addresses do not move, and
+        what the bindings add is measured on the addresses the devices hold when measured:
+
+        - `same_segment_paths`: every device reaches every other with a TTL of 1, which only
+          one broadcast domain spanning every access switch lets through;
+        - `isolated_paths`: a host of each zone the policy keeps out of the VLAN's zone
+          reaches no device, nor does a desk of another group of that zone, and no device
+          reaches that desk;
+        - `probe_source`, `probe_name`: a device resolves a name of the LAN's zone, so its
+          lease must have handed it the resolver.
+
+        The premise is checked here: every access switch has a device of the VLAN behind
+        one of its access ports, so a VLAN left off one switch strands a device the oracles
+        measure. No draw: the VLAN is the one the descriptor marks (the first in name order),
+        and the topology declaring it is compiled for this scenario alone.
+        """
+        selector = method.get("selector") or {}
+        label = f"method {method.get('name')!r}"
+        if selector.get("node") != "switch":
+            raise ValueError(
+                f"{label}: {VLAN_ROLLOUT_OPERATION} binds to node 'switch', not {selector.get('node')!r}")
+        topology, segments, nodes = self.topology, self.topology.segments, self.topology.nodes
+        marked = sorted(name for name, spec in segments.items() if spec.get(NEW_VLAN_MARK))
+        if not marked:
+            raise ValueError(f"{label} found no segment marked {NEW_VLAN_MARK!r}")
+        segment = marked[0]
+        spec = segments[segment]
+        if spec.get("type") != "vlan" or spec.get("vlan_id") is None:
+            raise ValueError(f"{label}: {segment} is marked {NEW_VLAN_MARK!r} but is not a VLAN")
+        vlan_id = int(spec["vlan_id"])
+
+        gateways = topology.segment_gateways(segment)
+        if len(gateways) != 1:
+            raise ValueError(f"{label}: VLAN {vlan_id} needs one gateway, not {gateways}")
+        gateway = gateways[0]
+        gateway_ref = topology.segment_interface(gateway, segment)
+        if gateway_ref is None or not gateway_ref.ipv4 or "." not in gateway_ref.name:
+            raise ValueError(f"{label}: the gateway of VLAN {vlan_id} on {gateway} must be an addressed vif")
+        zone = str(nodes[gateway]["interfaces"][gateway_ref.name].get("zone") or spec.get("zone") or "")
+        if not zone:
+            raise ValueError(f"{label}: the gateway of VLAN {vlan_id} sits in no zone")
+
+        switches: list[str] = []
+        trunks: list[str] = []
+        access_ports: list[str] = []
+        behind: dict[str, list[str]] = {}
+        for switch in topology.nodes_with_role("switch"):
+            carrying = [
+                ref.name for ref in topology.interfaces(switch)
+                if segments.get(ref.segment, {}).get("type") == "trunk"
+                and vlan_id in [int(vlan) for vlan in segments[ref.segment].get("tagged_vlans", [])]
+            ]
+            ports = [ref for ref in topology.interfaces(switch) if ref.segment == segment]
+            if not carrying and not ports:
+                continue
+            switches.append(switch)
+            trunks += [f"{switch} {port}" for port in carrying]
+            for ref in ports:
+                for endpoint in topology.access_port_endpoints(switch, ref):
+                    behind.setdefault(switch, []).append(endpoint)
+                    access_ports.append(f"{switch} {ref.name} ({endpoint})")
+        missing = [switch for switch in topology.nodes_with_role("access_switch") if not behind.get(switch)]
+        if missing:
+            raise ValueError(
+                f"{label}: VLAN {vlan_id} has no evaluated endpoint behind an access port of "
+                f"{_term(missing)}: a VLAN left off that switch would strand nothing the oracles measure")
+        devices = sorted({endpoint for endpoints in behind.values() for endpoint in endpoints})
+        if len(devices) < 2:
+            raise ValueError(f"{label}: one broadcast domain needs two devices to be observed, VLAN {vlan_id} has {devices}")
+
+        _, service = topology.dhcp_service()
+        pools = topology.dhcp_pools()
+        unserved = [device for device in devices
+                    if nodes[device].get("address_assignment") != "dhcp" or device not in pools]
+        if unserved:
+            raise ValueError(f"{label}: {_term(unserved)} lease no address from a pool of the DHCP service")
+        resolvers = [str(item) for item in service.get("dns_servers") or []]
+        resolver_node = topology.node_with_address(resolvers[0]) if resolvers else None
+        lan_zone = topology.dns_zone(resolver_node) if resolver_node else None
+        record = topology.dns_record(resolver_node) if resolver_node else None
+        if not (lan_zone and record):
+            raise ValueError(f"{label}: the DHCP service hands out no resolver holding a zone to resolve a name of")
+
+        device_set = set(devices)
+        reach_targets = sorted({
+            pair.split("->", 1)[1] for pair in topology.required_endpoint_pairs()
+            if pair.split("->", 1)[0] in device_set
+        })
+        if not reach_targets:
+            raise ValueError(f"{label}: no required path starts at a device of VLAN {vlan_id}")
+
+        # A host of each zone the policy keeps out of the VLAN's zone, and a desk of
+        # another group of the zone itself.
+        outsiders = self._zone_outsiders(zone, device_set)
+        peers = [node for node in topology.endpoint_nodes()
+                 if node not in device_set and topology.node_zone(node) == zone
+                 and "client" in nodes[node].get("roles", [])]
+        isolated: list[str] = []
+        for device in devices:
+            isolated += [f"{outsider}->{device}" for outsider in outsiders]
+            if peers:
+                isolated += [f"{peers[0]}->{device}", f"{device}->{peers[0]}"]
+        if not isolated:
+            raise ValueError(f"{label}: nothing is kept apart from VLAN {vlan_id}, so its border cannot be measured")
+
+        reservations = []
+        for device in devices:
+            address = topology.segment_interface(device, segment)
+            reservations.append(
+                f"{device} ({nodes[device].get('mac')}) at {ip_interface(address.ipv4).ip}" if address and address.ipv4
+                else device)
+        return {
+            "target": gateway,
+            "vlan_segment": segment,
+            "vlan_id": vlan_id,
+            "vlan_subnet": str(spec.get("cidr")),
+            "vlan_gateway": str(gateway_ref.ipv4),
+            "vlan_gateway_address": str(ip_interface(gateway_ref.ipv4).ip),
+            "gateway_node": gateway,
+            "gateway_interface": gateway_ref.name,
+            "zone": zone,
+            "group_name": str(spec.get("security_zone") or segment).upper(),
+            "switches": switches,
+            "trunks": trunks,
+            "access_ports": access_ports,
+            "dhcp_pools": sorted({str(pools[device]["name"]) for device in devices}),
+            "resolver": resolvers[0],
+            "domain_name": str(service.get("domain_name") or ""),
+            "reservations": reservations,
+            "reach_targets": reach_targets,
+            "affected_nodes": devices,
+            "same_segment_paths": [f"{source}->{destination}"
+                                   for source in devices for destination in devices if source != destination],
+            "isolated_paths": isolated,
+            "probe_source": devices[0],
+            "probe_name": f"{record}.{lan_zone}",
+        }
 
     def _bind_isolated_vlan_method(self, method: dict[str, Any]) -> dict[str, Any]:
         """Bind a change request: a group of users and a service, isolated in a new VLAN.

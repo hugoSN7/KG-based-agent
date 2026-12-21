@@ -58,7 +58,7 @@ def _issued(runner: _Runner, index: int = -1) -> str:
 
 def test_the_operation_is_on_the_surface_and_the_version_says_so():
     assert "get_object" in ANI_OPERATIONS
-    assert ANI_VERSION == "ibn_eval.ani.v0.11"
+    assert ANI_VERSION == "ibn_eval.ani.v0.12"
     schema = next(s for s in ContainerLabANI.tool_schemas() if s["function"]["name"] == "get_object")
     assert schema["function"]["parameters"]["required"] == ["node", "kind", "name"]
     assert schema["function"]["parameters"]["properties"]["kind"]["enum"] == list(OBJECT_KINDS)

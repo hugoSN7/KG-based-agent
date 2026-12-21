@@ -173,6 +173,11 @@ SUPPORT: dict[str, dict[str, str]] = {
         # tagged (trunk) members of each port and judges each move on live evidence.
         ":accessVlan": REPRESENTED,
         ":trunkAllowedVlan": REPRESENTED,
+        # vlan_reconcile.py (_reconcile_mode): an "access"/"trunk" change judged on the
+        # live mode -> backend.port_mode (EOS `switchport mode`); on VyOS the mode restates
+        # the port's vifs and is certified against them with nothing to write; a platform
+        # whose backend writes no mode (SR Linux) refuses it there by name.
+        ":interfaceMode": REPRESENTED,
     },
     ":L3Interface": {
         # device moves are represented: the modified path renders both sides,
@@ -202,6 +207,15 @@ SUPPORT: dict[str, dict[str, str]] = {
         # restates the address's network. compile._subnet_restates_address certifies
         # that on the after graph; a subnet no stated address sits in stays owed.
         ":interfaceInSubnet": DERIVED,
+        # The VLAN a vif carries and the port it sits on: not configurable, the name
+        # states both (`eth8.200` is VLAN 200 on eth8; VyOS has no other spelling of a
+        # vif). The vif itself is its port's VLAN membership (vlan_reconcile.py), its
+        # address and zone the address and interface reconcilers'.
+        # compile._vif_restates_its_name certifies them on the after graph: the VLAN's
+        # number is the vif's, the L2 interface is the parent port's on the same device
+        # (a port's own L3 side names that port). Anything else stays owed.
+        ":onVlan": DERIVED,
+        ":boundToL2": DERIVED,
     },
     ":MACAddress": {
         # class-canonical 'configuration' (fact_kind.py:65-76); any flip away moves the subject out of comparison and is
@@ -542,7 +556,8 @@ def seat_input(classes, predicate: str) -> bool:
 #: seat's unread source fields die with it and a REMOVED individual owes no
 #: per-fact account. SecurityZone is deliberately absent (only its
 #: default-action leaf is deleted) and so is VLANid (only membership has a seat;
-#: deleting the VLAN itself is a lifecycle vlan_reconcile.py refuses by name).
+#: vlan_reconcile.py lets the shared node go only once no port carries it, on
+#: platforms that declare their own VLANs, and refuses its deletion by name elsewhere).
 REMOVAL_COMPLETE = frozenset({
     ":Route", ":FirewallRule", ":FirewallRuleset", ":ZonePairPolicy",
     ":HookPolicy", ":QoSRule",

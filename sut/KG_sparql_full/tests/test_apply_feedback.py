@@ -15,7 +15,8 @@ from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.graph_management import apply_feedback as feedback
 from sut.KG_sparql_full.graph_management.kg2network.model import (Change, ChangeKind, Individual,
                                                                      Unrepresentable)
-from sut.KG_sparql_full.tests.test_graph_compile import REFUSED, ROOTLESS, compile_edit, records, with_update
+from sut.KG_sparql_full.tests.test_graph_compile import (REFUSED, ROOTLESS, _commissioning, compile_edit, records,
+                                                         with_update)
 
 KG2NETWORK = Path(feedback.__file__).resolve().parent / "kg2network"
 
@@ -23,7 +24,6 @@ KG2NETWORK = Path(feedback.__file__).resolve().parent / "kg2network"
 REFUSED_KINDS = {
     "vyos_shaping": {"not_expressible"},
     "linux_forwarding": {"not_expressible"},
-    "vlan_creation": {"not_expressible"},
     "access_port_made_trunk": {"not_expressible"},
     "subnet_not_the_address_network": {"graph_error"},
     "duplicate_address": {"graph_error"},
@@ -60,6 +60,36 @@ def test_each_refusal_of_an_edit_the_compiler_cannot_write_is_stated_under_its_k
         assert problem["rule"] and problem["problem"] and problem["nodes"]
         # A problem says what is wrong, never what to do instead.
         assert not any(word in problem["problem"] for word in ("Undo", "Set ", "Delete ", "Use the", "instead"))
+
+
+#: Commissioning edits the compiler refuses (vlan/switch_commissioning with its gateway side): the repair the healthy
+#: graph is, but for one thing, and the rule and kind that thing lands in.
+COMMISSIONING_REFUSALS = {
+    "vif_without_membership": ("DELETE DATA { :L2Interface_firewall_eth1 :interfaceMode \"trunk\" ; "
+                               ":trunkAllowedVlan :VLANid_100, :VLANid_110 . }", "graph_error"),
+    "vif_vlan": ("DELETE DATA { :L3Interface_firewall_eth1_100 :onVlan :VLANid_100 } ; "
+                 "INSERT DATA { :L3Interface_firewall_eth1_100 :onVlan :VLANid_110 }", "graph_error"),
+    "vif_port": ("DELETE DATA { :L3Interface_firewall_eth1_100 :boundToL2 :L2Interface_firewall_eth1 } ; "
+                 "INSERT DATA { :L3Interface_firewall_eth1_100 :boundToL2 :L2Interface_firewall_eth2 }", "graph_error"),
+    "vif_created_down": ("DELETE DATA { :L3Interface_firewall_eth1_100 :interfaceAdminStatus \"up\" } ; "
+                         "INSERT DATA { :L3Interface_firewall_eth1_100 :interfaceAdminStatus \"down\" }",
+                         "not_expressible"),
+    "vyos_port_mode": ("DELETE DATA { :L2Interface_firewall_eth1 :trunkAllowedVlan :VLANid_100, :VLANid_110 . }",
+                       "graph_error"),
+}
+
+
+@pytest.mark.parametrize("rule", sorted(COMMISSIONING_REFUSALS))
+def test_each_commissioning_refusal_is_stated_under_its_rule(healthy, rule):
+    update, kind = COMMISSIONING_REFUSALS[rule]
+    faulted, data = _commissioning(healthy)
+    compiled = compile_edit(faulted, with_update(healthy, update), data)
+    problems = feedback.explain_unrepresentable(compiled.plan.unrepresentable, compiled.delta.changes)
+    assert rule in {problem.get("rule") for problem in problems}, problems
+    for problem in problems:
+        assert problem["kind"] != "unclassified", problem
+        assert not any(word in problem["problem"] for word in ("Undo", "Set ", "Delete ", "Use the", "instead"))
+    assert {problem["kind"] for problem in problems if problem.get("rule") == rule} == {kind}
 
 
 def test_a_class_without_its_root_on_the_device_is_not_expressible(healthy):

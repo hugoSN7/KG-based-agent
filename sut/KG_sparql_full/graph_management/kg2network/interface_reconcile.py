@@ -25,6 +25,7 @@ from .order import INTERFACE, ZONE_MEMBERSHIP
 
 INTERFACE_CLASSES = frozenset(CLASSES)
 ZONE_CLASS = ":SecurityZone"
+_VYOS_KINDS = frozenset({"vyos", "vyosnetworks_vyos"})
 
 
 @dataclass(frozen=True)
@@ -355,6 +356,25 @@ def _memberships(records: dict[str, InterfaceRecord]) -> dict[
     return {seat: frozenset(owners) for seat, owners in grouped.items()}
 
 
+def _vif_created(seat: AdminSeat, ctx_before: GraphContext,
+                 ctx_after: GraphContext) -> bool | str | None:
+    """Whether the edit creates the VyOS vif an admin seat names: True when its parent
+    port joins the vif's VLAN in this edit (vlan_reconcile writes that membership as
+    the vif, and deletes the vif whole on rollback), a reason when it does not, None
+    when the seat is no VyOS vif."""
+    if (seat.subinterface is None or not seat.subinterface.isdigit()
+            or ctx_after.kind_of(seat.target) not in _VYOS_KINDS):
+        return None
+    from .vlan_reconcile import VlanSeat, _project as project_vlans
+    member = VlanSeat(seat.target, seat.interface, int(seat.subinterface))
+    if member in project_vlans(ctx_after).seats and member not in project_vlans(ctx_before).seats:
+        return True
+    return (f"{seat.native_name} on {seat.target} is a vif no membership of this edit "
+            f"creates: on VyOS a vif is its port's membership of VLAN "
+            f"{int(seat.subinterface)} (:trunkAllowedVlan on {seat.interface}), which "
+            f"this edit does not add")
+
+
 def _unrepresentable(change_by_iri: dict[str, Change], owner: str,
                      classes: tuple[str, ...], why: str) -> Unrepresentable:
     change = change_by_iri.get(owner)
@@ -507,14 +527,31 @@ def reconcile_interfaces(delta: Delta, ctx_before: GraphContext,
             continue
         owners = ((before_value.owners if before_value else frozenset())
                   | (after_value.owners if after_value else frozenset()))
-        if owners & handled:
-            projection = old if before_value else new
-            for owner in sorted(owners):
-                record = projection.records[owner]
-                report(owner, record.classes,
-                       f"removing an interface or introducing its native state is not "
-                       f"expressible: admin seat {seat.native_name} on {seat.target} "
-                       f"is stated on only one side, so exact rollback is unknown")
+        if not owners & handled:
+            continue
+        why = (f"removing an interface or introducing its native state is not "
+               f"expressible: admin seat {seat.native_name} on {seat.target} "
+               f"is stated on only one side, so exact rollback is unknown")
+        if after_value is not None:
+            if seat in admin_evidence.states and admin_evidence.states[seat] == after_value.value:
+                # The interface exists live in the stated state: nothing to write, and
+                # nothing to roll back.
+                continue
+            created = _vif_created(seat, ctx_before, ctx_after)
+            if created is True:
+                if after_value.value:
+                    # The vif comes up enabled when its port's VLAN membership creates
+                    # it, and that membership's rollback deletes it whole.
+                    continue
+                why = (f"{seat.native_name} on {seat.target} is a vif this edit creates, "
+                       f"and a vif comes up enabled: its admin state {DOWN!r} on creation "
+                       f"is not compiled")
+            elif created:
+                why = created
+        projection = old if before_value else new
+        for owner in sorted(owners):
+            record = projection.records[owner]
+            report(owner, record.classes, why)
 
     # VyOS rejects a zone with no members. Evaluate only the scoped transition above:
     # projection loss for an unrelated record leaves its source seat in place.

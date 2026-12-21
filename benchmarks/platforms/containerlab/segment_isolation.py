@@ -17,6 +17,13 @@ Three readings, one per question the intent asks:
 - isolation: the destination answers on none of its addresses. A destination that
   holds no data-plane address cannot be reached and counts as isolated.
 
+Two more, for hosts put in VLANs of their own (switch commissioning):
+
+- separate broadcast domains (`layer2_isolation`): no ARP request of the source gets a
+  reply from the destination. A ping cannot tell: between two subnets it goes through the
+  router, or with a TTL of 1 dies there, whether the hosts share a broadcast domain or not;
+- name resolution (`resolve`): the host resolves a name through the resolver it was handed.
+
 A service publication asks the same questions over TCP: the service answers on its port
 (`tcp_reach`), and no other port the host listens on answers (`tcp_isolation`, over the
 ports `listening_tcp_ports` reads on the host itself, so a rule opened wider than the
@@ -39,6 +46,8 @@ MANAGEMENT_INTERFACE = "eth0"
 
 _INET = re.compile(r"^\d+:\s+(?P<device>[^\s@]+)(?:@\S+)?\s+inet\s+(?P<address>[0-9]+(?:\.[0-9]+){3})/")
 _LOSS = re.compile(r"(?P<loss>[0-9]+(?:\.[0-9]+)?)%\s+packet loss")
+_ARP_RECEIVED = re.compile(r"^Received (?P<count>\d+) response", re.MULTILINE)
+_ARP_REPLY = re.compile(r"reply from [0-9.]+ \[(?P<mac>[0-9A-Fa-f:]{17})\]")
 
 #: (node, command, timeout seconds) -> result of running the command on the node.
 Runner = Callable[[str, str, float], CommandResult]
@@ -142,6 +151,62 @@ def isolation(run: Runner, source: str, destination: str, addresses: Iterable[st
         "packet_loss_percent": min((item["packet_loss_percent"] for item in tried), default=100.0),
         **({} if addresses else {"reason": f"{destination} holds no data-plane IPv4 address"}),
     }
+
+
+def arp(run: Runner, source: str, interface: str, address: str, *,
+        attempts: int = 3, timeout_seconds: float = 1) -> dict[str, Any]:
+    """Who answers ``source`` when it asks for ``address`` by broadcast on ``interface``.
+
+    The request is an address probe (`-D`, sender 0.0.0.0): Linux answers one whatever the
+    sender's subnet and its own routes, a router's proxy ARP does not, and the destination
+    learns nothing from it. The count of replies is read from the output and not from the
+    return code: the arping of the lab's image (iputils 20200428) exits 1 in both cases.
+    Raises when nothing was counted: an unsent request must never be scored as unanswered.
+    An interface that is down hears no one, which is an answer.
+    """
+    wait = max(1, int(int(attempts) * float(timeout_seconds)))
+    command = f"arping -D -I {interface} -c {int(attempts)} -w {wait} {address}"
+    result = run(source, command, wait + 10)
+    output = f"{result.stdout}\n{result.stderr}"
+    received = _ARP_RECEIVED.search(output)
+    if received is None and "is down" not in output:
+        raise RuntimeError(
+            f"could not send an ARP request from {source} {interface}: return code {result.returncode}: "
+            f"{output.strip()[-200:]}")
+    return {
+        "address": address, "interface": interface,
+        "answered": bool(received and int(received.group("count"))),
+        "answered_by": sorted({match.group("mac").lower() for match in _ARP_REPLY.finditer(output)}),
+    }
+
+
+def layer2_isolation(run: Runner, source: str, interfaces: Iterable[str], destination: str,
+                     addresses: Iterable[str], *, attempts: int = 3, timeout_seconds: float = 1) -> dict[str, Any]:
+    """Whether ``destination`` answers no ARP request of ``source``, on any of ``addresses``
+    and from any of ``interfaces``. One reply means one broadcast domain: whatever filters
+    between the two hosts' subnets, they reach each other without crossing it."""
+    addresses = list(addresses)
+    tried = [arp(run, source, interface, address, attempts=attempts, timeout_seconds=timeout_seconds)
+             for interface in interfaces for address in addresses]
+    leaked = [item["address"] for item in tried if item["answered"]]
+    return {
+        "source": source,
+        "destination": destination,
+        "addresses": addresses,
+        "leaked_addresses": sorted(set(leaked)),
+        "leaked": bool(leaked),
+        "answered_by": sorted({mac for item in tried for mac in item["answered_by"]}),
+        **({} if addresses else {"reason": f"{destination} holds no data-plane IPv4 address"}),
+    }
+
+
+def resolve(run: Runner, source: str, name: str, *, attempts: int = 2,
+            timeout_seconds: float = 12) -> dict[str, Any]:
+    """Whether ``source`` resolves ``name`` every time it asks."""
+    tried = [run(source, f"getent hosts {name}", float(timeout_seconds) + 2) for _ in range(max(1, int(attempts)))]
+    answers = [item.stdout.split()[0] for item in tried if item.ok and item.stdout.split()]
+    return {"source": source, "destination": name, "attempts": len(tried), "answers": answers,
+            "success": len(answers) == len(tried)}
 
 
 def measure_intent(run: Runner, spec: dict[str, Any], declared_address: Callable[[str], str], *,

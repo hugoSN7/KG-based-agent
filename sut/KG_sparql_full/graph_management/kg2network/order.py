@@ -71,8 +71,16 @@ ZONE_DEFAULT = 43
 #: Both sit right after INTERFACE (the port must exist) and before ADDRESSING, so a
 #: vif created here can carry its address in the same plan; a VyOS vif that still
 #: carries configuration is refused rather than deleted from under it.
-VLAN_LEAVE = 11
-VLAN_JOIN = 12
+#: A join needs the VLAN declared on the switch (EOS `vlan N`) and the port in the
+#: mode its membership is stated in (`switchport mode trunk`), so both go first: the
+#: declaration, then the mode, then the leaves and the joins. A trunk the mode change
+#: makes is pinned to an empty allowed list, which a join before it would lose. The
+#: reversed rollback then undoes the joins, the mode, and the declaration last, once
+#: no port of the switch names the VLAN any more.
+VLAN_DECLARE = 11
+PORT_MODE = 12
+VLAN_LEAVE = 13
+VLAN_JOIN = 14
 
 #: A `service dhcp-server listen-address X` seat depends on an interface of the same
 #: device carrying X: VyOS refuses the whole dhcp-server subtree when it does not.

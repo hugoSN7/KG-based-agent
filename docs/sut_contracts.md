@@ -14,7 +14,7 @@ Judge -> domain oracle -> correctness / safety / latency
 ```text
 contract_version: ibn_eval.a2a.v1
 expected_output_modes: [self_execute]
-tools: the operations of ibn_eval.ani.v0.11
+tools: the operations of ibn_eval.ani.v0.12
 ```
 
 The only active repair mode is `self_execute`. The SUT owns all inspection and
@@ -103,7 +103,7 @@ but is not an MCP server yet.
     {"operation": "get_state", "ok": true, "duration_seconds": 0.2}
   ],
   "execution": {
-    "ani_version": "ibn_eval.ani.v0.11",
+    "ani_version": "ibn_eval.ani.v0.12",
     "budget_seconds": 300,
     "elapsed_seconds": 42.8,
     "tool_call_count": 6

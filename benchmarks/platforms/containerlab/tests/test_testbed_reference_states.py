@@ -27,7 +27,9 @@ TESTBEDS = REPO / "benchmarks/testbeds/containerlab"
 GENERATED = [
     ("campus_large", ("healthy.json", "healthy_greenfield.json")),
     ("campus_medium", ("healthy.json", "healthy_greenfield.json")),
+    ("campus_medium_iot", ("healthy.json",)),
     ("campus_small", ("healthy.json", "healthy_greenfield.json")),
+    ("campus_small_expansion", ("healthy.json",)),
     ("sme01-fw", ("healthy.json",)),
     ("sme01-dns", ("healthy.json",)),
     ("sme01-vlan", ("healthy.json",)),

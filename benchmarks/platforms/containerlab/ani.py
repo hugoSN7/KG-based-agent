@@ -15,6 +15,8 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any
 
+from scenarios.compiler.compiler import NEW_SWITCH_ROLE, NEW_VLAN_MARK
+
 from .dhcp_clients import renew_dhcp_clients
 from .env import ContainerLabEnv
 from .executor import NoChangeExecutionError
@@ -88,7 +90,15 @@ from .types import CommandResult, LabNode
 #: 96 of the 113 rebuilt graphs held 3 or 4 of campus_small's 8 cables: a Linux node is cabled
 #: from its neighbour's ARP or MAC entry, which ages out about a minute after the last frame,
 #: and the rebuilds came minutes after the judge's priming.
-ANI_VERSION = "ibn_eval.ani.v0.11"
+#: v0.12 (2026-12-18) leaves out of `get_topology` the VLAN sub-interfaces of a segment marked
+#: `new_vlan` (`_unbuilt_vlans`), which only campus_medium_iot has. The subject of
+#: vlan.vlan_rollout.m1 is told that the VLAN ID is its own to choose, and read `firewall
+#: bond0.170` there: in seed745301852 (2026-12-17) it took 170 from it, and asked for that vif
+#: to be changed, then created, believing it existed. It leaves out, for the same reason, the
+#: gateway sub-interfaces of the VLANs behind a switch with the `new_access_switch` role, which
+#: only campus_small_expansion has: vlan.switch_commissioning takes `firewall eth8.200`,
+#: `eth8.210`, `eth9.220` and `eth9.240` off for the subject to create.
+ANI_VERSION = "ibn_eval.ani.v0.12"
 
 #: Session verbs the ANI reserves for itself. It owns the candidate/commit lifecycle
 #: because that is where the transaction id and the rollback record come from.
@@ -821,20 +831,48 @@ class ContainerLabANI(OfferedToolHost):
         declared = {**(topology.get("nodes") or {}), **(topology.get("optional_nodes") or {})}
         return [str(role) for role in (declared.get(name) or {}).get("roles") or []]
 
+    @staticmethod
+    def _unbuilt_vlans(topology: dict[str, Any]) -> set[str]:
+        """The segments whose gateway a scenario takes off for the subject to create: those
+        marked `new_vlan` (vlan.vlan_rollout), and those a switch with the
+        `new_access_switch` role carries, on an access port or a trunk
+        (vlan.switch_commissioning; the compiler's `gateway_segments`).
+
+        The descriptor declares these VLANs as the reference state has them. Their VLAN
+        sub-interfaces (`bond0.170`, `eth8.200`) are then on no device, and their names give
+        the reference's IDs, which are the subject's to choose: `get_topology` leaves them
+        out. The ports the endpoints are cabled to stay: they are there whatever VLAN they
+        end up in. The descriptor does not say which new switch an episode drew: when only
+        one is out of service (switch_commissioning.m1), the sub-interfaces of the other,
+        which exist, are left out too.
+        """
+        segments = topology.get("segments") or {}
+        carried = {
+            (spec or {}).get("segment")
+            for node in (topology.get("nodes") or {}).values()
+            if NEW_SWITCH_ROLE in (node.get("roles") or [])
+            for spec in (node.get("interfaces") or {}).values()
+        }
+        tagged = {vlan for name in carried for vlan in (segments.get(name) or {}).get("tagged_vlans") or []}
+        return {name for name, segment in segments.items()
+                if segment.get(NEW_VLAN_MARK) or name in carried or segment.get("vlan_id") in tagged}
+
     def get_topology(self, nodes: Any = None) -> dict[str, Any]:
         selected = self._selected_nodes(nodes)
         topology = self.topology_document.get("topology") or {}
+        declared_segments = topology.get("segments") or {}
         declared_nodes = {**(topology.get("nodes") or {}), **(topology.get("optional_nodes") or {})}
+        unbuilt = self._unbuilt_vlans(topology)
         response_nodes: list[dict[str, Any]] = []
         for name in selected:
             node = self.env.config.nodes[name]
             declared = declared_nodes.get(name) or {}
             interfaces = []
             for interface, details in (declared.get("interfaces") or {}).items():
-                interfaces.append({
-                    "name": str(interface),
-                    "segment": (details or {}).get("segment"),
-                })
+                segment = (details or {}).get("segment")
+                if segment in unbuilt and "." in str(interface):
+                    continue
+                interfaces.append({"name": str(interface), "segment": segment})
             response_nodes.append({
                 "name": name,
                 "kind": node.kind,
@@ -844,7 +882,7 @@ class ContainerLabANI(OfferedToolHost):
             })
 
         segments = []
-        for name, segment in (topology.get("segments") or {}).items():
+        for name, segment in declared_segments.items():
             members = [str(member) for member in segment.get("members") or []]
             if nodes is None or any(member in selected for member in members):
                 segments.append({

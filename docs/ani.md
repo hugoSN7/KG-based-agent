@@ -1,6 +1,6 @@
 # Agent-Network Interface (ANI)
 
-Current version: **v0.11** (`ibn_eval.ani.v0.11`). The version a record carries
+Current version: **v0.12** (`ibn_eval.ani.v0.12`). The version a record carries
 (`execution.ani_version`) says which surface its agent had; the
 [version history](#version-history) at the end says what each version changed.
 
@@ -289,7 +289,7 @@ a compact operation trace. It never needs to expose private chain-of-thought.
     {"operation": "get_state", "ok": true, "duration_seconds": 0.2}
   ],
   "execution": {
-    "ani_version": "ibn_eval.ani.v0.11",
+    "ani_version": "ibn_eval.ani.v0.12",
     "budget_seconds": 300,
     "elapsed_seconds": 42.8,
     "tool_call_count": 6
@@ -448,3 +448,22 @@ KG_subgraph_context's builds, before the first turn and after each change. A gra
 cables a Linux node from its neighbour's ARP or MAC entry, which ages out about a
 minute after the node's last frame, and in main06 96 of the 113 graphs
 KG_full_context rebuilt held 3 or 4 of campus_small's 8 cables.
+
+### v0.12 (2026-12-18)
+
+`get_topology` leaves out the VLAN sub-interfaces of a segment the descriptor marks
+`new_vlan`. Only `campus_medium_iot` has one, for `vlan.vlan_rollout`: the subject must
+create that VLAN, under an ID of its choice, and the answer listed the firewall's
+`bond0.170`, which no longer exists and whose name is the reference's ID. The
+KG_sparql_simple_multiagent run of 2026-12-17 (seed 745301852) took 170 from it and
+asked for that vif to be changed, believing it existed.
+
+It leaves out, for the same reason, the gateway sub-interfaces of the VLANs a switch with
+the `new_access_switch` role carries. Only `campus_small_expansion` has such switches, for
+`vlan.switch_commissioning`: the fault takes `firewall eth8.200`, `eth8.210`, `eth9.220` and
+`eth9.240` off, and the answer still listed them. The descriptor does not say which switch an episode
+drew, so in `m1`, where one switch stays in service, its sub-interfaces are left out too,
+though they exist: the firewall's configuration shows them.
+
+The ports the endpoints are cabled to stay in the answer. On every other lab the answer is
+unchanged.

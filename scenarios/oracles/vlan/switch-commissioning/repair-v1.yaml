@@ -1,0 +1,95 @@
+schema_version: "1.0"
+oracle_id: vlan.switch_commissioning.repair
+version: 1.0.0
+description: >-
+  The new switches serve their endpoints, whatever the VLAN IDs, the gateway addresses and
+  the leased addresses: nothing here reads any. Judged after every DHCP client renewed its
+  lease. Five probes:
+
+  - every required path of the topology answers. The new endpoints are only sources of
+    them, toward destinations whose addresses do not move: answering takes a lease (an
+    address and a default router), a gateway, and a zone whose policy lets the path through;
+  - every isolated pair of the topology is still blocked, on the declared addresses;
+  - no two new endpoints of different groups share a broadcast domain: neither answers the
+    other's ARP request. Switches left as they were racked, every port in VLAN 1, with the
+    subnets side by side on the firewall port, pass the other four probes. The firewall then
+    filters nothing between the groups: they reach each other without it;
+  - no host of a zone the policy keeps out of the new endpoints' zone gets a single reply
+    from one of them, on the addresses each holds when measured: the topology's own pairs
+    aim at the descriptor's address, which an endpoint numbered otherwise does not hold;
+  - every new endpoint resolves a name of the LAN's zone: each VLAN has its pool, and each
+    pool must hand out the resolver.
+
+  Same limit as the other vlan oracles: the border probes ping, so a leak only TCP would
+  show passes. Between the groups the policy lets every ping through, so a rule opened too
+  wide there passes too.
+domain: vlan
+phase: repair
+probes:
+  - id: required_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: required_paths
+    protocol: icmp
+    scope: all
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: denied_paths
+    type: isolation_matrix
+    source: testbed
+    destination: isolation_requirements
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: separate_broadcast_domains
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.separate_segment_paths}"
+    addressing: live
+    protocol: arp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_border
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.isolated_paths}"
+    addressing: live
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: name_resolution
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.name_paths}"
+    protocol: dns
+    attempts: 2
+    timeout_seconds: 12
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}
