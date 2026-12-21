@@ -751,7 +751,7 @@ def nest_self_issued(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def delegations_of(operations: list[Mapping[str, Any]]) -> list[tuple[int, Mapping[str, Any]]]:
     """Each row that handed a request to another agent, with its index in `ani_operations` (from 0).
 
-    A subject with several agents (KG_sparql_full_multiagent, KG_sparql_simple_multiagent,
+    A subject with several agents (KG_sparql_full_multiagent, KG_sparql_simple_multiagent, KG_perfect_tools,
     full_baseline_multiagent) files each request its orchestrator made to its reader or its writer as
     a row of its own (`read_knowledge_graph`, `write_knowledge_graph`; `read_network`,
     `write_network`), after the rows that agent made, with a

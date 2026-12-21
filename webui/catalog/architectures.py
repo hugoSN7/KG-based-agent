@@ -149,6 +149,22 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_graphdb_url="http://localhost:7200",
         default_graphdb_repository="network-kg-sparql-simple-multiagent",
     ),
+    # KG_sparql_simple_multiagent with its reader always on a Qwen3.8-27B, whatever the model chosen here, which the
+    # orchestrator and the writer run on (sut/KG_perfect_tools/README.md). The reader is reached on OpenRouter with the
+    # key in .env (OPENROUTER_KEY), never at the endpoint chosen here; the subject refuses to start without that key or
+    # when its endpoint does not serve a Qwen3.8-27B. The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_perfect_tools",
+        label="KG perfect tools (reader on Qwen3.8-27B)",
+        module="sut.KG_perfect_tools.a2a_server",
+        identity="KG_perfect_tools",
+        env_prefix="KG_PERFECT_TOOLS",
+        default_port=8026,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-perfect-tools",
+    ),
     # full_baseline with KG_sparql_full_multiagent's three agents and no graph: the reader reads the
     # devices, the writer stages their changes, the orchestrator sends them as one transaction
     # (sut/full_baseline_multiagent/README.md).

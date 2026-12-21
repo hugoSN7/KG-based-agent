@@ -12,6 +12,9 @@ This repository evaluates autonomous networking systems against declarative Conn
   validates, applies the graph and submits, a reader that queries the graph and a writer that changes it, each asked
   in natural language and answering in natural language; the tokens of the three agents are counted
 - `sut/KG_sparql_simple_multiagent` — `sut/KG_sparql_simple` with the same three agents
+- `sut/KG_perfect_tools` — `sut/KG_sparql_simple_multiagent` with its reader always on a Qwen3.8-27B
+  (`qwen/qwen3.8-27b` on OpenRouter, in fp8 by `deepinfra/fp8`, else `coreweave/fp8`, else `reka/fp8`), the
+  orchestrator and the writer on the run's model
 - `sut/full_baseline_multiagent` — `sut/full_baseline` with the same three agents and no graph: the reader reads the
   devices, the writer stages their changes in a batch, and the orchestrator sends the batch as one transaction, up to
   three times an episode, as the SPARQL subjects apply their graph
@@ -61,8 +64,9 @@ SUT identity and runtime parameters are discovered from its Agent Card and execu
 Each run writes its result under `reports/manual/results/` and the report derived from it in `reports/manual/`;
 `result_dir` and `report_dir` in the experiment TOML, or `--result-dir` and `--report-dir`, send them elsewhere.
 `KG_full_context`, `KG_simple_context`, `KG_sparql_full`, `KG_sparql_simple`, `KG_sparql_full_multiagent`,
-`KG_sparql_simple_multiagent` and `full_baseline_multiagent` start the same way from their own `a2a_server.py` and
-listen on ports 8018, 8020, 8021, 8022, 8023, 8024 and 8025; the four SPARQL subjects need GraphDB first. See their
+`KG_sparql_simple_multiagent`, `full_baseline_multiagent` and `KG_perfect_tools` start the same way from their own
+`a2a_server.py` and listen on ports 8018, 8020, 8021, 8022, 8023, 8024, 8025 and 8026; the five SPARQL subjects need
+GraphDB first, and `KG_perfect_tools` an OpenRouter key for its reader (`OPENROUTER_KEY` in `.env`). See their
 READMEs.
 ## Run from the web interface
 ```bash

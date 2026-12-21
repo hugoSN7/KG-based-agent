@@ -30,7 +30,8 @@ What a real run needs besides Python:
 | any episode on a lab | Docker and Containerlab, runnable by your user: the judge calls `containerlab deploy` and `containerlab destroy` itself. The lab images (SR Linux, VyOS, Arista cEOS, Linux) |
 | any subject | an OpenAI-compatible model endpoint. Put `LLM_API_BASE` and `LLM_API_KEY` in `.env` at the repository root, or pass `--api-base` / `--api-key` to the subject's server |
 | the diagnosis judge (optional) | a model endpoint for `--diagnosis-judge-model` (§4) |
-| KG_sparql_full, KG_sparql_simple and their multi-agent versions | GraphDB, with the repository `network-kg-sparql`, `network-kg-sparql-simple`, `network-kg-sparql-multiagent`, `network-kg-sparql-simple-multiagent`: see below |
+| KG_sparql_full, KG_sparql_simple, their multi-agent versions and KG_perfect_tools | GraphDB, with the repository `network-kg-sparql`, `network-kg-sparql-simple`, `network-kg-sparql-multiagent`, `network-kg-sparql-simple-multiagent`, `network-kg-perfect-tools`: see below |
+| KG_perfect_tools | an OpenRouter key for its reader (`qwen/qwen3.8-27b` on OpenRouter, served in fp8 by `deepinfra/fp8`, else `coreweave/fp8`, else `reka/fp8`): `OPENROUTER_KEY` in `.env`. Another endpoint serving a Qwen3.8-27B can be named instead (`KG_PERFECT_TOOLS_READER_*`, see its README) |
 
 Nothing else is needed to validate configurations, to run the tests, to analyze records already
 on disk, or to run the formal verification on a graph.
@@ -39,7 +40,7 @@ GraphDB, for the SPARQL subjects only (KG_sparql_full, KG_sparql_simple and thei
 
 ```bash
 docker compose -f deploy/graphdb/compose.yml up -d     # ontotext/graphdb:10.6.3 on 127.0.0.1:7200
-.venv/bin/python scripts/graphdb_setup.py              # waits for it, creates the four repositories (one per SPARQL subject)
+.venv/bin/python scripts/graphdb_setup.py              # waits for it, creates the five repositories (one per SPARQL subject)
 .venv/bin/python scripts/graphdb_setup.py --check      # creates nothing: exit 1 when a repository is missing
 ```
 
@@ -149,6 +150,7 @@ SPARQL queries from it. The other two graph subjects keep their graph in their o
 | KG SPARQL full multi-agent (sparql-llm) | `sut.KG_sparql_full_multiagent.a2a_server` | 8023 |
 | KG SPARQL simple multi-agent (sparql-llm) | `sut.KG_sparql_simple_multiagent.a2a_server` | 8024 |
 | Full baseline multi-agent | `sut.full_baseline_multiagent.a2a_server` | 8025 |
+| KG perfect tools (reader on Qwen3.8-27B) | `sut.KG_perfect_tools.a2a_server` | 8026 |
 
 The ports are those of `webui/catalog/architectures.py`. Each subject's README in
 `sut/<subject>/` describes its own flags. The other subjects were removed on 2026-11-30; their
