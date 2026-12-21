@@ -1,10 +1,14 @@
-"""The update examples (examples/network_update_examples.ttl): each one, run as execute_sparql_update runs it on the
-graph with the fault it repairs, passes every check of a write and gives back the healthy graph.
+"""The update examples (examples/network_update_examples.ttl): each one, its made-up names and values replaced by the
+campus_small ones they stand for (`fictional.instantiate`) and run as execute_sparql_update runs it on the graph with
+the fault it then repairs (`INSTANCES`), passes every check of a write and gives back the healthy graph. As written,
+it passes the check of an update and names nothing of a lab.
 
 A fault is an update run on the healthy campus_small graph without any check, as the network's state would show it
-in the graph built before the first turn. What an example leaves different from the healthy graph is its `RESIDUE`:
-what it creates beside it (a copy of a sibling) or what the fault took that it does not put back (a subnet a deleted
-route alone pointed at)."""
+in the graph built before the first turn. `FAULTS` are also what the compiler is tested on (test_graph_compile.py),
+most of them repaired by no example since the examples show the forms of a change, not the repairs of the bench's
+faults (2026-12-18). What an example leaves different from the healthy graph is its fault's `RESIDUE`: what it
+creates beside it (a copy of a sibling) or what the fault took that it does not put back (a subnet a deleted route
+alone pointed at)."""
 from __future__ import annotations
 
 import re
@@ -17,6 +21,7 @@ from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.graph_management import working_graph as wg
 from sut.KG_sparql_full.graph_management import write_compiler
 from sut.KG_sparql_full.graph_management import write_policy as wp
+from sut.KG_sparql_full.tests.fictional import instantiate, lab_terms_in
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 from sut.KG_sparql_full.verifications.structural.gate import StructuralGate
 
@@ -30,7 +35,8 @@ def replace(node, predicate, old, new):
     return f"DELETE DATA {{ {node} {predicate} {old} }} ; INSERT DATA {{ {node} {predicate} {new} }}"
 
 
-#: The fault each example repairs, as an update on the healthy graph; None for an example that repairs no fault.
+#: Faults of campus_small, each an update on the healthy graph, keyed by the repair of each (None: an example that
+#: repairs no fault, a copy). The compiler is tested on every one (test_graph_compile.py).
 FAULTS = {
     "route_next_hop": replace(":Route_firewall_default_10_1_0_0_24", ":routeNextHop", '"10.255.254.1"',
                               '"10.255.254.7"'),
@@ -87,6 +93,20 @@ RESIDUE = {
 }
 
 
+#: The fault of `FAULTS` each example repairs once instantiated on campus_small.
+INSTANCES = {
+    "value_replaced": "route_next_hop",
+    "two_values_replaced": "route_exit_interface",
+    "value_added": "trunk_vlan",
+    "link_added": "interface_zone",
+    "node_created": "route_recreate_default",
+    "node_deleted": "route_delete",
+    "linked_node_created": "rule_recreate",
+    "node_copied": "rule_copy_sibling",
+    "linked_node_deleted": "rule_delete",
+}
+
+
 def examples():
     return {doc.metadata["iri"][len(sparql.UPDATE_IRI):]: doc.metadata
             for doc in SparqlExamplesLoader(sparql.ENDPOINT, str(sparql.UPDATE_EXAMPLES_FILE),
@@ -123,24 +143,34 @@ def nodes(triples):
 
 def test_every_example_has_its_fault_and_loads_as_an_update():
     loaded = examples()
-    assert sorted(loaded) == sorted(FAULTS)
+    assert sorted(loaded) == sorted(INSTANCES) and set(INSTANCES.values()) <= set(FAULTS)
     assert all(meta["doc_type"] == index_module.UPDATES and meta["query_type"] in
                ("Modify", "InsertData", "DeleteData", "DeleteWhere") for meta in loaded.values())
 
 
-@pytest.mark.parametrize("name", sorted(FAULTS))
-def test_the_example_repairs_its_fault_and_passes_every_check(name, healthy, policy, gate):
+@pytest.mark.parametrize("name", sorted(INSTANCES))
+def test_the_example_as_written_passes_the_check_and_names_no_lab(name, healthy):
+    """What the model reads: a valid update, in the ontology's terms, with no node, address or zone of a lab."""
     meta = examples()[name]
-    before = faulty(healthy, name)
+    checked = sparql.check_update(meta["answer"], sparql.schema_for_validation(healthy))
+    assert checked.refusal is None and checked.warnings == [], (checked.refusal, checked.warnings)
+    assert lab_terms_in(meta["answer"] + " " + meta["question"]) == set()
+
+
+@pytest.mark.parametrize("name", sorted(INSTANCES))
+def test_the_example_repairs_its_fault_and_passes_every_check(name, healthy, policy, gate):
+    update = instantiate(examples()[name]["answer"])
+    fault = INSTANCES[name]
+    before = faulty(healthy, fault)
     schema = sparql.schema_for_validation(before)
-    checked = sparql.check_update(meta["answer"], schema)
+    checked = sparql.check_update(update, schema)
     assert checked.refusal is None and checked.warnings == [] and checked.fixed_update is None, checked.refusal
     after = wg.copy_graph(before)
     after.update(checked.prepared)
     delta = wg.delta_between(before, after)
     assert not delta.empty
     # Every node it names is in the graph or created by it.
-    named = {match for match in re.findall(r"(?<![\w<]):([A-Za-z][\w.\-]*)", meta["answer"])}
+    named = {match for match in re.findall(r"(?<![\w<]):([A-Za-z][\w.\-]*)", update)}
     terms = sparql.ontology_terms()
     known = {sparql.local_name(str(node)) for node in set(before.subjects()) | set(after.subjects())}
     unknown = {name for name in named if name not in known
@@ -152,7 +182,7 @@ def test_the_example_repairs_its_fault_and_passes_every_check(name, healthy, pol
     compiler = write_compiler.WriteCompiler(before)
     assert compiler.problems(before, after) == [] and compiler.error is None, compiler.error
     differs = set(after) ^ set(healthy)
-    assert nodes(differs) == RESIDUE.get(name, set())
+    assert nodes(differs) == RESIDUE.get(fault, set())
     if differs:
         verdict = gate.judge(after)
         assert verdict.checked and verdict.new == (), [item.message for item in verdict.new]

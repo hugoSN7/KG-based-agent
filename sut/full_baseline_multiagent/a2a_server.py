@@ -131,6 +131,7 @@ def main() -> None:
         debug_trace=args.debug_trace if args.debug_trace is not None else env_config.debug_trace,
         # From the environment only (the launcher exports IBN_SUT_TRACE_DIRECTORY).
         trace_directory=env_config.trace_directory,
+        provider_routing=env_config.provider_routing,
         prompt_variant=args.prompt_variant or env_config.prompt_variant,
         ani_call_limit=(args.ani_call_limit if args.ani_call_limit is not None
                         else env_config.ani_call_limit),

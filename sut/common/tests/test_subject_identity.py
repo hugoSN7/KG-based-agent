@@ -21,6 +21,8 @@ SUBJECTS = (
     "sut/KG_sparql_full_multiagent/a2a_server.py",
     "sut/KG_sparql_simple_multiagent/a2a_server.py",
     "sut/KG_perfect_tools/a2a_server.py",
+    "sut/KG_sparql_full_specialists/a2a_server.py",
+    "sut/KG_sparql_simple_specialists/a2a_server.py",
 )
 
 

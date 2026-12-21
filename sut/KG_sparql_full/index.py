@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from langchain_core.documents import Document
 
@@ -160,16 +160,19 @@ class Index:
             return self.state
 
     def search(self, queries: list[str], doc_type: str, limit: int,
-               forms: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
+               forms: tuple[str, ...] | None = None,
+               keep: Callable[[dict[str, str]], bool] | None = None) -> list[dict[str, Any]]:
         """sparql-llm's hybrid search for each query among the documents of `doc_type`, deduplicated, each with its
         RRF score in `_relevance_score`. A type is matched whole: an update example is no query example, nor a
         class's shape. With `forms`, only the queries of these forms (`query_form`) are ranked: the others take no
-        place among the `limit`."""
+        place among the `limit`. With `keep`, only the documents it keeps, read as stored (`doc_type`, `question`,
+        `answer`, `iri`): one domain's examples and shapes (KG_sparql_full_specialists' `domains`)."""
         if self.state is None:
             self.warm()
 
         def where(row: dict[str, str]) -> bool:
-            return row["doc_type"] == doc_type and (forms is None or query_form(row["answer"]) in forms)
+            return (row["doc_type"] == doc_type and (forms is None or query_form(row["answer"]) in forms)
+                    and (keep is None or keep(row)))
 
         return vectordb.search_docs([query for query in queries if query.strip()], self.directory, self.embedder,
                                     where=where, limit=limit)

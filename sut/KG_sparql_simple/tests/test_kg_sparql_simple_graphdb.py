@@ -11,6 +11,7 @@ import rdflib
 
 from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
+from sut.KG_sparql_full.tests.fictional import instantiate
 from sut.KG_sparql_full.tests.test_graphdb import found_on_graphdb
 from sut.KG_sparql_simple import rdf
 from sut.KG_sparql_simple.graphdb import DEFAULT_REPOSITORY, DEFAULT_URL, GraphDB
@@ -28,7 +29,8 @@ def test_every_example_finds_on_graphdb_what_it_finds_in_rdflib():
     report = REAL.load(rdf.HEALTHY, expected=len(healthy))
     assert report["ok"] is True, report
     for example in SparqlExamplesLoader(sparql.ENDPOINT, str(SIMPLE.examples_file)).load():
-        checked = sparql.check(example.metadata["answer"], sparql.base_schema(SIMPLE), SIMPLE)
+        # With campus_small's names and values in place of the made-up ones, so that it finds something there.
+        checked = sparql.check(instantiate(example.metadata["answer"]), sparql.base_schema(SIMPLE), SIMPLE)
         answer = REAL.query(checked.sent, checked.form, 30)
         assert answer.ok, (example.metadata["iri"], answer.error)
         assert found_on_graphdb(checked.form, answer.payload) == found_in_rdflib(healthy, checked), \

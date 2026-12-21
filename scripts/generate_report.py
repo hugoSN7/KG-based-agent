@@ -144,6 +144,11 @@ def knowledge_graph_calls(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
         kind = kg_call_kind(tool, operation.get("category"))
         if kind is None:
             continue
+        if isinstance(operation.get("delegation"), Mapping):
+            # A request to another agent is no read of its own, whatever its name: KG_sparql_*_specialists'
+            # `read_qos` and `read_services` are the names kg_layer_agentic_ai's graph reads had (`KG_READ_TOOLS`).
+            # Each is filed as `read_knowledge_graph` is, a graph call; the queries its agent made are its reads.
+            kind = "graph_call"
         calls.append({
             "position": position,
             "tool": tool,
@@ -752,9 +757,9 @@ def delegations_of(operations: list[Mapping[str, Any]]) -> list[tuple[int, Mappi
     """Each row that handed a request to another agent, with its index in `ani_operations` (from 0).
 
     A subject with several agents (KG_sparql_full_multiagent, KG_sparql_simple_multiagent, KG_perfect_tools,
-    full_baseline_multiagent) files each request its orchestrator made to its reader or its writer as
-    a row of its own (`read_knowledge_graph`, `write_knowledge_graph`; `read_network`,
-    `write_network`), after the rows that agent made, with a
+    full_baseline_multiagent, KG_sparql_*_specialists) files each request its orchestrator made to its reader or its
+    writer as a row of its own (`read_knowledge_graph`, `write_knowledge_graph`; `read_network`,
+    `write_network`; one `read_<domain>` per specialist), after the rows that agent made, with a
     `delegation` block: the agent, its model's seconds for the request (`model_seconds`) and the
     indexes of its rows (`operations`). The request's row is timed whole: its agent's turns and
     calls are inside its seconds.
@@ -2490,6 +2495,12 @@ STYLE = """    :root { font-family: system-ui, sans-serif; color: #17202a; backg
     /* A subject with several agents: each one's rows tinted, its name in its colour. */
     .agent { font-weight: 600; } .agent.agent-reader { color: #1d4ed8; } .agent.agent-writer { color: #b45309; }
     tr.agent-reader > td { background: #f2f6fd; } tr.agent-writer > td { background: #fdf5ec; }
+    /* The domain specialists of KG_sparql_*_specialists, each a reader of its own domain. */
+    .agent.agent-interfaces { color: #1d4ed8; } tr.agent-interfaces > td { background: #f2f6fd; }
+    .agent.agent-routing { color: #047857; } tr.agent-routing > td { background: #effaf5; }
+    .agent.agent-filtering { color: #b42318; } tr.agent-filtering > td { background: #fdf3f2; }
+    .agent.agent-services { color: #7c3aed; } tr.agent-services > td { background: #f6f2fe; }
+    .agent.agent-qos { color: #0e7490; } tr.agent-qos > td { background: #eff9fb; }
     details summary { cursor: pointer; margin-top: .35rem; font-size: .85rem; }
 """
 

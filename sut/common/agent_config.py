@@ -7,6 +7,7 @@ and picks its own env prefix so both can run in one shell without colliding.
 """
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from typing import Any
@@ -76,6 +77,13 @@ class ModelAgentConfig:
     # Where per-episode trace files are written. Empty keeps the trace in the
     # server log only, which is the previous behaviour.
     trace_directory: str | None = None
+    #: OpenRouter's provider preferences for every model call of the subject, sent as
+    #: `extra_body.provider` (https://openrouter.ai/docs: provider routing), such as
+    #: {"quantizations": ["bf16"], "require_parameters": true}; None leaves the choice to
+    #: OpenRouter, which mixes fp4, fp8 and bf16 endpoints for one model id (qwen3.5-9b on
+    #: 2026-12-21). Off by default; refused at startup on an endpoint that is not
+    #: OpenRouter. Recorded as `model_parameters.provider_routing`.
+    provider_routing: dict[str, Any] | None = None
 
     @classmethod
     def env_fields(cls, prefix: str) -> dict[str, Any]:
@@ -150,7 +158,24 @@ class ModelAgentConfig:
                 or os.getenv("IBN_SUT_TRACE_DIRECTORY")
                 or cls.trace_directory
             ),
+            "provider_routing": optional_json_object(
+                os.getenv(f"{prefix}_PROVIDER_ROUTING") or os.getenv("IBN_SUT_PROVIDER_ROUTING"),
+                "PROVIDER_ROUTING"),
         }
+
+
+def optional_json_object(value: str | None, name: str) -> dict[str, Any] | None:
+    """A JSON object read from the environment, or None when it is not set. Anything
+    else than an object stops the server by name, rather than being sent as it is."""
+    if value is None or not value.strip():
+        return None
+    try:
+        parsed = json.loads(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} is no JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{name} must be a JSON object, not {type(parsed).__name__}")
+    return parsed
 
 
 def optional_int(value: str | None) -> int | None:

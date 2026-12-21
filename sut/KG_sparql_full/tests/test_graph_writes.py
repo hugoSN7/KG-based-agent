@@ -154,11 +154,12 @@ def test_successive_writes_build_on_each_other_and_an_undo_empties_pending(tmp_p
 
 def test_a_search_of_update_examples_finds_the_change_and_names_it(tmp_path, store, words_index, builds):
     report, model = run(tmp_path, store, words_index,
-                        call("search_sparql_update_examples", 0, change="bring the firewall port eth1 up"), SUBMIT)
+                        call("search_sparql_update_examples", 0,
+                             change="replace the value of a predicate: the next hop of a static route"), SUBMIT)
     text = answer_of(model, 1, 0)
-    assert "```sparql" in text and "DELETE { ?port :interfaceAdminStatus ?old }" in text
+    assert "```sparql" in text and "DELETE { ?route :routeNextHop ?old }" in text
     [row] = rows(report, "search_sparql_update_examples")
     assert row["category"] == "tool" and row["sparql"]["doc_type"] == "SPARQL endpoints update examples"
-    assert row["sparql"]["documents"][0] == {**row["sparql"]["documents"][0], "id": "update:port_admin_up",
+    assert row["sparql"]["documents"][0] == {**row["sparql"]["documents"][0], "id": "update:value_replaced",
                                              "type": "update_example"}
     assert report["execution"]["sparql"]["searches"] == 1

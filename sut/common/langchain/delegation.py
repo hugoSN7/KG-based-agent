@@ -357,6 +357,10 @@ class DelegatingAdapterMixin:
         or None; it may add to the request's `details` what the record keeps of it. Nothing here."""
         return None
 
+    def agent_name(self, role: str) -> str:
+        """How the orchestrator reads of the agent of `role` when it gave no answer: its role ("the reader")."""
+        return role
+
     def _delegate(self, role: str, request: str) -> str:
         """One request of the orchestrator's: its agent's answer, then what the system notes of it
         (`delegation_note`). Filed in `ani_operations` after the rows its agent made, with its record under
@@ -376,14 +380,14 @@ class DelegatingAdapterMixin:
         details["operations"] = rows
         ok = answer is not None
         if answer is None:
-            answer = no_answer(role, details, delegate.settings.max_turns)
+            answer = no_answer(self.agent_name(role), details, delegate.settings.max_turns)
         if self.trace.submission is None:
             note = self.delegation_note(role, rows, details)
             if note:
                 answer = f"{answer}\n\n{note}"
         result: dict[str, Any] = {"ok": ok, "operation": operation}
         if not ok:
-            result["error"] = no_answer(role, details, delegate.settings.max_turns)
+            result["error"] = no_answer(self.agent_name(role), details, delegate.settings.max_turns)
         event = operation_summary(operation, result, time.monotonic() - started, {"request": request})
         event["artifact_ref"] = None
         event["delegation"] = {key: details.get(key) for key in (
@@ -427,10 +431,21 @@ class DelegatingAgentMixin:
         base = self.base_prompt()
         self.system_prompt = compose_prompt(self.system_prompt, base)
         self.agent_prompts = {
-            role: apply_directive(compose_prompt(load_agent_prompt(self.subject_dir, role), base), self._thinking,
+            role: apply_directive(compose_prompt(self.agent_prompt_text(role), base), self._thinking,
                                   self.config.thinking_directive)
-            for role in (READER, WRITER)}
+            for role in self.delegate_roles()}
         self.role_models = dict(role_models or {})
+
+    @classmethod
+    def delegate_roles(cls) -> tuple[str, ...]:
+        """The agents the orchestrator hands requests to, in the order of `agent_tool_sets`: the reader and the writer
+        of a three-agent subject, every agent of one with more (the domain specialists of KG_sparql_*_specialists)."""
+        return tuple(role for role in cls.agent_tool_sets if role != ORCHESTRATOR)
+
+    def agent_prompt_text(self, role: str) -> str:
+        """The prompt of `role` before the base subject's sections are put in: its file under `prompts/agents/`. A
+        subject whose agents share one template writes it here."""
+        return load_agent_prompt(self.subject_dir, role)
 
     @classmethod
     def base_prompt(cls) -> Path:
@@ -461,7 +476,7 @@ class DelegatingAgentMixin:
 
     def _report(self, adapter: Any, *args: Any, **kwargs: Any) -> dict[str, Any]:
         """The subject's record, every agent's model calls counted: `token_usage`, `llm_calls` and `model_seconds` are
-        the sums of the three agents', and `agents` gives each one's. `model_turns` stays the orchestrator's, whose
+        the sums of every agent's, and `agents` gives each one's. `model_turns` stays the orchestrator's, whose
         turns the rows of `ani_operations` are attributed to (a turn that made a request has its agent's rows too):
         each other agent's turns are under `agents`."""
         report = super()._report(adapter, *args, **kwargs)
@@ -472,7 +487,7 @@ class DelegatingAgentMixin:
             "model_seconds": execution.get("model_seconds"), "tools": list(self.agent_tool_sets[ORCHESTRATOR]),
             "system_prompt_chars": len(prompts[ORCHESTRATOR])}}
         delegates = adapter.delegates if adapter is not None else {}
-        for role in AGENTS[1:]:
+        for role in self.delegate_roles():
             delegate = delegates.get(role)
             usage = delegate.usage.record() if delegate is not None else {
                 "requests": 0, "llm_calls": 0, "token_usage": {}, "model_seconds": 0.0}

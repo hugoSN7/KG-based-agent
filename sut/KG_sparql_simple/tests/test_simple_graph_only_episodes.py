@@ -142,16 +142,17 @@ def test_a_second_application_changes_the_simple_graph_rebuilt_after_the_first(t
 def test_the_first_message_lists_the_simple_update_examples(tmp_path, store, simple_index, builds):
     _report, model, _ani = episode(tmp_path, store, simple_index, submit(0, "failed"))
     retrieved = next(content for _kind, content, message_id in sent(model, 0) if message_id == agent_module.RETRIEVED_ID)
-    assert "Change the next hop of a static route" in retrieved
+    assert "Replace the value of a key that holds one value" in retrieved
 
 
 def test_a_search_of_update_examples_gives_the_simple_ontologys(tmp_path, store, simple_index, builds):
     report, model, _ani = episode(tmp_path, store, simple_index, call(
-        "search_sparql_update_examples", 0, change="bring the firewall port eth1 up"), submit(1, "failed"))
+        "search_sparql_update_examples", 0, change="replace the value of a key: the next hop of a static route"),
+        submit(1, "failed"))
     text = answer_of(model, 1, 0)
-    assert "```sparql" in text and ":admin_status" in text and ":interfaceAdminStatus" not in text
+    assert "```sparql" in text and ":next_hop" in text and ":routeNextHop" not in text
     [row] = rows(report, "search_sparql_update_examples")
-    assert "update:port_admin_up" in [doc["id"] for doc in row["sparql"]["documents"]]
+    assert "update:value_replaced" in [doc["id"] for doc in row["sparql"]["documents"]]
 
 
 @pytest.mark.parametrize("update, kind, words", [

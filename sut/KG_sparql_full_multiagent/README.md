@@ -47,6 +47,11 @@ For example, the reader is told that the writer changes the graph, and the orche
 read and changed by its agents. The messages the orchestrator gets about the graph's build and rebuild, and the answers
 of `apply_graph_to_network`, name `read_knowledge_graph` and `write_knowledge_graph` in place of the SPARQL tools.
 
+Since 1.2.0 (2026-12-18, Hugo) the examples are KG_sparql_full 4.1.0's: made-up names and values, 9 forms of a
+change where there were the repairs of the bench's faults, and no query example that looks for a fault. The reader's
+and the writer's retrieved documents (`READER_DOCUMENTS`, `WRITER_DOCUMENTS`), the writer's prompt and the reader's
+rule on the query examples say that their names and values are made up, none of them this network's.
+
 ### Two separations on purpose
 
 - **The writer reads no data.** It has the class schemas and the update examples, but no query tool. Everything it

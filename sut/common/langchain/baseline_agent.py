@@ -43,7 +43,7 @@ from sut.common.messages import (
 )
 from sut.common.self_execute import ani_budget_state, exception_cause
 from sut.common.agent_config import request_max_tokens
-from sut.common.serving_info import probe_serving
+from sut.common.serving_info import is_openrouter, probe_serving
 from sut.common.thinking import apply_directive, resolve_thinking
 from sut.common.tool_schema_transport import TOOL_ARGUMENT_TRANSPORT, declare_nullable_types
 from sut.common.trace import Tracer
@@ -428,6 +428,10 @@ class LangChainRepairAgent:
         self._thinking = resolve_thinking(
             self.config.model, self.config.enable_thinking,
             self.config.thinking_style, self.config.thinking_effort)
+        if self.config.provider_routing and not is_openrouter(self.config.api_base):
+            # Provider preferences are OpenRouter's: any other endpoint would ignore them
+            # or refuse the request, and the record would claim a routing never applied.
+            raise ValueError(f"provider_routing is OpenRouter's, and the endpoint is {self.config.api_base!r}")
         if model is not None and self.config.enable_thinking is not None:
             # A supplied model is called as it is; nothing here can attach the request
             # to it, and the record would then claim a condition that was never sent.
@@ -465,6 +469,12 @@ class LangChainRepairAgent:
             # model_kwargs, which carries a chat-template flag and an effort level alike.
             "model_kwargs": dict(self._thinking.request_kwargs),
         }
+        if self.config.provider_routing:
+            # In extra_body beside a thinking request that may use it too (an effort level
+            # on OpenRouter goes as reasoning_effort, outside it).
+            extra = dict(kwargs["model_kwargs"].get("extra_body") or {})
+            extra["provider"] = dict(self.config.provider_routing)
+            kwargs["model_kwargs"]["extra_body"] = extra
         if request_timeout is not None:
             kwargs["request_timeout"] = request_timeout
         if self.config.api_base:
@@ -707,6 +717,8 @@ class LangChainRepairAgent:
                     # family resolved to, so a result can be read without
                     # inferring it from the model name.
                     **thinking_record(self.config),
+                    # OpenRouter's provider preferences sent with every call, or None.
+                    "provider_routing": self.config.provider_routing,
                 },
                 "serving": dict(self._serving),
                 "trace_ref": str(self._trace.path) if self._trace.path else None,

@@ -60,6 +60,18 @@ def test_a_subject_without_tool_sets_has_no_tool_access() -> None:
     assert tool_access_rows(None) == {}
 
 
+def test_a_request_to_a_specialist_is_a_graph_call_whatever_its_name() -> None:
+    from scripts.generate_report import knowledge_graph_calls
+
+    rows = [{"operation": name, "category": "tool", "ok": True, "duration_seconds": 1.0,
+             "delegation": {"agent": agent, "operations": []}}
+            for name, agent in (("read_qos", "qos"), ("read_routing", "routing"), ("read_knowledge_graph", "reader"))]
+    rows.append({"operation": "read_qos", "category": "tool", "ok": True, "duration_seconds": 1.0})
+    calls = knowledge_graph_calls({"sut_result": {"ani_operations": rows}})
+    # kg_layer_agentic_ai's read_qos, which no agent answered, stays a graph read.
+    assert [call["kind"] for call in calls] == ["graph_call", "graph_call", "graph_call", "graph_read"]
+
+
 def test_a_sparql_update_and_an_apply_are_shown_as_kg_sparql_full_records_them() -> None:
     from scripts.generate_report import call_step, kg_call_kind, sparql_cell
 

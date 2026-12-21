@@ -165,6 +165,35 @@ ARCHITECTURES: tuple[Architecture, ...] = (
         default_graphdb_url="http://localhost:7200",
         default_graphdb_repository="network-kg-perfect-tools",
     ),
+    # KG_sparql_full_multiagent with its one reader replaced by five specialists, one per domain of baseV2 (interfaces,
+    # routing, filtering, services, QoS), which the orchestrator chooses among; the writer is the same
+    # (sut/KG_sparql_full_specialists/README.md). The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_full_specialists",
+        label="KG SPARQL full specialists (5 domain readers)",
+        module="sut.KG_sparql_full_specialists.a2a_server",
+        identity="KG_sparql_full_specialists",
+        env_prefix="KG_SPARQL_FULL_SPECIALISTS",
+        default_port=8027,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-specialists",
+    ),
+    # KG_sparql_simple_multiagent with KG_sparql_full_specialists' five specialists, each on its domain of simpleV2
+    # (sut/KG_sparql_simple_specialists/README.md). The repository must exist: scripts/graphdb_setup.py.
+    Architecture(
+        key="KG_sparql_simple_specialists",
+        label="KG SPARQL simple specialists (5 domain readers)",
+        module="sut.KG_sparql_simple_specialists.a2a_server",
+        identity="KG_sparql_simple_specialists",
+        env_prefix="KG_SPARQL_SIMPLE_SPECIALISTS",
+        default_port=8028,
+        default_model="openai/gpt-4o-mini",
+        flags=SHARED_FLAGS | {"max_context_chars", "graphdb_url", "graphdb_repository"},
+        default_graphdb_url="http://localhost:7200",
+        default_graphdb_repository="network-kg-sparql-simple-specialists",
+    ),
     # full_baseline with KG_sparql_full_multiagent's three agents and no graph: the reader reads the
     # devices, the writer stages their changes, the orchestrator sends them as one transaction
     # (sut/full_baseline_multiagent/README.md).

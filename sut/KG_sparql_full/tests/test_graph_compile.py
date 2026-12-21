@@ -1,5 +1,6 @@
-"""The compiler on campus_small: each fault the update examples repair, compiled from the graph the fault leaves to
-the healthy graph, against device records that show the same fault, gives the exact native repair and its rollback.
+"""The compiler on campus_small: each fault of `FAULTS` (the bench's faults, kept in test_update_examples.py since the
+update examples, 2026-12-18, are made-up forms and no longer their repairs), compiled from the graph the fault leaves
+to the healthy graph, against device records that show the same fault, gives the exact native repair and its rollback.
 
 The records (tests/fixtures/campus_small_devices/, see its README) are what `get_running_config` returned on the lab.
 A fault is injected twice, as it would be seen in an episode: into the graph by the update of `FAULTS`, into the

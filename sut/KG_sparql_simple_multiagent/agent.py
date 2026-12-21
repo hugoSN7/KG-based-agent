@@ -49,7 +49,9 @@ class KGSparqlSimpleMultiAgent(_multi.MultiAgentMixin, _simple.KGSparqlSimpleAge
     #: 1.0.0 (2026-12-16, Hugo): KG_sparql_simple 4.0.0 with KG_sparql_full_multiagent 1.0.0's three agents.
     #: 1.1.0 (2026-12-17, Hugo): KG_sparql_full_multiagent 1.1.0's: a write refused for an object the graph does not
     #: hold sends the writer back to the orchestrator for its IRI (`WRITER_WORDS`).
-    version = "1.1.0"
+    #: 1.2.0 (2026-12-18, Hugo): KG_sparql_simple 4.1.0's examples, made up and said to be, as KG_sparql_full_multiagent
+    #: 1.2.0 gives KG_sparql_full 4.1.0's.
+    version = "1.2.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlSimpleMultiAgentANIAdapter
     config_class = KGSparqlSimpleMultiAgentConfig

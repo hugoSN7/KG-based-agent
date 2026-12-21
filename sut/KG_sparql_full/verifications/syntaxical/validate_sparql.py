@@ -169,6 +169,14 @@ def validate_sparql_with_void(
         endpoints_void_dict = {}
 
     max_recursion = 500
+    # KG_sparql_full (2026-12-18): the calls already made while one subject of the query is validated, by their
+    # arguments. A call adds issues that depend on nothing else, so a second call with the same arguments adds none and
+    # is skipped. Upstream walked every way down to `max_recursion` again, which never ends when a pattern leads back
+    # to its own subject by two ways. In sparql02 (KG_sparql_simple_multiagent, disable_interface.m1, 2026-12-17) the
+    # reader wrote `?pool a nm:NetworkGroup . ?pool :id ?pool . ?pool a :DHCPPool` (two types, one step back to
+    # `?pool`, so 2**500 calls), its query never came back and the episode ended 300 s past its budget. The issues
+    # found are those the whole walk would find, the recursion limit's included.
+    seen: set[tuple[str, str | None, str | None, int]] = set()
 
     def validate_triple_pattern(
         subj: str,
@@ -184,6 +192,10 @@ def validate_sparql_with_void(
         if recursion > max_recursion:
             issues.add(f"Recursion limit reached for subject {subj} in endpoint {endpoint}")
             return issues
+        state = (subj, parent_type, parent_pred, recursion)
+        if state in seen:
+            return issues
+        seen.add(state)
         # Direct type provided for this entity
         if "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" in pred_dict:
             for subj_type in pred_dict["http://www.w3.org/1999/02/22-rdf-syntax-ns#type"]:
@@ -290,6 +302,7 @@ def validate_sparql_with_void(
             continue
 
         for subj in subj_dict:
+            seen.clear()
             try:
                 issues_msgs = validate_triple_pattern(subj, subj_dict, void_dict, endpoint, issues_msgs)
             except Exception as e:

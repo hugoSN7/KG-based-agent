@@ -50,9 +50,12 @@ _SYSTEM_FIELDS = (
 OPENROUTER_FAMILIES = re.compile(r"qwen", re.IGNORECASE)
 
 
-def _is_openrouter(api_base: str) -> bool:
-    host = (urlparse(api_base).hostname or "").lower()
+def is_openrouter(api_base: str | None) -> bool:
+    host = (urlparse(api_base or "").hostname or "").lower()
     return host == "openrouter.ai" or host.endswith(".openrouter.ai")
+
+
+_is_openrouter = is_openrouter
 
 
 def _endpoint(api_base: str) -> str:

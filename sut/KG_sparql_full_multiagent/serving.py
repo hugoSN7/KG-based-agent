@@ -136,6 +136,7 @@ def build_config(args: argparse.Namespace, config_class: type) -> Any:
         thinking_effort=env.thinking_effort,
         debug_trace=flag("debug_trace"),
         trace_directory=env.trace_directory,
+        provider_routing=env.provider_routing,
         prompt_variant=args.prompt_variant or env.prompt_variant,
         ani_call_limit=flag("ani_call_limit"),
         graph_call_limit=flag("graph_call_limit"),

@@ -26,7 +26,8 @@ from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 from sut.KG_sparql_full.tests.test_graph_only_episodes import LabANI, apply
 from sut.KG_sparql_full.tests.test_kg_sparql_full import FakeANI, SUBMIT, TASK, answer_of, call, model_replying
-from sut.KG_sparql_full.tests.test_kg_sparql_full import port_down, rows, sent
+from sut.KG_sparql_full.tests.test_kg_sparql_full import checked_within, port_down, rows, sent
+from sut.KG_sparql_full.tests.fictional import instantiate, lab_terms_in
 from sut.KG_sparql_full.verifications.content import shared_labels
 
 import sut.KG_sparql_simple as subject
@@ -40,10 +41,9 @@ KGSparqlSimpleANIAdapter = agent_module.KGSparqlSimpleANIAdapter
 ROOT = Path(__file__).resolve().parents[3]
 S = rdflib.Namespace(rdf.SIMPLE_NS)
 
-#: The examples that find nothing on the healthy campus_small (an ASK: answer false). Each finds something on the
-#: graph `CHANGES` makes of it, and they were run on 325 graphs of past runs when they were written.
-EMPTY_ON_CAMPUS_SMALL = {"interfaces_not_up", "ask_interface_not_up", "discard_routes", "blocking_rules",
-                         "detached_rulesets", "hook_policies", "mlag_settings", "mlag_ids"}
+#: The examples that find nothing on the healthy campus_small: what they look for, an MLAG pair, campus_small has
+#: not. Each finds something on the graph `CHANGES` makes of it. Since 2026-12-18 no example looks for a fault.
+EMPTY_ON_CAMPUS_SMALL = {"mlag_settings", "mlag_ids"}
 
 PORT_STATUS = "SELECT ?status WHERE { d:firewall:eth1 :admin_status|:admin_status_L1 ?status }"
 #: The objects of the healthy campus_small in the simple ontology: 15 devices (5 of them the inventory's user
@@ -201,6 +201,28 @@ def test_simplev2_names_no_inverse():
     assert sparql.inverses(SIMPLE) == {}
 
 
+def test_the_readers_query_that_never_came_back_is_checked_at_once():
+    """The reader's query of sparql02 (2026-12-17, KG_sparql_simple_multiagent on disable_interface.m1) whose check
+    never ended: `?pool` has two types and is its own :id, two ways back to itself at each step of the validation.
+    It is warned as any query is: the type the graph has not, the keys a DHCPPool does not carry."""
+    query = """SELECT DISTINCT ?pool ?name ?subnet ?gw ?dns_servers ?range_low ?range_high WHERE {
+  ?pool a nm:NetworkGroup .
+  ?pool :id ?pool ;
+    :name ?name .
+  OPTIONAL { ?pool nm:addr_prefix ?subnet }
+  ?pool a :DHCPPool .
+  OPTIONAL { ?pool :gateway ?gw }
+  OPTIONAL { ?pool :dns_servers ?dns_servers }
+  OPTIONAL { ?pool :range_low ?range_low }
+  OPTIONAL { ?pool :range_high ?range_high }
+}
+ORDER BY ?name"""
+    checked = checked_within(query, sparql.base_schema(SIMPLE), SIMPLE)
+    assert checked.refusal is None and checked.form == "SELECT"
+    assert "Recursion limit reached for subject ?pool in endpoint network-kg" in checked.errors
+    assert any("`:DHCPPool`" in warning and "`nm:addr_prefix`" in warning for warning in checked.errors)
+
+
 SHARED_ETH1 = "SELECT ?address WHERE { ?i a :Interface ; :name \"eth1\" ; :addresses ?address }"
 
 
@@ -286,36 +308,17 @@ def found(graph: rdflib.Graph, query: str) -> bool | int:
 
 @pytest.mark.parametrize("example", examples(), ids=lambda item: item["iri"].rsplit(":", 1)[-1])
 def test_every_example_passes_the_check_and_runs_on_the_healthy_graph(example, healthy):
-    checked = sparql.check(example["answer"], sparql.schema_for_validation(healthy, SIMPLE), SIMPLE)
-    assert checked.refusal is None and checked.errors == [] and checked.fixed_query is None
-    assert checked.form == sparql.FORMS[example["query_type"]]
+    """As written, with its made-up names and values, the example passes the check and names nothing of any lab of
+    the bench; with campus_small's in their place (sut/KG_sparql_full/tests/fictional.py), it finds what it looks for
+    there."""
+    schema = sparql.schema_for_validation(healthy, SIMPLE)
+    for text in (example["answer"], instantiate(example["answer"])):
+        checked = sparql.check(text, schema, SIMPLE)
+        assert checked.refusal is None and checked.errors == [] and checked.fixed_query is None
+        assert checked.form == sparql.FORMS[example["query_type"]]
+    assert lab_terms_in(example["answer"]) == set() and lab_terms_in(example["question"]) == set()
     name = example["iri"].rsplit(":", 1)[-1]
     assert (not found(healthy, checked.sent)) == (name in EMPTY_ON_CAMPUS_SMALL)
-
-
-def _down(graph):
-    graph.set((rdf.iri("firewall:eth1"), S.admin_status, rdflib.Literal("down")))
-
-
-def _discard(graph):
-    graph.set((rdf.iri("wan-edge:route:default:10.1.0.0/24"), S.discard, rdflib.Literal(True)))
-
-
-def _drop(graph):
-    rule = next(iter(graph.objects(rdf.iri("firewall:ruleset:TRUST-DMZ"), S.rules)))
-    graph.set((rule, S.action, rdflib.Literal("drop")))
-
-
-def _detached(graph):
-    graph.remove((rdf.iri("firewall:ruleset:TRUST-DMZ"), S.applied, None))
-
-
-def _hook(graph):
-    use = rdflib.BNode()
-    graph.add((rdf.iri("firewall:ruleset:LOCAL-OUT"), S.applied, use))
-    graph.add((use, RDF.type, S.Application))
-    graph.add((use, S.table, rdflib.Literal("filter")))
-    graph.add((use, S.at, rdf.iri("firewall")))
 
 
 def _mlag(graph):
@@ -326,9 +329,7 @@ def _mlag(graph):
     graph.add((rdf.iri("switch-access-1:Ethernet1"), S.mlag_id, rdflib.Literal("10")))
 
 
-CHANGES = {"interfaces_not_up": _down, "ask_interface_not_up": _down, "discard_routes": _discard,
-           "blocking_rules": _drop, "detached_rulesets": _detached, "hook_policies": _hook,
-           "mlag_settings": _mlag, "mlag_ids": _mlag}
+CHANGES = {"mlag_settings": _mlag, "mlag_ids": _mlag}
 
 
 @pytest.mark.parametrize("name", sorted(EMPTY_ON_CAMPUS_SMALL))
@@ -338,7 +339,7 @@ def test_an_example_that_finds_nothing_on_campus_small_finds_what_it_looks_for(n
     for triple in healthy:
         changed.add(triple)
     CHANGES[name](changed)
-    assert found(changed, sparql.check(example["answer"], sparql.base_schema(SIMPLE), SIMPLE).sent)
+    assert found(changed, sparql.check(instantiate(example["answer"]), sparql.base_schema(SIMPLE), SIMPLE).sent)
 
 
 # --- the index ----------------------------------------------------------------------------
@@ -352,7 +353,7 @@ def test_the_index_holds_every_example_and_a_shape_for_every_type(simple_index):
 
 
 def test_a_search_finds_the_example_of_its_question(simple_index):
-    [first, *_] = simple_index.search(["The rules of one firewall ruleset in fw_order"], index_module.EXAMPLES, 3)
+    [first, *_] = simple_index.search(["The rules of one ruleset in their order"], index_module.EXAMPLES, 3)
     assert index_module.document_id(first, SIMPLE) == "example:ruleset_rules"
 
 

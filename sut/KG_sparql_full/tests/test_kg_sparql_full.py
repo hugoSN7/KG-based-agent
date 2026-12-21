@@ -7,6 +7,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,6 +26,7 @@ from sut.KG_sparql_full import agent as agent_module
 from sut.KG_sparql_full import index as index_module
 from sut.KG_sparql_full import sparql
 from sut.KG_sparql_full.ontology import verbalize
+from sut.KG_sparql_full.tests.fictional import instantiate, lab_terms_in
 from sut.KG_sparql_full.verifications.content import shared_labels
 from sut.KG_sparql_full.sparql_llm.loaders.sparql_examples_loader import SparqlExamplesLoader
 
@@ -33,11 +35,10 @@ KGSparqlFullANIAdapter = agent_module.KGSparqlFullANIAdapter
 ROOT = Path(__file__).resolve().parents[3]
 NS = rdflib.Namespace(sparql.NS)
 
-#: The examples that find nothing on the healthy campus_small (an ASK: answer false): what they look for is a fault
-#: (a port down, a blackhole, a drop rule, a detached ruleset) or what campus_small has not (a hook policy, an MLAG
-#: pair). They were run on graphs that have it when they were written (examples/network_examples.ttl).
-EMPTY_ON_CAMPUS_SMALL = {"interfaces_not_up", "ask_interface_not_up", "discard_routes", "blocking_rules",
-                         "detached_rulesets", "hook_policies", "mlag_ids", "mlag_peers"}
+#: The examples that find nothing on the healthy campus_small: what they look for, an MLAG pair, campus_small has
+#: not. They were run on graphs that have one when they were written (examples/network_examples.ttl). Since
+#: 2026-12-18 no example looks for a fault.
+EMPTY_ON_CAMPUS_SMALL = {"mlag_ids", "mlag_peers"}
 
 
 #: What get_running_config(format=json) answered on campus_small healthy (fixtures/campus_small_devices).
@@ -189,9 +190,14 @@ def test_the_examples_load_as_sparql_llm_loads_them():
 
 @pytest.mark.parametrize("example", examples(), ids=lambda item: item["iri"].rsplit(":", 1)[-1])
 def test_every_example_passes_the_check_and_runs_on_the_healthy_graph(example, healthy):
-    checked = sparql.check(example["answer"], sparql.schema_for_validation(healthy))
-    assert checked.refusal is None and checked.errors == [] and checked.fixed_query is None
-    assert checked.unbound == [] and checked.form == sparql.FORMS[example["query_type"]]
+    """As written, with its made-up names and values, the example passes the check and names nothing of any lab of
+    the bench; with campus_small's in their place (tests/fictional.py), it finds what it looks for there."""
+    schema = sparql.schema_for_validation(healthy)
+    for text in (example["answer"], instantiate(example["answer"])):
+        checked = sparql.check(text, schema)
+        assert checked.refusal is None and checked.errors == [] and checked.fixed_query is None
+        assert checked.unbound == [] and checked.form == sparql.FORMS[example["query_type"]]
+    assert lab_terms_in(example["answer"]) == set() and lab_terms_in(example["question"]) == set()
     result = healthy.query(checked.sent)
     # An ASK's result is one boolean; a DESCRIBE's iterates its triples. Not len(result): an aggregate that finds
     # nothing has one empty binding, which len counts and iterating skips.
@@ -357,6 +363,31 @@ def test_a_type_left_to_a_variable_is_no_warning():
     assert checked.errors == []
 
 
+def checked_within(query: str, schema, vocabulary: sparql.Vocabulary = sparql.FULL, seconds: float = 20.0):
+    """The check of a query, which must end within `seconds`: a check that never ends fails here, and does not hold
+    the tests."""
+    done: list[sparql.Checked] = []
+    worker = threading.Thread(target=lambda: done.append(sparql.check(query, schema, vocabulary)), daemon=True)
+    worker.start()
+    worker.join(seconds)
+    assert done, f"the check did not end within {seconds:g} s"
+    return done[0]
+
+
+def test_a_pattern_that_leads_back_to_its_subject_by_two_ways_is_checked_at_once():
+    """Upstream walked every way down to its recursion limit again: two types and one step back to the subject are
+    2**500 calls, and the check never came back (sparql02, 2026-12-17, KG_sparql_simple_multiagent on
+    disable_interface.m1: the reader's query held the graph's lock until the episode ended, 300 s past its budget).
+    The warnings are those of a pattern that leads back by one way, the recursion limit's included."""
+    schema = sparql.base_schema()
+    one_way = sparql.check("SELECT ?x WHERE { ?x a :L1Interface ; :isWiredTo ?x }", schema)
+    two_ways = checked_within("SELECT ?x WHERE { ?x a :L1Interface , :L2Interface ; :isWiredTo ?x }", schema)
+    limit = "Recursion limit reached for subject ?x in endpoint network-kg"
+    assert one_way.refusal is None and two_ways.refusal is None
+    assert limit in one_way.errors and limit in two_ways.errors
+    assert set(one_way.errors) <= set(two_ways.errors)
+
+
 @pytest.mark.parametrize("query, reason", [
     ("PREFIX : <urn:x#>\nINSERT DATA { :a :b :c }", "update"),
     ("# a comment\nDELETE WHERE { ?s ?p ?o }", "update"),
@@ -422,7 +453,7 @@ def test_an_index_built_from_the_same_documents_is_not_built_again(words_index):
 
 
 def test_a_search_finds_the_example_of_its_question(words_index):
-    [first, *_] = words_index.search(["The rules of one firewall ruleset in fw_order"], index_module.EXAMPLES, 3)
+    [first, *_] = words_index.search(["The rules of one ruleset in the order they apply"], index_module.EXAMPLES, 3)
     assert index_module.document_id(first) == "example:ruleset_rules"
 
 
@@ -541,7 +572,7 @@ def test_the_graph_is_loaded_before_the_first_turn_and_the_retrieval_follows_it(
     # Every update example by the change it makes, and none in full: the intent does not say which one the fault
     # calls for, and the model took the closest for its repair.
     catalog = retrieved[retrieved.index("Every update example, by the change it makes"):]
-    assert "- update:route_next_hop: " in catalog and "- update:vif_admin_up: " in catalog
+    assert "- update:value_replaced: " in catalog and "- update:linked_node_deleted: " in catalog
     assert "```" not in catalog and "INSERT" not in retrieved and "DELETE" not in retrieved
     # The repository was emptied before the Turtle went in.
     methods = [(request.method, request.url.path.rsplit("/", 1)[-1]) for request in store.requests]

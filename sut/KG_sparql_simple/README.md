@@ -18,8 +18,8 @@ here.
 | the prompt's `# Ontology`: baseV2 in sentences | a `# Ontology` card of the eight types, written by hand, and a `# Reading the graph` for this RDF |
 | a node and a device named by `rdfs:label` | an object named by `:name` within its device, a device by its `:id` |
 | 17 inverses the ontology names and the graph never stores, read backwards in a query | none: simpleV2 names no inverse |
-| 44 query examples, a ShEx shape per class of baseV2 | 46 query examples, a ShEx shape per type of simpleV2 |
-| 26 update examples on baseV2's nodes | the same 26 changes, written on the simple graph's objects and parts |
+| 37 query examples, a ShEx shape per class of baseV2 | 39 query examples, a ShEx shape per type of simpleV2 |
+| 9 update examples on baseV2's nodes | the same 9 forms of a change, written on the simple graph's objects and parts |
 | a write checked by baseV2's rules and SHACL shapes | a write checked by the simple ontology's rules and simpleV2's SHACL shapes |
 | the edited graph compiled as it is | the simple graph's changes written in baseV2 when it is applied, for the compiler only |
 | repository `network-kg-sparql`, index in `sut/KG_sparql_full/data/index` | repository `network-kg-sparql-simple`, index in `sut/KG_sparql_simple/data/index` |
@@ -44,8 +44,10 @@ fault is still there. The rules of an update that follow are
 the simple ontology's.
 
 One of KG_sparql_full's changes to the message before the first turn is not here: its filter on the query examples
-(3.1.0, the SELECTs only). There it brought in the example that reads the interfaces' admin status. Here it would take
-out the one that looks for the interfaces not up (`ask_interface_not_up`), with no SELECT on them in its place.
+(3.1.0, the SELECTs only). There it brought in the example that reads the interfaces' admin status. Here it would have
+taken out the one that looked for the interfaces not up (`ask_interface_not_up`), with no SELECT on them in its place.
+That example is gone since 4.1.0, with the others that looked for a fault; the filter was not added then, so that
+4.1.0 changes the examples alone.
 
 KG_sparql_full's adapter has the hooks for this: its `vocabulary`, `descriptions`, `graph_header`, `graph_text` and
 `outside_lead`, and for the writes `validate_shapes`, `check_write`, `start_writes` and `graphs_to_compile`. The
@@ -187,34 +189,45 @@ Those of the axioms are generated from [ontology/axiome_reasoner_simple.ttl](ont
 
 ## The documents
 
-[examples/network_update_examples.ttl](examples/network_update_examples.ttl) holds 26 updates, KG_sparql_full's changes
-under the same names, written on the simple graph. A test runs each on the graph of the fault it repairs: it passes
-every check, gives the healthy simple graph back, and compiles to the expected commands.
+[examples/network_update_examples.ttl](examples/network_update_examples.ttl) holds 9 updates, KG_sparql_full's forms of
+a change under the same names, written on the simple graph: a value replaced, two values replaced, a value added, a
+reference added, an object created, an object deleted, a part created and linked from its object, a part copied from a
+sibling, a part deleted with the link to it. Since 4.1.0 (2026-12-18, Hugo) their names and values are made up, as the
+query examples' are; until then they were the 26 repairs of the bench's faults, written with campus_small's names. A
+test checks each as written (the check of an update, no node, address or zone of any topology of the bench), then runs
+it, with campus_small's names and values in place of the made-up ones
+([fictional.py](../KG_sparql_full/tests/fictional.py)), on the graph of a fault it repairs: it passes every check, gives
+the healthy simple graph back, and compiles to the expected commands.
 
-[examples/network_examples.ttl](examples/network_examples.ttl) holds 46 queries in sparql-llm's SHACL form, written by
+[examples/network_examples.ttl](examples/network_examples.ttl) holds 39 queries in sparql-llm's SHACL form, written by
 Claude for Hugo to review:
 
-- **40 SELECTs:**
+- **34 SELECTs:**
   - the devices, the inventory's user endpoints and their cables, object counts and an object's keys;
   - interfaces, cables, VLANs and port modes;
   - addresses and subnets;
-  - routes (connected ones included), default and discard routes, next hops no interface holds, VRFs;
+  - routes (connected ones included), default routes, the routes to a subnet, VRFs;
   - ARP and MAC tables with the time they were read, where a user endpoint is attached, and locating an endpoint by
     its address;
-  - zones, zone pairs, rules, blocking rules, rules for a port, hooks and detached rulesets;
+  - zones, zone pairs, rules, rules for a port;
   - NAT, DHCP pools and reservations, services, QoS, MLAG;
   - the objects of a type of the graph's own.
-- **3 ASKs:** whether an interface holds an address, whether an interface is not up, whether two devices are cabled.
+- **2 ASKs:** whether an interface holds an address, whether two devices are cabled.
 - **3 DESCRIBEs:** an object by its IRI, the interfaces of a device, an object found by its `:id`.
 
-Each example passes the check with no warning and runs on the healthy graph. Eight find nothing there: interfaces not
-up (SELECT and ASK), discard routes, blocking rules, detached rulesets, hooks, MLAG settings and MLAG ids. On 2026-12-07,
-before simpleV2, they were run on 325 graphs of past runs converted to the simple ontology, campus_large and SR Linux
-labs among them, and each found something on 26 to 75 of them. The tests run each of the eight on a changed healthy
+Since 4.1.0 (2026-12-18, Hugo) their names and values are made up and name no lab: the devices node1 and node2, the
+host host1, the documentation prefixes 192.0.2.0/24 and 198.51.100.0/24, VLAN 999, ZONE-A, POLICY-A. Every text that
+gives them to the model says so. Until then they were campus_small's, and seven of them were the queries that find a
+fault of the bench: interfaces not up (SELECT and ASK), discard routes, next hops no interface holds, blocking rules,
+hooks, detached rulesets. Those seven are gone.
+
+Each example passes the check with no warning as written, names no node, address or zone of any topology of the bench,
+and, with campus_small's names and values in place of the made-up ones, runs on the healthy graph and finds something
+there, but MLAG settings and MLAG ids: campus_small has no MLAG pair, and the tests run those two on a changed healthy
 graph. The uncabled ports example is gone: the cables are the lab's declared ones since baseV2, and every port of
 campus_small has one.
 
-Every example finds on GraphDB what it finds in rdflib. GraphDB's DESCRIBE gives the triples where the object is the
+Every example, with campus_small's names and values, finds on GraphDB what it finds in rdflib. GraphDB's DESCRIBE gives the triples where the object is the
 value as well as those where it is the subject: an ARP entry that names a described interface comes with it.
 
 The examples keep to one list per row (`GROUP_CONCAT`), for two reasons:
@@ -223,7 +236,7 @@ The examples keep to one list per row (`GROUP_CONCAT`), for two reasons:
 - rdflib, the tests' store, gets two forms wrong that GraphDB answers rightly: `GROUP_CONCAT(DISTINCT …)` over an
   unbound variable is an error, and a subquery inside an `OPTIONAL` multiplies the rows.
 
-The index holds 110 documents: the 46 query examples, the 26 update examples, and 38 shapes, two per type of the simple
+The index holds 86 documents: the 39 query examples, the 9 update examples, and 38 shapes, two per type of the simple
 ontology and one per type of `nm:`. It is built at the server's start in `data/index` (git-ignored). It uses KG_sparql_full's embedding model, whose
 download it shares (`sut/KG_sparql_full/data/fastembed`).
 

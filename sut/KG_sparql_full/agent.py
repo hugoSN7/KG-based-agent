@@ -134,7 +134,7 @@ GRAPH_HEADER = graph_header()
 
 #: Said before the device names: the names the tools take, and that a node's id is none of them.
 DEVICES_LEAD = ("Devices whose configuration the graph holds, by the name the tools take (the rdfs:label of each "
-                ":Device; a node's id, such as :Device_firewall, is not a device name): ")
+                ":Device; a node's id, such as :Device_node1, is not a device name): ")
 #: Said before the lab's nodes whose configuration was not read: the user endpoints, which the graph holds as
 #: inventory devices (`graph.inventory_facts`).
 OUTSIDE_LEAD = ("Nodes of the lab whose configuration the graph does not hold (user endpoints), by the name the tools "
@@ -223,7 +223,8 @@ DESCRIPTIONS = {
     "search_sparql_examples": (
         "Search SPARQL query examples relevant to a question about the lab's network. Use the examples as a base to "
         "write a SPARQL query answering the question, then use search_sparql_classes to check the details of the "
-        "classes and predicates used in the query. Returns each example's question and query. " + GUIDELINES),
+        "classes and predicates used in the query. Returns each example's question and query (their names and values are made up, none of them this network's). "
+        + GUIDELINES),
     "search_sparql_classes": (
         "Search classes and their schema (predicates and the types of their values) in the graph. Returns the "
         "relevant classes schemas in ShEx format."),
@@ -249,9 +250,10 @@ GRAPH_DESCRIPTIONS = {
         "an update is refused (execute_sparql_update changes the graph), a federated query (SERVICE) too"),
     "search_sparql_update_examples": (
         "Search SPARQL update examples relevant to a change to make to the lab's knowledge graph: each says the "
-        "change it makes (a value replaced, a node created, recreated, copied from a sibling or deleted) and gives "
-        "its update, written with campus_small's IRIs. Use one as a base for execute_sparql_update, with the IRIs "
-        "and values of the nodes you found with execute_sparql_query."),
+        "change it makes (a value replaced or added, a link added, a node created, copied from a sibling or "
+        "deleted) and gives its update, written with made-up IRIs and values, none of them this network's. Use one "
+        "as a base for execute_sparql_update, with the IRIs and values of the nodes you found with "
+        "execute_sparql_query."),
     "execute_sparql_update": (
         "Change the lab's knowledge graph with one SPARQL update: the graph alone changes, no device does "
         "(apply_graph_to_network carries the graph's changes to the devices). The update is checked as a "
@@ -344,7 +346,7 @@ def iri_string_note(strings: list[str], namespace: str) -> str:
     one = len(strings) == 1
     return (f"{', '.join(strings)} {'is a string' if one else 'are strings'} written as a prefixed name, which no "
             f"value of the graph equals or starts with: STR() of a node is its whole IRI (\"{namespace}...\"), and a "
-            "label is a name on the device. Compare the node itself (`?x = :Device_firewall`, `?x a :Device`) or its "
+            "label is a name on the device. Compare the node itself (`?x = :Device_node1`, `?x a :Device`) or its "
             "rdfs:label.")
 
 
@@ -490,7 +492,7 @@ def retrieved_text(examples: list[dict[str, Any]], classes: list[dict[str, Any]]
     """The retrieval's message, sorted by score as sparql-llm sorts it and written by its `format_docs`."""
     docs = sorted([*examples, *classes], key=lambda doc: doc.get("_relevance_score") or 0.0, reverse=True)
     return ("Documents retrieved for this task before your first turn (query examples, with the question each answers "
-            "and its query, and classes schemas in ShEx) that will help you query the graph:\n"
+            "and its query, their names and values are made up, none of them this network's, and classes schemas in ShEx) that will help you query the graph:\n"
             + format_docs(docs))
 
 
@@ -498,7 +500,8 @@ def updates_text(catalog: list[tuple[str, str]]) -> str:
     """What the retrieval adds where the model changes the graph: every update example, by the change it makes. None
     is given in full: the intent does not say the fault, so those closest to it were the same whatever the fault
     (VyOS forwarding first), and the model took them for its repair."""
-    return ("Every update example, by the change it makes (search_sparql_update_examples gives its update):\n"
+    return ("Every update example, by the change it makes (search_sparql_update_examples gives its update; "
+            "their names and values are made up, none of them this network's):\n"
             + "\n".join(f"- {name}: {change}" for name, change in catalog))
 
 
@@ -1500,7 +1503,17 @@ class KGSparqlFullAgent(KGFullContextAgent):
     #: twice. The prompt and the answers have it apply only once it believes the repair done. The record's
     #: `graph_apply.one_shot` is replaced by `graph_apply.applications`, `scenario_graphs.applied` is a list, and each
     #: of `graph_writes.edits` names its round.
-    version = "4.0.0"
+    #: 4.1.0 (2026-12-18, Hugo): the query and update examples are written with made-up names and values (node1, the
+    #: documentation prefixes 192.0.2.0/24 and 198.51.100.0/24, VLAN 999, ZONE-A, POLICY-A), and every text that gives
+    #: them says so (the tools' descriptions, the retrieval's message, the list of the update examples, the prompt).
+    #: The update examples are 9 forms of a change (a value replaced or added, a link added, a node created, copied or
+    #: deleted), where they were 26 repairs of the bench's faults written on campus_small; the query examples that
+    #: looked for a fault (a port down, a blackhole, a next hop no interface holds, a drop rule, a hook, a detached
+    #: ruleset) are gone, the others are kept with made-up values. Until then what the retrieval gave was campus_small's
+    #: healthy values, which campus_medium and campus_large share, and the repair of each fault family. The ids the
+    #: prompt and the answers show as illustrations are made up too (`:Device_node1`, `:L3Interface_node1_eth8_998`,
+    #: `rdfs:label "node1"`), where they named campus_small's firewall and its eth1.100.
+    version = "4.1.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlFullANIAdapter
     #: Every turn's. A model that thinks writes no words beside its calls, and older reads are stubs

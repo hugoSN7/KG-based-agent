@@ -15,6 +15,12 @@
 - [LangChain base agent](langchain_baseline.md): the agent the three SUTs are built on
 - [Diagnosis judge](diagnosis_judge.md): evaluation parameter 13, "LLM found the problem rate"
 
+## Plans
+
+- [Domain specialists for the multi-agent SPARQL subjects](multiagent_specialists_plan.md): five read specialists in
+  place of one reader (stage 1, KG_sparql_full_specialists and KG_sparql_simple_specialists), then graph-path tools,
+  domain writers and parallel requests (stages 2 to 4, planned)
+
 ## Validation records
 
 - [SME-small restore workflow, 2026-08-11](validation/sme_small_restore_workflow_2026-08-11.md)

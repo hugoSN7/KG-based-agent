@@ -84,11 +84,12 @@ WRITER_LAST_TURN = ("This is your last turn for this request: answer it now, in 
 WRITER_NEXT = ("Only the graph changed: no device did. The orchestrator applies the graph to the network once it holds "
                "the whole repair: make the other changes the request asks for, then answer what you changed.")
 READER_DOCUMENTS = ("Documents retrieved for this request (query examples, with the question each answers and its "
-                    "query, and classes schemas in ShEx) that will help you query the graph:")
+                    "query, their names and values are made up, none of them this network's, and classes schemas in ShEx) that will help you query the graph:")
 READER_NO_DOCUMENTS = ("No query examples or classes schemas could be retrieved for this request "
                        "(search_sparql_examples and search_sparql_classes may still answer)")
 WRITER_DOCUMENTS = ("Documents retrieved for this request (update examples, with the change each makes and its update, "
-                    "written with campus_small's IRIs, and classes schemas in ShEx) that will help you write it:")
+                    "written with made-up IRIs and values, none of them this network's, and classes schemas in "
+                    "ShEx) that will help you write it:")
 WRITER_NO_DOCUMENTS = ("No update examples or classes schemas could be retrieved for this request "
                        "(search_sparql_update_examples and search_sparql_classes may still answer)")
 
@@ -499,7 +500,9 @@ class KGSparqlFullMultiAgent(MultiAgentMixin, _full.KGSparqlFullAgent):
     #: orchestrator, which gives the node's IRI as the reader read it (`WRITER_WORDS`), where it told the writer, which
     #: has no query tool, to query it; as full_baseline_multiagent 1.1.0's refusal of a target no node of the lab is
     #: named.
-    version = "1.1.0"
+    #: 1.2.0 (2026-12-18, Hugo): KG_sparql_full 4.1.0's examples, made up and said to be: the reader's and the writer's
+    #: retrieved documents (`READER_DOCUMENTS`, `WRITER_DOCUMENTS`), the writer's prompt, the reader's rule on them.
+    version = "1.2.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlFullMultiAgentANIAdapter
     config_class = KGSparqlFullMultiAgentConfig

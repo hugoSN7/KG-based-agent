@@ -24,7 +24,7 @@ What differs from KG_sparql_full_multiagent is the wording:
 | the reader's and the writer's `# Ontology`: KG_sparql_full's baseV2 in sentences | KG_sparql_simple's card of the eight types (`{BASE_SECTION:Ontology}`) |
 | the reader's `# Reading the graph` and the writer's rules: baseV2's | the simple graph's (`:name` within a device, `:id` for a device, `:next_hop` as a bare address, no inverses) |
 | a write refused for a node the graph does not hold ends "Query the node's IRI first", which the writer reads as sending it back to the orchestrator for the node's IRI (`WRITER_WORDS`, since 1.1.0) | KG_sparql_simple's ends "Query its IRI first", read the same way for the object's IRI |
-| query and update examples, class schemas: KG_sparql_full's | KG_sparql_simple's, written on the simple graph |
+| query and update examples, class schemas: KG_sparql_full's | KG_sparql_simple's, written on the simple graph (made-up names and values since 1.2.0, KG_sparql_simple 4.1.0) |
 | repository `network-kg-sparql-multiagent`, index in `sut/KG_sparql_full_multiagent/data/index` | repository `network-kg-sparql-simple-multiagent`, index in `sut/KG_sparql_simple_multiagent/data/index` |
 | port 8023, variables `KG_SPARQL_FULL_MULTIAGENT_*` | port 8024, variables `KG_SPARQL_SIMPLE_MULTIAGENT_*` |
 

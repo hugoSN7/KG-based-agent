@@ -285,7 +285,10 @@ class KGSparqlSimpleAgent(KGSparqlFullAgent):
     #: 4.0.0 (2026-12-16, Hugo): KG_sparql_full 4.0.0's applications: after one that changed the network, the simple
     #: graph rebuilt from the devices (with the pipeline's it is written from) becomes the model's copy and the next
     #: application's reference, up to `max_applications` an episode, each after an `execute_validation` of the last.
-    version = "4.0.0"
+    #: 4.1.0 (2026-12-18, Hugo): KG_sparql_full 4.1.0's examples, in the simple ontology: made-up names and values,
+    #: said to be made up, 9 forms of a change where there were the repairs of the bench's faults, and no query
+    #: example that looks for a fault. The prompt's illustration of a part's IRI is made up too (`d:node1:ruleset:`).
+    version = "4.1.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGSparqlSimpleANIAdapter
 

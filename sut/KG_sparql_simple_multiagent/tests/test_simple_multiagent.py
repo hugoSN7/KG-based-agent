@@ -140,7 +140,7 @@ def test_each_agent_reads_messages_of_its_own_on_the_simple_graph(tmp_path, stor
     system, state, documents, request = writer.seen[0]
     assert "execute_sparql_query" not in system.content and ":admin_status" in system.content
     assert state.content.startswith(simple_module.graph_header())
-    assert documents.content.startswith(multi.WRITER_DOCUMENTS) and "d:firewall:" in documents.content
+    assert documents.content.startswith(multi.WRITER_DOCUMENTS) and "d:node1:" in documents.content
     assert request.content == f"{multi.REQUEST_LEAD}\n\n{WRITE_REQUEST}"
     kept = json.loads(next(message.content for message in writer.seen[1] if message.type == "tool"))
     assert kept["ok"] is True and kept["next"] == multi.WRITER_NEXT

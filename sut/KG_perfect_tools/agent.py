@@ -295,7 +295,9 @@ class KGPerfectTools(_simple_multi.KGSparqlSimpleMultiAgent):
     #: 1.0.0 (2026-12-21, Hugo): KG_sparql_simple_multiagent 1.1.0 with its reader on a Qwen3.8-27B whatever the run's
     #: model, the orchestrator and the writer on the run's: `qwen/qwen3.8-27b` on OpenRouter, routed to deepinfra/fp8,
     #: coreweave/fp8, then reka/fp8 and no other, asked to think by OpenRouter's `reasoning` field.
-    version = "1.0.0"
+    #: 1.1.0 (2026-12-21): KG_sparql_simple_multiagent 1.2.0's prompts (KG_sparql_simple 4.1.0's made-up examples, said
+    #: to be made up), ported from ibn-agentic-ai-eval's sparql-agent with the examples themselves.
+    version = "1.1.0"
     subject_dir = Path(__file__).resolve().parent
     adapter_class = KGPerfectToolsANIAdapter
     config_class = KGPerfectToolsConfig

@@ -33,7 +33,7 @@ def test_the_catalog_offers_the_repository_as_it_stands():
     assert {item["key"] for item in document["architectures"]} == {
         "full_baseline", "KG_full_context", "KG_simple_context", "KG_sparql_full", "KG_sparql_simple",
         "KG_sparql_full_multiagent", "KG_sparql_simple_multiagent", "full_baseline_multiagent",
-        "KG_perfect_tools"}
+        "KG_perfect_tools", "KG_sparql_full_specialists", "KG_sparql_simple_specialists"}
     smoke = next(item for item in document["experiments"] if item["key"] == "connectivity-smoke")
     assert "disable_interface" in {scenario["name"] for scenario in smoke["scenarios"]}
 

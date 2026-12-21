@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Callable
 
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.collection import Collection
@@ -72,17 +73,31 @@ def _configurable(graph: Graph, term: URIRef) -> bool | None:
     return value.toPython() if isinstance(value, Literal) else None
 
 
-def verbalize(graph: Graph) -> str:
-    """The section's body: the introduction, then a paragraph of subclasses, one of relations, one of inverses."""
+#: Whether a relation's sentence for one pair of classes is kept: (relation, its class, the class or datatype it
+#: links to), each class by its local name, None for any object or any value; and whether its value is a datatype's.
+KeepPair = Callable[[str, "str | None", "str | None", bool], bool]
+#: Whether a sentence about a class is kept: (the class, the class it is a kind of, or None).
+KeepClass = Callable[[str, "str | None"], bool]
+
+
+def verbalize(graph: Graph, *, keep_pair: KeepPair | None = None, keep_class: KeepClass | None = None,
+              intro: str = INTRO) -> str:
+    """The section's body: the introduction, then a paragraph of subclasses, one of relations, one of inverses.
+
+    With `keep_pair` and `keep_class`, only the sentences they keep: the part of the ontology one domain reads
+    (KG_sparql_full_specialists' `domains`). A relation's sentence of facts (functional, configurable, deprecated)
+    stays when one of its pair sentences does, and an inverse's when the relation it is the inverse of does. Without
+    them, the whole section, as the prompt of KG_sparql_full holds it."""
     inverses = {name: stored for name, stored in graph.subject_objects(OWL.inverseOf)
                 if str(name).startswith(NS)}
     subclasses = sorted(((sub, sup) for sub, sup in graph.subject_objects(RDFS.subClassOf)
                          if str(sub).startswith(NS) and str(sup).startswith(NS)),
                         key=lambda pair: (local(pair[0]), local(pair[1])))
-    kinds = [f"{article(local(sub))} {local(sub)} is a kind of {local(sup)}." for sub, sup in subclasses]
+    kinds = [f"{article(local(sub))} {local(sub)} is a kind of {local(sup)}." for sub, sup in subclasses
+             if keep_class is None or keep_class(local(sub), local(sup))]
     for cls in sorted({cls for cls in graph.subjects(CONFIGURABLE, None) if (cls, RDF.type, OWL.Class) in graph},
                       key=local):
-        if _configurable(graph, cls) is False:
+        if _configurable(graph, cls) is False and (keep_class is None or keep_class(local(cls), None)):
             kinds.append(f"No relation of {article(local(cls)).lower()} {local(cls)} is configurable: the device "
                          f"reports it when it is read.")
 
@@ -90,21 +105,30 @@ def verbalize(graph: Graph) -> str:
                   for prop in graph.subjects(RDF.type, kind)
                   if str(prop).startswith(NS) and prop not in inverses}
     relations: list[str] = []
+    kept_relations: set[str] = set()
     for prop in sorted(properties, key=local):
         name = local(prop)
         datatype = (OWL.DatatypeProperty in set(graph.objects(prop, RDF.type))
                     and OWL.ObjectProperty not in set(graph.objects(prop, RDF.type)))
         domains = _classes(graph, prop, RDFS.domain) or [None]
         ranges = _classes(graph, prop, RDFS.range) or [None]
+        pairs = 0
         for domain in domains:
             subject = f"{article(local(domain))} {local(domain)}" if domain is not None else "Any object"
             for rng in ranges:
+                if keep_pair is not None and not keep_pair(name, local(domain) if domain is not None else None,
+                                                           local(rng) if rng is not None else None, datatype):
+                    continue
+                pairs += 1
                 if datatype:
                     value = VALUES.get(rng, f"a {local(rng)} value") if rng is not None else "a value"
                     relations.append(f"{subject} can hold {value} through the relation {name}.")
                 else:
                     target = f"{article(local(rng)).lower()} {local(rng)}" if rng is not None else "any object"
                     relations.append(f"{subject} can be linked to {target} by the relation {name}.")
+        if not pairs:
+            continue
+        kept_relations.add(name)
         facts = []
         if (prop, RDF.type, OWL.FunctionalProperty) in graph:
             facts.append("has one value per object")
@@ -118,8 +142,9 @@ def verbalize(graph: Graph) -> str:
 
     named = [f"The relation {local(name)} is the inverse of {local(stored)}: the graph never stores it."
              for name, stored in sorted(inverses.items(), key=lambda item: local(item[0]))
-             if str(stored).startswith(NS)]
-    return "\n\n".join([INTRO, "\n".join(kinds), "\n".join(relations), "\n".join(named)])
+             if str(stored).startswith(NS) and local(stored) in kept_relations]
+    return "\n\n".join(part for part in [intro, "\n".join(kinds), "\n".join(relations), "\n".join(named)]
+                       if part or keep_pair is None)
 
 
 def section(path: Path = ONTOLOGY) -> str:

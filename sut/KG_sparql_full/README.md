@@ -89,7 +89,9 @@ EOS has no routing-table parser: an Arista switch's routing table is in no graph
    Since 3.2.0 no update example is given in full here, only their list, one line each. The intent does not say what
    the fault is: the three closest to it were the same in every episode, VyOS forwarding first, and a model wrote
    that one about ten times on a firewall that already forwarded. The model searches them
-   (`search_sparql_update_examples`) once it has found the fault.
+   (`search_sparql_update_examples`) once it has found the fault. Since 4.1.0 the message, the list and the tools'
+   descriptions say that the examples' names and values are made up, none of them this network's (see
+   [The documents](#the-documents)).
 3. **Validate, then query.** Since 3.2.0 the prompt has the model call `execute_validation` before its first query:
    `lab_connectivity` names no endpoint, and the pairs that fail are said nowhere else. It takes about 55 s on
    campus_small, on the episode's budget. Nothing enforces it.
@@ -275,31 +277,42 @@ names in the update.
 
 ## The documents
 
-- [examples/network_examples.ttl](examples/network_examples.ttl): 44 queries in sparql-llm's SHACL form
+- [examples/network_examples.ttl](examples/network_examples.ttl): 37 queries in sparql-llm's SHACL form
   (`sh:SPARQLExecutable`, `rdfs:comment`, then `sh:select`, `sh:ask` or `spex:describe`), written by Claude for Hugo
-  to review, in baseV2's terms since 2026-12-08. 38 SELECTs cover the inventory (the devices and the inventory's
+  to review, in baseV2's terms since 2026-12-08. 32 SELECTs cover the inventory (the devices and the inventory's
   endpoints, and where an endpoint is attached), interfaces and cables, VLANs and port modes, addresses and subnets,
-  VRFs and routes, ARP and MAC tables, zones, zone pairs and hooks, rulesets and their rules, NAT, DHCP and DNS, QoS
-  and MLAG. 3 ASKs answer yes or no (does an interface hold an address, is an interface down, are two devices
-  cabled), and 3 DESCRIBEs give a node, the L3 interfaces of a device and a subnet with its interfaces in Turtle;
-  GraphDB's DESCRIBE gives the triples where the node is the object as well as those where it is the subject. Each
-  passes the check and runs on campus_small's healthy graph, in rdflib and on GraphDB; seven SELECTs find nothing
-  there (no interface down, no discard route, no blocking rule, no detached ruleset, no hook, no MLAG), and the ASK
-  on interfaces down answers false. Those on what campus_small has not follow the mappings that write it.
+  VRFs and routes, ARP and MAC tables, zones and zone pairs, rulesets and their rules, NAT, DHCP and DNS, QoS and
+  MLAG. 2 ASKs answer yes or no (does an interface hold an address, are two devices cabled), and 3 DESCRIBEs give a
+  node, the L3 interfaces of a device and a subnet with its interfaces in Turtle; GraphDB's DESCRIBE gives the triples
+  where the node is the object as well as those where it is the subject.
+  Since 4.1.0 (2026-12-18, Hugo) their names and values are made up and name no lab: the devices node1 and node2, the
+  host host1, the documentation prefixes 192.0.2.0/24 and 198.51.100.0/24, VLAN 999, POLICY-A. Every text that gives
+  them to the model says so. Until then they were campus_small's, whose addresses, routes, segments, QoS and zone
+  policies campus_medium and campus_large hold as well, and seven of them were the queries that find a fault of the
+  bench (an interface down, twice, a discard route, a next hop no interface holds, a blocking rule, a hook, a
+  detached ruleset): those seven are gone. `tests/test_kg_sparql_full.py` checks each as written (the check, and no
+  node, address or zone of any topology of the bench, `tests/fictional.py`), then runs it on campus_small's healthy
+  graph with campus_small's names and values in place of the made-up ones (`fictional.instantiate`), in rdflib and on
+  GraphDB: each finds something there but the two on MLAG, which campus_small has not, and which follow the mappings
+  that write it.
 - One ShEx shape per class (44 classes), from a VoID description [sparql.py](sparql.py) writes: the `rdfs:domain`
   and `rdfs:range` of [the ontology](ontology/ontologyMultiLayers.ttl), `owl:unionOf` unfolded and superclasses
   inherited, the named inverses left out, merged with what campus_small's healthy graph holds. A label and a
   `:factKind` are claimed for a class the healthy graph has no node of only: one it has nodes of carries what they
   carry, so `?policy a :ZonePairPolicy ; rdfs:label ?name` is a warning (no ZonePairPolicy, no MACTableEntry has a
   label). A query is checked against that, and against what the last build holds.
-- [examples/network_update_examples.ttl](examples/network_update_examples.ttl): 26 updates
-  (`sh:SPARQLUpdateExecutable`, `sh:update`), one per kind of repair the scenarios' faults call for. They cover routes
-  (next hop, discard, a deleted route created again), an interface's admin status, address and MTU, VyOS
-  forwarding (its two facts in one update), VLAN membership, zones, rulesets and rules, DHCP options and
-  reservations, a shaping rate, and copying a sibling node with `INSERT … WHERE`. Each is written with
-  campus_small's IRIs. `tests/test_update_examples.py` checks that each one repairs its fault and passes every
-  check; `tests/test_graph_compile.py` checks that it compiles to the native repair and its rollback, against device
-  records that show the same fault.
+- [examples/network_update_examples.ttl](examples/network_update_examples.ttl): 9 updates
+  (`sh:SPARQLUpdateExecutable`, `sh:update`), one per form of a change: a value replaced (a value matched in the
+  WHERE, whatever it is), two values replaced in one update, a value added to a predicate that holds several, a link
+  added, a node created complete as its siblings are, a node deleted, a node created linked to the node it belongs
+  to, a node copied from a sibling (`INSERT … WHERE`), a linked node deleted. Their names and values are made up, as
+  the query examples' are. Until 4.1.0 (2026-12-18, Hugo) they were 26 repairs, one per kind of repair the
+  scenarios' faults call for, written with campus_small's IRIs: what the retrieval gave was the repair of each fault
+  family. `tests/test_update_examples.py` checks each as written (the check of an update, no lab term), then, with
+  campus_small's names and values in place of the made-up ones, run on the graph with the fault it then repairs
+  (`INSTANCES`), that it passes every check of a write and gives back the healthy graph. The bench's faults stay
+  there (`FAULTS`): `tests/test_graph_compile.py` checks that each compiles, from the graph the fault leaves to the
+  healthy graph, to the native repair and its rollback, against device records that show the same fault.
   `search_sparql_update_examples` searches them alone; a one-line catalogue of every update is in the message before
   the first turn.
 

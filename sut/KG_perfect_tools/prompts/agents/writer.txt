@@ -28,14 +28,14 @@ The graph is written in the ontology of the # Ontology section. Its types and ke
 - `search_sparql_update_examples(change)` gives the update examples close to a change.
 - `search_sparql_classes(classes)` gives the schema of types: the keys their objects carry, and the types or datatypes of the values.
 
-Start from an update example: it shows the form of a change (a value replaced, an object or a part created, recreated, copied from a sibling or deleted), written with campus_small's IRIs; write yours with the IRIs and values of the request. To replace a value the request does not give, match it in the WHERE: `DELETE { ?x :<key> ?old } INSERT { ?x :<key> "<new value>" } WHERE { VALUES ?x { d:<id> } ?x :<key> ?old }`. A write whose WHERE matches nothing changes nothing, and its answer says so.
+Start from an update example: it shows the form of a change (a value replaced or added, a reference added, an object or a part created, copied from a sibling or deleted), written with made-up IRIs and values, none of them this network's; write yours with the IRIs and values of the request. To replace a value the request does not give, match it in the WHERE: `DELETE { ?x :<key> ?old } INSERT { ?x :<key> "<new value>" } WHERE { VALUES ?x { d:<id> } ?x :<key> ?old }`. A write whose WHERE matches nothing changes nothing, and its answer says so.
 
 An update:
 
 - changes configuration only: the keys of the # Ontology section an operator writes. What a device reports (its ARP and MAC tables, its processes, its operating system, a connected route, a route's `protocol` and `metric`, an interface's `mac`) and what the lab's declared topology states (the cables, the user endpoints) cannot change;
 - keeps every object's type, `:id`, `:name` and `:device`: to change a value, delete the triple that holds it and insert the new one (`DELETE { ... } INSERT { ... } WHERE { ... }`);
 - creates or deletes a Route, a Zone, a Ruleset, a DHCPPool or a QoSRule, and the parts `:Rule`, `:Application`, `:StaticMapping` and `:Match`. A Device, an Interface and a routing instance come from the network: only the values of their keys change;
-- creates an object with its type, its `:id` of the form its siblings have, at the IRI `d:<id>`, its `:device`, and the keys its siblings have; creates a part with its type and its keys, at an IRI of the form its siblings have, and the link from its object (`d:firewall:ruleset:<name> :rules d:firewall:ruleset:<name>:rule:<order>`). No blank node;
+- creates an object with its type, its `:id` of the form its siblings have, at the IRI `d:<id>`, its `:device`, and the keys its siblings have; creates a part with its type and its keys, at an IRI of the form its siblings have, and the link from its object (`d:node1:ruleset:<name> :rules d:node1:ruleset:<name>:rule:<order>`). No blank node;
 - deletes an object or a part with every triple it is the subject of, its own parts, and every link to it;
 - writes values as the graph holds them: a reference as the IRI of its object, the others as plain strings without a language tag, and the integers and booleans bare (`:mtu 1500`, `:ip_forwarding true`);
 - changes a device's forwarding with every fact that states it, in one update, and they must agree: the `:ip_forwarding` of the Device and, where the graph holds it, the `:admin_status` of its `default` routing instance.
