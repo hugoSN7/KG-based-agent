@@ -6,11 +6,12 @@ from ipaddress import ip_interface
 from pathlib import Path
 from typing import Any
 
-from benchmarks.testbeds import campus_vlan
+from benchmarks.testbeds import campus_dmz, campus_vlan
 from benchmarks.testbeds.campus_fabric import fabric_commands, startup_reset_commands, vlan_name
 from scenarios.access import CompiledScenarioInstance
 from scenarios.compiler.compiler import (
     CHANGE_REQUEST_OPERATIONS,
+    DMZ_SERVICE_OPERATION,
     SWITCH_COMMISSIONING_OPERATION,
     VLAN_ROLLOUT_OPERATION,
 )
@@ -400,6 +401,8 @@ class CompiledContainerLabTopology:
             return self._render_switch_commissioning(bindings, restore=True)
         if operation_name == VLAN_ROLLOUT_OPERATION:
             return self._render_vlan_rollout(bindings, restore=True)
+        if operation_name == DMZ_SERVICE_OPERATION:
+            return self._render_dmz_service(bindings, restore=True)
         if operation_name in _VLAN_OPERATIONS:
             node = self.topology.nodes.get(str(bindings["target"]))
             if not node:
@@ -496,6 +499,8 @@ class CompiledContainerLabTopology:
             return self._render_switch_commissioning(bindings)
         if operation_name == VLAN_ROLLOUT_OPERATION:
             return self._render_vlan_rollout(bindings)
+        if operation_name == DMZ_SERVICE_OPERATION:
+            return self._render_dmz_service(bindings)
         if operation_name in _VLAN_OPERATIONS:
             return self._render_vlan_operation(node, operation, bindings)
         if operation_name == "set_forwarded_traffic_policy":
@@ -731,6 +736,33 @@ class CompiledContainerLabTopology:
             if self.topology.nodes.get(str(endpoint), {}).get("address_assignment") == "dhcp":
                 commands.append(StateCommand(str(endpoint), "shell", dhcp_renew_shell()))
         return commands
+
+    def _render_dmz_service(
+        self,
+        bindings: dict[str, Any],
+        *,
+        restore: bool = False,
+    ) -> list[StateCommand]:
+        """A new DMZ server taken out of service on the firewall, or back in service.
+
+        The fault takes off, in one commit, what serves the server
+        (`campus_dmz.withdraw_commands`): the port it is cabled to leaves its zone, the rules
+        that open its service go, then the port's address. The server itself is untouched,
+        as the server team left it: its address, its route toward a gateway that no longer
+        answers, its daemon; so is its DMZ record, which no subject could write back (the
+        ANI's Linux grammar is ip and tc alone). What the design prepared stays: the port's
+        description, the address group, the rulesets and the zone pairs that apply them.
+        The restore writes the firewall side back as the reference state has it
+        (`campus_dmz.restore_commands`, which the healthy-state generator renders it with).
+        """
+        document = self.document["topology"]
+        server = str(bindings["server"])
+        render = campus_dmz.restore_commands if restore else campus_dmz.withdraw_commands
+        try:
+            lines = render(document, server)
+        except (KeyError, ValueError) as exc:
+            raise UnsupportedScenarioError(f"DMZ service commissioning of {server}: {exc}") from exc
+        return [StateCommand(line["target"], line["mode"], line["command"]) for line in lines]
 
     @staticmethod
     def _bridge_domain_membership(bindings: dict[str, Any], bridge_domain: str) -> str:

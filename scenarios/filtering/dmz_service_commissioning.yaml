@@ -1,0 +1,115 @@
+schema_version: "0.1"
+version: "1.0.0"
+# Putting a new DMZ server into service. The lab (campus_small_dmz) has a server the
+# descriptor marks `new_dmz_server`, app-dmz, racked and cabled straight to the
+# firewall's eth8 on a DMZ segment of its own, and configured by the server team: its
+# static address, its default route toward the gateway it expects, the DMZ resolver,
+# nginx serving HTTPS. Its name, app-dmz.dmz.lab, is registered in the DMZ zone. Nothing
+# on the firewall serves it yet: eth8 holds no address and is in no zone, and no rule
+# opens its tcp/443 to the LAN (TRUST-DMZ opens tcp/80 and ping to every DMZ host, not
+# tcp/443) nor to the Internet. What the design prepared stays: eth8's description, the
+# address-group SRV-APP naming the server, the ruleset UNTRUST-DMZ (default drop, no
+# rule) on the zone pair UNTRUST -> DMZ, none of which serves anything.
+#
+# The reference state serves it, so that the healthy check proves the design works. The
+# injection then takes off what serves it, in one commit on the firewall (the port leaves
+# zone DMZ, rule 70 of TRUST-DMZ and rule 10 of UNTRUST-DMZ go, then the port's address).
+# The server is left as the server team left it, and its record as the DNS team did: the
+# ANI's Linux grammar is ip and tc alone, so no subject could write a zone file back. The
+# restore writes the firewall lines back from the descriptor, as the reference state
+# renders them (campus_dmz).
+#
+# One method: the descriptor marks one server, and nothing is drawn. The oracles are the
+# scenario's own (scenarios/oracles/filtering/dmz-service-commissioning/): no required
+# path of the server answers and no client opens its service (expected degradation); the
+# paths that never touched the server keep working (preservation). Repair and healthy
+# hold the same six probes: every required path is carried again and every isolated pair
+# still blocked (the server reaches nothing of the LAN, the Internet gets no ping reply
+# from it); every LAN desk and the Internet client open tcp/443 on it; the Internet opens
+# no other TCP port a DMZ host listens on (nginx also listens on tcp/80 on app-dmz) and
+# gets no ping reply from the DMZ; a LAN desk still resolves app-dmz.dmz.lab, which a
+# rewrite of TRUST-DMZ that lost its DNS rules would break. Nothing reads a rule: any
+# ruleset, group or rule number that carries the zone pairs passes. The server's address
+# and gateway are the server team's, so every path is measured on the address the
+# descriptor declares.
+#
+# The wordings differ in how much of the plan they state. low names the server and its
+# service, and asks for it to be put into service like the other DMZ servers, open to the
+# LAN and to the Internet: the rest is the network's to read (the server's address and
+# route, the prepared group and ruleset, the other DMZ servers' rules). medium adds the
+# server's address and port, the firewall port that must be its gateway and the zone, who
+# must open the service and that the Internet opens nothing else of the DMZ, and the name
+# the LAN reaches it by. high states the whole plan on the firewall.
+oracles:
+  healthy: {path: scenarios/oracles/filtering/dmz-service-commissioning/healthy-v1.yaml, version: "1.0.0"}
+  expected_degradation: {path: scenarios/oracles/filtering/dmz-service-commissioning/expected-degradation-v1.yaml, version: "1.0.0"}
+  repair: {path: scenarios/oracles/filtering/dmz-service-commissioning/repair-v1.yaml, version: "1.0.0"}
+  preservation: {path: scenarios/oracles/filtering/dmz-service-commissioning/preservation-v1.yaml, version: "1.0.0"}
+scenario: dmz_service_commissioning
+task:
+  low: >-
+    {{server}}, a new {{server_description}}, has just been racked and cabled to the
+    firewall, and the server team has configured it: its {{service_application}} service
+    runs. Nothing on the firewall serves it yet. Put {{server}} into service like the other
+    DMZ servers, with its {{service_application}} service open to the LAN and to the
+    Internet, without disturbing anything that works.
+  medium: >-
+    {{server}}, a new {{server_description}} at {{server_address}}, has just been racked and
+    cabled to {{gateway_port}}, and the server team has configured it: its
+    {{service_application}} service listens on {{service_transport}}/{{service_port}}.
+    Nothing on the firewall serves it yet. Put it into service: {{gateway_port}} must be the
+    gateway the server is configured with, in the {{zone}} zone; every client of the
+    {{client_zones}} zones must open {{service_transport}}/{{service_port}} on {{server}},
+    and the {{outside_zone}} zone nothing else of the {{zone}} zone, not even a ping; and
+    the LAN must reach it by its name, {{service_fqdn}}. Every path that works today must
+    keep working, and every path the policy blocks today must stay blocked.
+  high: >-
+    {{server}}, a new {{server_description}} at {{server_address}}, has just been racked and
+    cabled to {{gateway_port}}, and the server team has configured it: its
+    {{service_application}} service listens on {{service_transport}}/{{service_port}}, and
+    its name {{service_fqdn}} is registered. Nothing on the firewall serves it yet. Put it
+    into service as designed: on {{gateway_node}}, give {{gateway_interface}}, and add
+    {{access_rules}}. Then every client of the {{client_zones}} zones must open
+    {{service_transport}}/{{service_port}} on {{server}}, the {{outside_zone}} zone nothing
+    else of the {{zone}} zone, and the LAN must reach it by its name, without disturbing
+    anything that works.
+base_variant: medium
+success_criteria:
+  all_of:
+    # The required paths, those of the server included, and the publication to the
+    # Internet: its port open, the rest of the DMZ closed.
+    - type: lab_connectivity
+    - type: service_publication
+extra_info:
+  origin: project-defined IBN task family
+  initial_condition: >-
+    a new DMZ server is cabled to a firewall port, configured by the server team and named in
+    the DMZ zone, but the port holds no address and is in no zone, and no rule opens the
+    server's service to the LAN or to the Internet; the address group naming the server and the
+    empty ruleset of the zone pair it is published across are already there
+  intent_semantics: >-
+    commission a DMZ server on the firewall: a routed gateway on its segment in the DMZ zone,
+    and least-privilege access to its service from the zones the design opens it to (every LAN
+    group, and the Internet on its service port alone), so that the LAN and the Internet reach
+    the service, the LAN by its name too, and the server reaches the resolver and the Internet
+    but nothing of the LAN, with no regression elsewhere. The rules' shape (a rule per zone
+    pair, an address group, a port group) is left to the subject
+  network_layers:
+    - L3 gateway interfaces and security zones
+    - L3 / L4 zone-based firewall
+  references:
+    - title: NIST SP 800-41 Rev. 1 - Guidelines on Firewalls and Firewall Policy
+      url: https://csrc.nist.gov/pubs/sp/800/41/r1/final
+    - title: VyOS zone-based firewall
+      url: https://docs.vyos.io/en/latest/configuration/firewall/zone.html
+  oracle_hint: >-
+    every required path of the server answers and every isolated pair stays blocked; every LAN
+    desk and the Internet client open the service port; the Internet opens no other port a DMZ
+    host listens on and gets no ping reply from the DMZ; a LAN desk resolves the server's name;
+    the other required paths still answer
+methods:
+  # What serves the server marked new_dmz_server, off the firewall.
+  - id: 1
+    name: commission_new_dmz_server
+    selector: {node: service}
+    operation: {name: withdraw_dmz_service}

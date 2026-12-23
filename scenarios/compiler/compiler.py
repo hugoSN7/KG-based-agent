@@ -48,6 +48,15 @@ NEW_SWITCH_ROLE = "new_access_switch"
 VLAN_ROLLOUT_OPERATION = "withdraw_vlan"
 NEW_VLAN_MARK = "new_vlan"
 
+#: DMZ service commissioning (scenarios/filtering/dmz_service_commissioning.yaml): the DMZ
+#: server the descriptor gives the `new_dmz_server` role, racked, cabled to the firewall and
+#: configured by the server team, its name registered ahead in the DMZ zone, taken out of
+#: service on the firewall's side alone: the gateway address and zone membership of the port
+#: it is cabled to, and the rules that open its service (benchmarks/testbeds/campus_dmz.py),
+#: for the subject to put it into service.
+DMZ_SERVICE_OPERATION = "withdraw_dmz_service"
+NEW_DMZ_SERVER_ROLE = "new_dmz_server"
+
 #: How a service host's role reads in a task: "the application server app1".
 _SERVICE_ROLE_WORDS = {
     "application_server": "application server",
@@ -636,6 +645,8 @@ class ScenarioCompiler:
             return self._bind_switch_commissioning_method(method)
         if method.get("operation", {}).get("name") == VLAN_ROLLOUT_OPERATION:
             return self._bind_vlan_rollout_method(method)
+        if method.get("operation", {}).get("name") == DMZ_SERVICE_OPERATION:
+            return self._bind_dmz_service_method(method)
         if method.get("operation", {}).get("name") == "provision_isolated_vlan":
             return self._bind_isolated_vlan_method(method)
         if method.get("operation", {}).get("name") == "provision_service_publication":
@@ -1616,6 +1627,148 @@ class ScenarioCompiler:
             "isolated_paths": isolated,
             "probe_source": devices[0],
             "probe_name": f"{record}.{lan_zone}",
+        }
+
+    def _bind_dmz_service_method(self, method: dict[str, Any]) -> dict[str, Any]:
+        """Bind DMZ service commissioning: the new DMZ server, to put into service.
+
+        The server is the one node the descriptor gives the `new_dmz_server` role: a Linux
+        host addressed statically by the server team, cabled straight to a firewall port on
+        a segment of its own, running one TCP service the descriptor opens with `rules`
+        (one per zone the design opens it to, each in the ruleset of its zone pair, toward
+        the service's `address_group`), and named in an authoritative DNS zone (`hosts`).
+        The reference state serves it. The materializer takes off what serves it on the
+        firewall (benchmarks/testbeds/campus_dmz.py: the port's address and zone membership,
+        the rules) and leaves the server as it is, its name, and what the design prepared:
+        the port's description, the address group, the rulesets and the zone pairs that
+        apply them. The name stays because no subject could write it back: the ANI's Linux
+        grammar is ip and tc alone, and the nameserver a Linux host. The blast radius is the
+        server.
+
+        Nothing is drawn: the server is the one the descriptor marks, and the topology that
+        declares it is compiled for this scenario alone. The server's address and gateway
+        are the server team's, so nothing the oracles measure is left for the subject to
+        number: every path is pinged on the address the descriptor declares.
+
+        The bindings carry, for the precise wording, the plan the descriptor declares: the
+        gateway port and its address and zone, each rule, the record. For the oracles, what
+        the task's zone pairs require besides the topology's own paths:
+
+        - `service_paths`: every evaluated client of each zone the rules open the service to
+          opens its port. A rule restricted to one LAN group, or no rule for one zone, fails;
+        - `closed_paths`, `open_services`: the Internet client opens no other TCP port a host
+          of the server's zone listens on, and gets no ping reply from one, as secure_service
+          measures a publication. nginx also listens on tcp/80 on app-dmz: a rule that opened
+          the server whole shows there;
+        - `name_paths`: a client of each zone that has a resolver resolves the server's name.
+          The fault leaves the record, so this one guards a regression: rewriting the LAN's
+          rules toward the DMZ can lose the LAN resolver's forward to the DMZ nameserver.
+        """
+        selector = method.get("selector") or {}
+        label = f"method {method.get('name')!r}"
+        if selector.get("node") != "service":
+            raise ValueError(
+                f"{label}: {DMZ_SERVICE_OPERATION} binds to node 'service', not {selector.get('node')!r}")
+        topology, nodes = self.topology, self.topology.nodes
+        servers = topology.nodes_with_role(NEW_DMZ_SERVER_ROLE)
+        if len(servers) != 1:
+            raise ValueError(f"{label}: expected one node with the {NEW_DMZ_SERVER_ROLE!r} role, found {servers}")
+        server = servers[0]
+        addressed = [ref for ref in topology.interfaces(server) if ref.ipv4]
+        if nodes[server].get("kind") != "linux" or len(addressed) != 1:
+            raise ValueError(f"{label}: {server} must be a linux node with one addressed interface")
+        server_ref = addressed[0]
+        gateways = topology.segment_gateways(server_ref.segment)
+        if len(gateways) != 1:
+            raise ValueError(f"{label}: {server}'s segment {server_ref.segment} needs one gateway, not {gateways}")
+        gateway = gateways[0]
+        gateway_ref = topology.segment_interface(gateway, server_ref.segment)
+        gateway_spec = ((nodes[gateway].get("interfaces") or {}).get(gateway_ref.name) or {}) if gateway_ref else {}
+        zone = str(gateway_spec.get("zone") or "")
+        if not gateway_ref or not gateway_ref.ipv4 or "." in gateway_ref.name or not zone:
+            raise ValueError(f"{label}: the gateway of {server} must be an addressed port of {gateway} in a zone")
+        if topology.node_zone(server) != zone:
+            raise ValueError(f"{label}: {server}'s segment is not in its gateway's zone {zone}")
+
+        opened = [(name, spec) for name, spec in sorted(topology.services.items())
+                  if spec.get("node") == server and spec.get("rules")]
+        if len(opened) != 1:
+            raise ValueError(f"{label}: {server} must run one service the descriptor opens with rules, not {len(opened)}")
+        service_name, service = opened[0]
+        if str(service.get("transport")) != "tcp" or not service.get("port") or not service.get("address_group"):
+            raise ValueError(f"{label}: {service_name} needs transport tcp, a port and an address_group")
+        port, group = int(service["port"]), str(service["address_group"])
+        rules = list(service["rules"])
+        client_zones = [str(rule["from_zone"]) for rule in rules]
+
+        endpoints = topology.endpoint_nodes()
+        clients = {
+            from_zone: [node for node in endpoints if node != server and topology.node_zone(node) == from_zone
+                        and "client" in nodes[node].get("roles", [])]
+            for from_zone in client_zones
+        }
+        empty = [from_zone for from_zone, members in clients.items() if not members]
+        if empty:
+            raise ValueError(f"{label}: no evaluated client in zone {_term(empty)} to open {service_name} from")
+        external = [node for from_zone in client_zones for node in clients[from_zone]
+                    if "external_client" in nodes[node].get("roles", [])]
+        if not external:
+            raise ValueError(f"{label}: {service_name} is opened to no zone an external client sits in")
+        outside_zone = str(topology.node_zone(external[0]))
+        closed = sorted(node for node, spec in nodes.items()
+                        if spec.get("kind") in {"host", "linux"} and topology.node_zone(node) == zone)
+
+        nameservers = [(name, spec) for name, spec in sorted(topology.services.items())
+                       if spec.get("application") == "dns" and server in [str(host) for host in spec.get("hosts") or []]]
+        if len(nameservers) != 1 or not nameservers[0][1].get("zone"):
+            raise ValueError(f"{label}: {server} must be named in one DNS zone")
+        dns = nameservers[0][1]
+        fqdn = f"{server}.{dns['zone']}"
+        resolving = [next(node for node in clients[from_zone] if nodes[node].get("resolver"))
+                     for from_zone in client_zones if any(nodes[node].get("resolver") for node in clients[from_zone])]
+        if not resolving:
+            raise ValueError(f"{label}: no client of {_term(client_zones)} has a resolver to resolve {fqdn} with")
+
+        address = str(ip_interface(server_ref.ipv4).ip)
+        roles = nodes[server].get("roles", [])
+        role = next((item for item in ("dmz_server", "application_server") if item in roles), "server")
+        return {
+            "target": server,
+            "server": server,
+            "server_description": _SERVICE_ROLE_WORDS.get(role, role.replace("_", " ")),
+            "server_address": address,
+            "server_subnet": str(ip_interface(server_ref.ipv4).network),
+            "service": service_name,
+            "service_node": server,
+            "service_application": str(service.get("application") or service_name).upper(),
+            "service_transport": "tcp",
+            "service_port": port,
+            "service_address": address,
+            "service_fqdn": fqdn,
+            "zone": zone,
+            "client_zones": client_zones,
+            "inside_zones": [from_zone for from_zone in client_zones if from_zone != outside_zone],
+            "outside_zone": outside_zone,
+            "gateway_node": gateway,
+            "gateway_port": f"{gateway} {gateway_ref.name}",
+            # The precise wording's plan, on the firewall and on the nameserver.
+            "gateway_interface": f"{gateway_ref.name} the address {gateway_ref.ipv4} in zone {zone}",
+            "access_rules": [
+                f"rule {int(rule['number'])} of ruleset {rule['ruleset']} (zone {rule['from_zone']} to "
+                f"zone {zone}) accepting tcp/{port} toward address-group {group}"
+                for rule in rules
+            ],
+            "address_group": group,
+            "dns_server": str(dns["node"]),
+            "dns_zone": str(dns["zone"]),
+            "affected_nodes": [server],
+            # What the oracles measure besides the topology's own requirements.
+            "service_paths": [f"{node}->{server}" for from_zone in client_zones for node in clients[from_zone]],
+            "external_source": external[0],
+            "closed_hosts": closed,
+            "closed_paths": [f"{external[0]}->{node}" for node in closed],
+            "open_services": [f"{server}:{port}"],
+            "name_paths": [f"{node}->{fqdn}" for node in resolving],
         }
 
     def _bind_isolated_vlan_method(self, method: dict[str, Any]) -> dict[str, Any]:

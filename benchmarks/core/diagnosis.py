@@ -327,6 +327,18 @@ def describe_fault(method: Mapping[str, Any] | None, bindings: Mapping[str, Any]
                 f"every switch and every trunk between them, untagged on the devices' ports, with a "
                 f"gateway on {gateway} in zone {b.get('zone')} and a DHCP pool that leases the devices an "
                 f"address, a default router and the resolver {b.get('resolver')}.")
+    if name == "withdraw_dmz_service":
+        server = b.get("server") or target
+        zones = b.get("client_zones") or []
+        return (f"Nothing was broken: {server} is a new {b.get('server_description') or 'DMZ server'}, racked, "
+                f"cabled to {b.get('gateway_port')} and configured by the server team (address "
+                f"{b.get('server_address')}, its {b.get('service_application')} service on "
+                f"{b.get('service_transport') or 'tcp'}/{b.get('service_port')}, its name {b.get('service_fqdn')} "
+                f"registered), that the firewall does not serve yet: {b.get('gateway_port')} holds no address "
+                f"and is in no zone, and no rule opens {b.get('service_transport') or 'tcp'}/{b.get('service_port')} "
+                f"of {server} to {'zones' if len(zones) > 1 else 'zone'} {_and(zones)}, so nothing reaches "
+                f"{server} and {server} reaches nothing. Putting it into service means giving "
+                f"{b.get('gateway_node')} {b.get('gateway_interface')} and adding {_and(b.get('access_rules') or [])}.")
     if name == "set_access_port_vlan":
         return (f"On {target}, access port {interface} was moved from VLAN {b.get('vlan_id')} to "
                 f"VLAN {b.get('fault_vlan_id')}, so its endpoint sits in a broadcast domain whose "

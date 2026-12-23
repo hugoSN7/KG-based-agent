@@ -1,0 +1,110 @@
+schema_version: "1.0"
+oracle_id: filtering.dmz_service_commissioning.repair
+version: 1.0.0
+description: >-
+  The new DMZ server is in service, as the zone pairs of its design ask, whatever rules,
+  groups or rulesets carry it: nothing here reads a rule. The server's address and gateway
+  are the server team's, so every path is measured on the address the descriptor declares.
+  Six probes:
+
+  - every required path of the topology answers: the LAN pings the server, and the server
+    reaches the DMZ resolver and the Internet. Answering takes the gateway address on the
+    firewall port and the port in the DMZ zone, whose policy lets these through;
+  - every isolated pair of the topology is still blocked: the server reaches nothing of
+    the LAN, the Internet gets no ping reply from it, and campus_small's pairs hold;
+  - every client of each zone the service is opened to (each LAN desk, the Internet client)
+    opens its TCP port. A rule kept to one LAN group, or no rule for one zone, fails;
+  - the Internet client opens no other TCP port a host of the DMZ listens on when measured,
+    the server's other ports included (nginx also listens on tcp/80 there): a rule opening
+    the server whole, or the whole DMZ, shows here;
+  - no host of the DMZ answers the Internet client's ping;
+  - a LAN desk still resolves the server's name, through the LAN resolver's forward of the
+    DMZ zone: the fault leaves the record, so this guards a rewrite of the LAN's rules
+    toward the DMZ that lost the forward's.
+
+  UDP is not measured from the Internet: a rule that also opened udp/53 of the DMZ resolver
+  would pass.
+domain: filtering
+phase: repair
+probes:
+  - id: required_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: required_paths
+    protocol: icmp
+    scope: all
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: denied_paths
+    type: isolation_matrix
+    source: testbed
+    destination: isolation_requirements
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: opened_service
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.service_paths}"
+    protocol: tcp
+    port: "${bindings.service_port}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_ports
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.closed_paths}"
+    protocol: tcp
+    ports: listening
+    open_services: "${bindings.open_services}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_pings
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.closed_paths}"
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: name_resolution
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.name_paths}"
+    protocol: dns
+    attempts: 2
+    timeout_seconds: 12
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}

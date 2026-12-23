@@ -27,9 +27,11 @@ from benchmarks.platforms.containerlab.dhcp_clients import dhcp_renew_shell
 from benchmarks.testbeds import campus_fabric, campus_site
 from scenarios.access import CompiledScenarioSuite
 from scenarios.compiler.compiler import ScenarioCompiler
+from scenarios.compiler.loader import load_topology_applicability, scenario_applies_to_topology
 
 REPO = Path(__file__).resolve().parents[4]
-#: The domains the campaigns run, every method of which each campus lab must carry.
+#: The domains the campaigns run, every method of which each campus lab must carry,
+#: but those topology_applicability.json excludes from it, with a reason.
 CAMPAIGN_DOMAINS = ("connectivity", "dhcp_dns", "filtering", "qos")
 
 
@@ -378,9 +380,19 @@ def test_every_route_a_fault_deletes_is_one_the_reference_state_holds(lab):
 
 @by_lab
 def test_every_method_of_the_campaign_domains_renders(lab):
+    # A scenario of these domains built for a lab of its own (dmz_service_commissioning,
+    # on campus_small_dmz) is left out of a campus lab only by an exclusion the
+    # applicability map gives a reason for: one dropped from a lab's list without it
+    # would leave the campaigns without it unnoticed.
+    applicability = load_topology_applicability(REPO / "scenarios")
     declared = set()
     for domain in CAMPAIGN_DOMAINS:
         for path in sorted((REPO / "scenarios" / domain).glob("*.yaml")):
+            relative = f"{domain}/{path.name}"
+            if not scenario_applies_to_topology(applicability, relative, lab.name):
+                excluded = applicability["scenarios"][relative].get("excluded") or {}
+                assert excluded.get(lab.name), (relative, lab.name)
+                continue
             scenario = yaml.safe_load(path.read_text(encoding="utf-8"))
             declared.update(f"{domain}.{scenario['scenario']}.m{method['id']}" for method in scenario["methods"])
     topology = CompiledContainerLabTopology.from_file(lab.descriptor)

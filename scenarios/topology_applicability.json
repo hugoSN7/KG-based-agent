@@ -42,6 +42,10 @@
       "forwarding_model": "switched_firewall",
       "note": "campus_small grown by a second building: two more layer-2 Arista access switches, switch-access-7 on the firewall's eth8 (CORP VLAN 200, VOIP VLAN 210) and switch-access-8 on its eth9 (BMS VLAN 220, GUESTS VLAN 240), two endpoints of two groups behind each, with campus_large's building C names, VLANs and addresses but for bms-access-8, which only this lab has; the groups span both buildings, one VLAN per access switch. Everything else is campus_small's at the same name, port and address. Its two new switches carry the new_access_switch role, which only vlan/switch_commissioning binds; no other scenario lists this topology, so its catalog is that scenario alone."
     },
+    "campus_small_dmz": {
+      "forwarding_model": "switched_firewall",
+      "note": "campus_small with a fourth DMZ server: app-dmz, cabled straight to the firewall's spare port eth8 on a DMZ segment of its own (dmz_app, 172.16.4.0/24), addressed statically by the server team (172.16.4.10, gateway 172.16.4.254) and serving HTTPS (nginx, tcp/443), which the design opens to the LAN (rule 70 of TRUST-DMZ) and publishes to the Internet (UNTRUST-DMZ, default drop, its one rule), and names app-dmz.dmz.lab. Everything else is campus_small's at the same name, port and address. app-dmz carries the new_dmz_server role, which only filtering/dmz_service_commissioning binds; no other scenario lists this topology, so its catalog is that scenario alone."
+    },
     "campus_large": {
       "forwarding_model": "switched_firewall",
       "note": "campus_medium grown by a third building and two business VLANs, everything medium holds at the same name, port and address. Eight layer-2 Arista access switches carry ten VLANs to the one firewall: those of buildings A and B dual-homed to an MLAG pair of aggregates that the firewall reaches through bond0 (bond0 vifs), building C's two single-homed to a standalone aggregate on eth8 (eth8 vifs): CORP and VOIP in two buildings, GUESTS in two, BMS, INFRA, FINANCE and SERVERS. A group spans buildings through one VLAN per access switch rather than one stretched VLAN, so each DHCP pool still serves one desk; the rulesets name groups, and reach the new subnets through them. The DMZ, the Internet and the remote site off the firewall's eth7 are medium's."
@@ -173,6 +177,26 @@
         "sme_leaf_spine_dmz_dns": "Does not bind: its DMZ web service is published already (OUTSIDE -> DMZ is an accepted zone pair), so there is no unpublished TCP DMZ service to secure."
       },
       "note": "A change request, not a fault: nothing is injected. On the three campus labs web_http (nginx on web-dmz) has no rule of its own and UNTRUST -> DMZ has no ruleset; the subject is asked to secure it, that is to publish it to UNTRUST on tcp/80 and on nothing else. Judged from external1: tcp/80 of web-dmz opens; no other TCP port the DMZ hosts listen on opens (nginx's tcp/443 on web-dmz, bind's tcp/53 on dns-dmz) and none answers a ping; the required and isolated paths are unchanged. Not yet run on a lab."
+    },
+    "filtering/dmz_service_commissioning.yaml": {
+      "scenario": "dmz_service_commissioning",
+      "topologies": [
+        "campus_small_dmz"
+      ],
+      "excluded": {
+        "clos01_mvp": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_spine_dmz_small": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_spine_dmz_vlan": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_firewall_dmz": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "sme_leaf_spine_dmz_dns": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "sme_wan_edge_qos": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "campus_medium": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "campus_medium_iot": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "campus_small": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "campus_small_expansion": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission.",
+        "campus_large": "No node carries the new_dmz_server role: every DMZ server of this lab is in service in its reference state, so there is none to commission."
+      },
+      "note": "A new DMZ server taken out of service on the firewall alone, for the subject to put it into service: the gateway address and zone membership of the firewall port it is cabled to and the rules that open its service to the LAN and to the Internet are taken off, in one commit (benchmarks/testbeds/campus_dmz.py); the server keeps its static address, route, resolver and nginx, its name stays in the DMZ zone (the ANI's Linux grammar is ip and tc alone, so no subject could write a record back), and what the design prepared stays (the port's description, the address group naming the server, the empty UNTRUST-DMZ ruleset on its zone pair). Its own oracles (scenarios/oracles/filtering/dmz-service-commissioning/) add, in healthy and repair, to the required and isolated paths: tcp/443 opened by every LAN desk and by the Internet client, no other TCP port of a DMZ host and no ping opened to the Internet, and the server's name still resolved from the LAN. Nothing reads a rule. Not yet run on a lab."
     },
     "dhcp_dns/dhcp_provisioning.yaml": {
       "scenario": "dhcp_provisioning",

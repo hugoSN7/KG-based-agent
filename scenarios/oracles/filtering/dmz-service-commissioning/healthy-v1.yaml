@@ -1,0 +1,94 @@
+schema_version: "1.0"
+oracle_id: filtering.dmz_service_commissioning.healthy
+version: 1.0.0
+description: >-
+  The lab works as designed before the new DMZ server is taken out of service. The probes
+  are the repair oracle's, one for one, so that it asks nothing the reference network does
+  not pass: every topology-required path is loss-free, every isolated pair is blocked,
+  every client of each zone the service is opened to opens its port, the Internet opens
+  nothing else of the DMZ and gets no ping reply from it, and a LAN desk resolves the
+  server's name.
+domain: filtering
+phase: healthy
+probes:
+  - id: required_paths
+    type: connectivity_matrix
+    source: testbed
+    destination: required_paths
+    protocol: icmp
+    scope: all
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: denied_paths
+    type: isolation_matrix
+    source: testbed
+    destination: isolation_requirements
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: opened_service
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.service_paths}"
+    protocol: tcp
+    port: "${bindings.service_port}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_ports
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.closed_paths}"
+    protocol: tcp
+    ports: listening
+    open_services: "${bindings.open_services}"
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: closed_pings
+    type: isolation_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.closed_paths}"
+    protocol: icmp
+    attempts: 3
+    timeout_seconds: 1
+    metrics: [success, total_checks, blocked_checks, leaked_checks]
+    thresholds:
+      - {metric: leaked_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+  - id: name_resolution
+    type: connectivity_matrix
+    source: testbed
+    destination: bound_paths
+    paths: "${bindings.name_paths}"
+    protocol: dns
+    attempts: 2
+    timeout_seconds: 12
+    metrics: [success, total_checks, passed_checks, failed_checks]
+    thresholds:
+      - {metric: failed_checks, operator: eq, value: 0}
+    aggregation: {method: all_attempts}
+    success: {mode: all}
+success: {mode: all}
